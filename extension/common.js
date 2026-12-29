@@ -1,6 +1,6 @@
 // Shared by the one-click path (background.js), the preview popup and the setup page.
 import { alone, handOver, toNote } from './obsidian.js';
-import { load, read } from './reader.js';
+import { load, readInTime } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
 const PROTOCOL = 2;
@@ -178,7 +178,7 @@ async function withoutHost(tabId) {
 	compiled.catch(() => {}); // Asked for below, if at all.
 	const page = await run(tabId, 'page.js');
 	if (page && !page.why) {
-		const fields = await compiled.then((module) => read(page, module)).catch(({ message }) => ({ why: message }));
+		const fields = await compiled.then((module) => readInTime(page, module)).catch(({ message }) => ({ why: message }));
 		if (!fields.why) return fields;
 	}
 	return fromScript(tabId);

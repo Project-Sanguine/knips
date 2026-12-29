@@ -22,7 +22,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 | Tests and packages on GitHub | done: tests and packages ran on 2026-12-29 in 5 minutes; a release was never made | public repository | 1 h |
 | Save without the host program, for the store | done, tested with Obsidian 1.16.2 on Linux | | |
 | The same on Windows and macOS | open, needs such a computer | | 1 h |
-| Install the package on a second computer, for example Ubuntu 24.04 | open; the host program was run on glibc 2.34 | | 1 h |
+| Install the package on a fresh system | done in a container with Ubuntu 24.04: install, setup page, save, undo, update and remove with Chrome 156. On 22.04 only the installer and the program were tried; 20.04 is too old, and the installer says so | | |
 
 ## Improvements
 
@@ -39,7 +39,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 | Store version reads pages with WebAssembly | done, two to seven times faster than before | | |
 | Benchmarks against Obsidian Web Clipper | done, see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | | |
 | Chrome Web Store | package and texts are ready, see [docs/STORES.md](docs/STORES.md) | developer account | 1 h |
-| Firefox Add-ons | the package is built, needs signing by Mozilla | account | half a day |
+| Firefox Add-ons | the package is built and tested in Firefox 162 (button, preview, idle times, 119 pages in a row), needs signing by Mozilla | account | 1 h |
 | Brave, Vivaldi, Edge, Opera | registered by the installer, not tested | | 1 h each |
 | Computers with ARM processors | open | a device or CI for testing | half a day |
 | Tidy up temporary files after a power cut | done | | |

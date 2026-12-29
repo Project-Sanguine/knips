@@ -40,7 +40,8 @@ A note is never overwritten: if the name is taken, the new note gets a number.
 
 - The host program ends after 20 seconds.
 - In the version from a store a page can be made to keep the button busy. In a test Chromium ended the script by itself
-  within a minute, and the next click starts it again. Firefox was not tested with this.
+  within a minute, and the next click starts it again. In Firefox and in the preview knips stops reading after 10 seconds
+  and lets the slower way do the page.
 
 ## Plugins that run text of notes
 

@@ -56,8 +56,9 @@ see [BENCHMARKS.md](BENCHMARKS.md).
   code of the program.
 - Each page gets a new instance, so a page that breaks it does not harm the next one.
 - It refuses the same pages as the program. If it fails for any other reason, `clip.js` does the page.
-- Nothing can interrupt it. A page made for that kept the background script busy until Chromium ended it, after less
-  than a minute.
+- A page can be made to keep it busy. In Firefox and in the preview it runs in a worker, which is stopped after 10 seconds.
+  Then `clip.js` does the page. The background script of Chromium has no workers; there Chromium itself ended the script
+  after less than a minute.
 - The store package grows by 2.2 MB unpacked.
 
 ## Save many links

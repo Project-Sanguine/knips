@@ -64,6 +64,24 @@ test('a page that changes what is copied does not get into the note', options, a
 	await run('ran.splice(0); 0');
 });
 
+test('the preview gives up a page made to keep the reader busy', options, async () => {
+	const tab = await open('https://a.test/fair', () => html(ARTICLE));
+	await click(tab); // Gives access to this website.
+	await badge(tab, /^OK$/);
+	await last();
+	await run(`document.title = 'a' + '\\u00a0'.repeat(100_000) + 'b'; 0`, tab);
+	const { targetId } = await call('Target.createTarget', { url: 'about:blank', background: true });
+	const popup = await call('Target.attachToTarget', { targetId, flatten: true });
+	await call('Page.enable', {}, popup.sessionId);
+	// In a tab of its own the popup would show itself.
+	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; }` }, popup.sessionId);
+	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, popup.sessionId);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview', 20_000);
+	assert.match(await run(`document.getElementById('text').value`, popup), /Some words here/);
+	await call('Target.closeTarget', { targetId });
+	await run('ran.splice(0); 0');
+});
+
 test('the options page says what is wrong, and a click follows what it saved', options, async () => {
 	const { targetId } = await call('Target.createTarget', { url: `chrome-extension://${extension}/options.html` });
 	const page = await call('Target.attachToTarget', { targetId, flatten: true });

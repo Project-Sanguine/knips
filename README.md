@@ -36,9 +36,9 @@ can also undo, find pages you already saved, save YouTube playlists and use your
 Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The program needs x86-64 Linux with glibc
 2.34 or newer.
 
-- So far knips has only been tested in Chromium.
-- Firefox: saving, undo, playlists, the popup, the options and the setup page worked in tests with Firefox 162. Firefox only keeps
-  extensions that Mozilla has signed, and that has not happened yet.
+- knips is developed and tested in Chromium. The package for Linux was also installed once on a fresh Ubuntu 24.04 with Chrome.
+- Firefox: tests with Firefox 162 worked, with the button, the preview and 119 saved pages one after another. Firefox only
+  keeps extensions that Mozilla has signed, and that has not happened yet.
 - Handing notes to Obsidian was tested on Linux with Obsidian 1.16.2, not yet on Windows and macOS.
 - "Save many links" was tested in Chromium with 400 links to made-up websites, which took about four and a half
   minutes, and once with 25 links to real ones.
