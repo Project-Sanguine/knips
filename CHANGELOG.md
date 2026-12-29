@@ -38,6 +38,8 @@ their entries come from the development notes.
 - "Save many links": only a real block by YouTube keeps the other YouTube links from being loaded, and a mistake in a
   template no longer stops the search for earlier notes.
 - The time limit of the host program also counts while it looks for an earlier note.
+- A note that cannot be saved leaves no new empty folder behind.
+- "Save many links" stops at once if a template is broken, or if the folder is gone or the disk full in a playlist.
 - A page too large for a message leaves no host program behind.
 - Coloured examples of HTTP headers, for example on MDN, keep all lines.
 - Formulas on Wikipedia keep their fractions, limits and exponents. Wikipedia now sends their source in another place.

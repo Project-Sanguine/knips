@@ -359,6 +359,52 @@ describe('with the host program', () => {
 		assert.equal((await items('failures')).filter((it) => /asks for a break/.test(it)).length, 2);
 	});
 
+	test('a folder that is gone in the middle of a playlist stops the import', options, async () => {
+		clear();
+		const lockup = (_, i) => ({ lockupViewModel: { contentId: `video00000${i}`, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO' } });
+		const data = { contents: [{ itemSectionRenderer: { contents: Array.from({ length: 6 }, lockup) } }], metadata: { playlistMetadataRenderer: { title: 'My list' } } };
+		const video = (id) => ({
+			videoDetails: { videoId: id, title: `Title ${id}`, author: 'Ada', shortDescription: 'About it.' },
+			captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: `https://www.youtube.com/api/timedtext?v=${id}`, languageCode: 'en', name: { simpleText: 'English' } }] } },
+		});
+		const opened = new Set();
+		await openPage();
+		const release = await catchTabs(({ pathname, search, searchParams }, body) => {
+			if (pathname === '/playlist') {
+				opened.add(search);
+				return [200, 'text/html', `<title>List</title><script>var ytInitialData = ${JSON.stringify(data)};</script><p>x`];
+			}
+			const id = searchParams.get('v') ?? (body && JSON.parse(body).videoId);
+			// The third is asked for once one of the first two is saved.
+			if (id === 'video000002' && fs.existsSync(`${dir}/notes`)) fs.renameSync(`${dir}/notes`, `${dir}/away`);
+			if (pathname === '/watch') return [200, 'text/html', `<title>Video</title><script>var ytInitialPlayerResponse = ${JSON.stringify(video(id))};</script><p>x`];
+			if (pathname.endsWith('/player')) return [200, 'application/json', JSON.stringify(video(id))];
+			return [200, 'text/xml', '<transcript><text start="0" dur="3">Hello there, this is a sentence.</text></transcript>'];
+		});
+		try {
+			await paste(...['PLa', 'PLb'].map((id) => `https://www.youtube.com/playlist?list=${id}`));
+			await click('start');
+			await done(/^Stopped: There is no folder/);
+		} finally {
+			await release();
+			if (fs.existsSync(`${dir}/away`)) fs.renameSync(`${dir}/away`, `${dir}/notes`);
+		}
+		assert.deepEqual([...opened], ['?list=PLa']);
+		assert.ok((await numbers())[0] >= 1);
+	});
+
+	test('a missing template stops the import at the first page', options, async () => {
+		clear();
+		const config = `${dir}/.config/knips/config`;
+		const before = fs.readFileSync(config, 'utf8');
+		fs.writeFileSync(config, `${before}\ntemplate = missing\n`);
+		await openPage();
+		await choose('b.html', `<DL>${[1, 2, 3, 4, 5].map((n) => link(`http://a.test/${n}`)).join('')}</DL>`);
+		await click('start');
+		await done(/^Stopped: The template is missing/).finally(() => fs.writeFileSync(config, before));
+		assert.equal(asked.length, 1);
+	});
+
 	test('a usual folder without permission stops the import', options, async () => {
 		clear();
 		fs.chmodSync(`${dir}/notes`, 0o555);

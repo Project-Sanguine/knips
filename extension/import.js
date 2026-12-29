@@ -46,10 +46,11 @@ async function throughHost() {
 	if (!ok) throw new Error(message);
 	/** A failure that has nothing to do with this page. One folder below can be locked while all others are fine. */
 	const hopeless = (error) => {
-		if (needsSetup(error) || /^There is no folder/.test(error.message)) return true;
+		if (needsSetup(error) || /^(?:There is no folder|The template is missing|Template: )/.test(error.message)) return true;
 		const [, what, where, why] = /^Could not (save in|make) (.*): (.*)$/.exec(error.message) ?? [];
 		return Boolean(what) && (why !== 'Permission denied' || path === (what === 'make' ? where.slice(0, where.lastIndexOf('/')) : where));
 	};
+	const judge = (error) => (hopeless(error) ? new Fatal(explain(error)) : error);
 	/** The folders made for this import, as paths. */
 	const made = [];
 	const add = (note) => {
@@ -59,8 +60,9 @@ async function throughHost() {
 	return {
 		base: path.split('/'),
 		add,
+		judge,
 		find: (url) => find(url).catch((error) => { throw new Fatal(explain(error)); }),
-		store: (tabId, url, into) => clip(tabId, false, into).then(add, (error) => { throw hopeless(error) ? new Fatal(explain(error)) : error; }),
+		store: (tabId, url, into) => clip(tabId, false, into).then(add, (error) => { throw judge(error); }),
 		write: async (title, text) => (await save(undefined, { title, text, url: '', into: [] })).path,
 		undo: async ({ path: note, into }) => {
 			const { ok: done, message: why } = await undo(note, into, made);
@@ -298,7 +300,7 @@ async function one(link, run) {
 			const all = await clipPlaylist(id, (done, total) => {
 				tabs.set(id, `${url} (video ${done} of ${total})`);
 				show(run);
-			}, folders);
+			}, folders).catch((error) => { throw run.place.judge?.(error) ?? error; });
 			run.place.add(all);
 			for (const path of all.saved) run.saved.push({ link, url, title: path.split('/').pop().slice(0, -3), path, into: [...folders, all.title], savedAt: new Date() });
 			if (all.known && !all.saved.length && ![...run.saved, ...run.known].some((note) => note.link === link)) run.known.push({ link, url, title: all.title });
@@ -309,6 +311,8 @@ async function one(link, run) {
 			].filter(Boolean);
 			// Another try would not change that.
 			if (all.silent.length) run.silent.set(url, all.silent);
+			const failure = all.failure && run.place.judge(all.failure);
+			if (failure instanceof Fatal) throw failure;
 			if (missing.length) throw siteError(`Playlist, ${count(all.saved.length, 'note')} saved. ${missing.join(' ')}`, { busy: all.busy });
 			return true;
 		}

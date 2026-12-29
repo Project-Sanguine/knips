@@ -56,7 +56,7 @@ test('saves the exact text while stdin stays open', async () => {
 		ok: true,
 		message: 'Öl 🩸.md',
 		path: path.join(vault, 'Öl 🩸.md'),
-		v: 2,
+		v: 3,
 		slow: false,
 		more: false,
 	});
@@ -120,7 +120,7 @@ With **bold** and [link](https://example.com/target). ${LONG}`;
 
 test('makes the note from a page and saves it', async () => {
 	const reply = await send({ page: page(ARTICLE), save: true });
-	assert.deepEqual(reply, { ok: true, message: 'Small test.md', path: path.join(vault, 'Small test.md'), v: 2, slow: false, more: false });
+	assert.deepEqual(reply, { ok: true, message: 'Small test.md', path: path.join(vault, 'Small test.md'), v: 3, slow: false, more: false });
 	assert.equal(fs.readFileSync(reply.path, 'utf8'), NOTE);
 });
 
@@ -146,7 +146,7 @@ test('a long coloured listing is quick', async () => {
 	const html = ARTICLE.replace('</article>', `<pre><code class="language-js">${lines}</code></pre></article>`);
 	assert.notEqual(html, ARTICLE);
 	const start = performance.now();
-	const { text, message } = await send({ v: 2, page: page(html), save: false });
+	const { text, message } = await send({ v: 3, page: page(html), save: false });
 	const took = performance.now() - start;
 	assert.ok(text?.includes('let x0 = 0\nlet x1 = 1\n') && text.includes('let x1999 = 1999'), message);
 	assert.ok(took < 2000, `${took} ms`);
@@ -204,7 +204,7 @@ test('prepares components, streamed content and page data', async () => {
 
 test('sends the note back for the preview without saving', async () => {
 	const before = fs.readdirSync(vault);
-	assert.deepEqual(await send({ page: page(ARTICLE), save: false }), { ok: true, message: '', path: '', title: 'Small test', text: NOTE, known: path.join(vault, 'Small test.md'), v: 2, slow: false, more: false });
+	assert.deepEqual(await send({ page: page(ARTICLE), save: false }), { ok: true, message: '', path: '', title: 'Small test', text: NOTE, known: path.join(vault, 'Small test.md'), v: 3, slow: false, more: false });
 	assert.deepEqual(fs.readdirSync(vault), before);
 });
 
@@ -217,7 +217,7 @@ test('saves nothing if clip.js has to make the note', async () => {
 		page(ARTICLE, { url: 'https://archiv.example/x.com/a/status/1' }),
 		page(`<article><x-box></x-box><p>Short.</p></article><script type="application/ld+json">{"@type":"Article","articleBody":"${LONG}"}</script>`, { shadows: [{ at: 6, html: '<p>More.</p>' }] }),
 		page(ARTICLE, { count: 3 }),
-		page(ARTICLE, { v: 2 }),
+		page(ARTICLE, { v: 3 }),
 		page(''),
 		{ v: 1 },
 	];
@@ -289,12 +289,23 @@ test('undo leaves a folder that the user had before', async () => {
 	fs.rmdirSync(path.join(vault, 'Mine'));
 });
 
+test('a note that cannot be saved leaves no new folder behind', async (t) => {
+	const shim = path.join(home, 'full');
+	fs.writeFileSync(`${shim}.c`, '#include <errno.h>\nint fsync(int a) { errno = ENOSPC; return -1; }\nint fdatasync(int a) { errno = ENOSPC; return -1; }\n');
+	try { execFileSync('clang', ['-shared', '-fPIC', '-o', `${shim}.so`, `${shim}.c`]); } catch { return t.skip('needs clang'); }
+	fs.mkdirSync(path.join(vault, 'Mine'));
+	const reply = await send({ title: 'A', text: 'x', into: ['Mine', 'New', 'Deep'] }, undefined, { env: { LD_PRELOAD: `${shim}.so` } });
+	assert.deepEqual([reply.ok, reply.message.startsWith('Could not save in ')], [false, true], reply.message);
+	assert.deepEqual(fs.readdirSync(path.join(vault, 'Mine')), []);
+	fs.rmdirSync(path.join(vault, 'Mine'));
+});
+
 test('looking for an earlier note needs no working template', async () => {
 	const { path: saved } = await send({ fields: { title: 'Earlier', url: 'https://example.com/earlier', content: 'x' }, save: true });
 	configure(`${SETTINGS}[example.com]\ntemplate = missing\n`);
 	try {
 		assert.equal((await send({ find: 'https://example.com/earlier' })).known, saved);
-		assert.deepEqual(await send({ find: 'https://example.com/never' }), { v: 2, ok: true, message: '', path: '', slow: false, more: false });
+		assert.deepEqual(await send({ find: 'https://example.com/never' }), { v: 3, ok: true, message: '', path: '', slow: false, more: false });
 	} finally { configure(SETTINGS); }
 	fs.rmSync(saved);
 });
@@ -432,24 +443,24 @@ test('setup makes the folder and the settings, and status tells what is missing'
 	fs.mkdirSync(path.join(home, '.config/obsidian'));
 	fs.writeFileSync(path.join(home, '.config/obsidian/obsidian.json'), JSON.stringify({ vaults: { a1: { path: vault, ts: 1, open: true } } }));
 	fs.rmSync(path.join(home, '.config/knips'), { recursive: true });
-	const before = await send({ v: 2, status: true });
-	assert.deepEqual([before.v, before.ok, before.version, before.vaults], [2, false, version, [vault]]);
+	const before = await send({ v: 3, status: true });
+	assert.deepEqual([before.v, before.ok, before.version, before.vaults], [3, false, version, [vault]]);
 	assert.match(before.message, /^The settings are missing/);
-	assert.match((await send({ v: 2, setup: '~/Typo/Clippings' })).message, /^There is no folder .*Typo$/);
+	assert.match((await send({ v: 3, setup: '~/Typo/Clippings' })).message, /^There is no folder .*Typo$/);
 	const folder = path.join(vault, 'Clippings');
-	assert.deepEqual(await send({ v: 2, setup: '~/My Vault/Clippings' }), { v: 2, ok: true, message: '', path: folder, slow: false, more: false });
-	assert.equal((await send({ v: 2, status: true })).path, folder);
-	assert.equal((await send({ v: 2, page: page(ARTICLE, { url: 'https://example.com/first' }), save: true })).path, path.join(folder, 'Small test.md'));
-	assert.match((await send({ v: 3, status: true })).message, /too old for this extension/);
+	assert.deepEqual(await send({ v: 3, setup: '~/My Vault/Clippings' }), { v: 3, ok: true, message: '', path: folder, slow: false, more: false });
+	assert.equal((await send({ v: 3, status: true })).path, folder);
+	assert.equal((await send({ v: 3, page: page(ARTICLE, { url: 'https://example.com/first' }), save: true })).path, path.join(folder, 'Small test.md'));
+	assert.match((await send({ v: 4, status: true })).message, /too old for this extension/);
 	// Blanks belong to the name, and nothing can add a second line to the settings.
-	assert.equal((await send({ v: 2, setup: ' ~/Two  blanks ' })).path, path.join(home, 'Two  blanks'));
-	assert.match((await send({ v: 2, setup: '~/x\n[a.test]' })).message, /only one line/);
+	assert.equal((await send({ v: 3, setup: ' ~/Two  blanks ' })).path, path.join(home, 'Two  blanks'));
+	assert.match((await send({ v: 3, setup: '~/x\n[a.test]' })).message, /only one line/);
 	// The settings can be a link into a folder with all settings of the user.
 	const config = path.join(home, '.config/knips/config');
 	const real = path.join(home, 'dotfiles');
 	fs.renameSync(config, real);
 	fs.symlinkSync(real, config);
-	assert.equal((await send({ v: 2, setup: '~/My Vault/Clippings' })).ok, true);
+	assert.equal((await send({ v: 3, setup: '~/My Vault/Clippings' })).ok, true);
 	assert.ok(fs.lstatSync(config).isSymbolicLink());
 	assert.match(fs.readFileSync(real, 'utf8'), /^folder = ~\/My Vault\/Clippings$/m);
 });
@@ -458,7 +469,7 @@ test('commands for Templater do not get in from a page, those of the template st
 	const plugin = path.join(vault, '.obsidian/plugins/templater-obsidian');
 	fs.mkdirSync(plugin, { recursive: true });
 	fs.writeFileSync(path.join(home, '.config/knips/templates/default.md'), '<% mine %> {{title}} {{content}}');
-	const note = async () => (await send({ v: 2, fields: { title: '<% a %>', url: 'https://example.com/t', content: '<%* b %>' }, save: false })).text;
+	const note = async () => (await send({ v: 3, fields: { title: '<% a %>', url: 'https://example.com/t', content: '<%* b %>' }, save: false })).text;
 	assert.equal(await note(), '<% mine %> <% a %> <%* b %>');
 	fs.writeFileSync(path.join(plugin, 'data.json'), '{ "trigger_on_file_creation": true }');
 	assert.equal(await note(), '<% mine %> <\\% a %> <\\%* b %>');
@@ -468,7 +479,7 @@ test('saves on a disk without hard links, and still never overwrites', async (t)
 	const shim = path.join(home, 'nolink');
 	fs.writeFileSync(`${shim}.c`, '#include <errno.h>\nint link(const char *a, const char *b) { errno = EPERM; return -1; }\nint linkat(int a, const char *b, int c, const char *d, int e) { errno = EPERM; return -1; }\n');
 	try { execFileSync('clang', ['-shared', '-fPIC', '-o', `${shim}.so`, `${shim}.c`]); } catch { return t.skip('needs clang'); }
-	const save = (text) => send({ v: 2, title: 'USB', text }, undefined, { env: { LD_PRELOAD: `${shim}.so` } });
+	const save = (text) => send({ v: 3, title: 'USB', text }, undefined, { env: { LD_PRELOAD: `${shim}.so` } });
 	const [one, two] = [await save('one'), await save('two')];
 	assert.deepEqual([one.message, two.message], ['USB.md', 'USB 1.md']);
 	assert.deepEqual([one, two].map((reply) => fs.readFileSync(reply.path, 'utf8')), ['one', 'two']);

@@ -23,7 +23,7 @@ test('a note of the host came the fast way', async () => {
 	const note = await clip(1);
 	assert.equal(note.message, 'H.md');
 	assert.equal(way(note), 'Fast way.');
-	assert.deepEqual(sent, [{ v: 2, page, save: true, again: false, into: [] }]);
+	assert.deepEqual(sent, [{ v: 3, page, save: true, again: false, into: [] }]);
 });
 
 test('a long preview comes in parts', async () => {
@@ -45,7 +45,7 @@ test('the slow way says why, and whether something is broken', async () => {
 		assert.equal(note.message, 'T.md');
 		assert.match(way(note), why);
 		assert.equal(note.broken, broken);
-		assert.deepEqual(sent.at(-1), { v: 2, fields, save: true, again: true, into: [] });
+		assert.deepEqual(sent.at(-1), { v: 3, fields, save: true, again: true, into: [] });
 		const preview = await extract(1);
 		assert.equal(preview.text, 'slow');
 		assert.match(preview.why, why);
@@ -62,7 +62,7 @@ test('an earlier note and wrong settings do not start the slow way', async () =>
 
 test('undo names the note', async () => {
 	await undo('/x/list/H.md', ['list'], ['/x/list']);
-	assert.deepEqual(sent, [{ v: 2, undo: '/x/list/H.md', into: ['list'], made: ['/x/list'] }]);
+	assert.deepEqual(sent, [{ v: 3, undo: '/x/list/H.md', into: ['list'], made: ['/x/list'] }]);
 });
 
 test('a host that cannot be used is named, and clip.js does not run in vain', async () => {
@@ -72,7 +72,7 @@ test('a host that cannot be used is named, and clip.js does not run in vain', as
 		['No such native application knips', /is missing.*setup page/, true],
 		['Access to the specified native messaging host is forbidden.', /does not accept this extension.*setup page/, true],
 		['Native host has exited.', /does not start.*setup page/, true],
-		[[{ v: 1, ok: true, path: '/x/H.md' }], /^The host program is too old for this extension\. Please update it\.$/, true],
+		[[{ v: 2, ok: true, path: '/x/H.md' }], /^The host program is too old for this extension\. Please update it\.$/, true],
 		[[{ v: undefined, ok: true, path: '/x/H.md' }], /too old/, true],
 		[[{ ok: false, message: 'The settings are missing or unreadable: /x' }], /^The settings are missing/, true],
 		[[{ ok: false, message: 'There is no folder /x' }], /^There is no folder/, false],
@@ -91,7 +91,7 @@ test('status and setup give the answer as it is', async () => {
 	assert.equal((await status()).ok, true);
 	answer = () => [{ ok: false, message: 'There is no folder /x' }];
 	assert.equal((await setup('/x')).message, 'There is no folder /x');
-	assert.deepEqual(sent, [{ v: 2, status: true }, { v: 2, setup: '/x' }]);
+	assert.deepEqual(sent, [{ v: 3, status: true }, { v: 3, setup: '/x' }]);
 	answer = () => 'Specified native messaging host not found.';
 	await assert.rejects(setup('/x'), /not found/);
 });
@@ -113,7 +113,7 @@ test('a host that hangs is given up, unless it still sends parts', async () => {
 		await new Promise(setImmediate);
 		for (const more of [true, true, false]) {
 			mock.timers.tick(20_000);
-			chrome.port.onMessage.fire({ v: 2, ok: true, text: 'x', more });
+			chrome.port.onMessage.fire({ v: 3, ok: true, text: 'x', more });
 		}
 		assert.equal((await long).text, 'xxx');
 	} finally {

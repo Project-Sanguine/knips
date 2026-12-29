@@ -3,7 +3,7 @@ namespace knips
 
 /// The language the extension and this program speak. It grows when an older program would do
 /// something else than the extension expects, and the extension then asks for an update.
-const PROTOCOL: u64 = 2
+const PROTOCOL: u64 = 3
 
 /// The same as in extension/manifest.json, a test compares them.
 const VERSION: str = "1.9.0"
@@ -233,10 +233,26 @@ priv fn read_template(home: str, name: str) -> str needs { std.sys.Fs } fails { 
 
 priv fn store(usual: str, into: Vec<str>, clip: Clip) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let made: Vec<str> = []
-    let folder = subfolder(usual, into, mut made)?
+    try {
+        let folder = subfolder(usual, into, mut made)?
+        return store_in(folder, clip, made)?
+    } catch {
+        Failure { message, slow } => {
+            // Nobody would know later that these were new. One that another note went to in the meantime stays.
+            loop (n: u64 = made.len()) {
+                if n == 0 { break }
+                let _ = try std.sys.Fs.remove(made[n - 1])
+                continue(n - 1)
+            }
+            fail Failure { message, slow }
+        }
+    }
+}
+
+priv fn store_in(folder: str, clip: Clip, made: Vec<str>) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     try {
         let name = save(folder, clip)?
-        Reply { ok: true, message: name.clone(), path: "$folder/$name", made }
+        Reply { ok: true, message: name.clone(), path: "$folder/$name", made: made.clone() }
     } catch {
         std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "There is no folder $folder" }
         std.sys.IoError { kind, .. } => fail Failure { message: "Could not save in $folder: $kind" }

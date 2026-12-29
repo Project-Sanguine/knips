@@ -46,7 +46,7 @@ export function browser({ run, host, session = {} }) {
 				port.postMessage = (message) => queueMicrotask(() => {
 					const replies = host(message);
 					if (!replies) return;
-					if (Array.isArray(replies)) return replies.forEach((reply) => port.onMessage.fire({ v: 2, ...reply }));
+					if (Array.isArray(replies)) return replies.forEach((reply) => port.onMessage.fire({ v: 3, ...reply }));
 					chrome.runtime.lastError = { message: replies };
 					port.onDisconnect.fire();
 				});

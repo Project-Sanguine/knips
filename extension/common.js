@@ -3,7 +3,7 @@ import { alone, handOver, toNote } from './obsidian.js';
 import { load, readInTime } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
-const PROTOCOL = 2;
+const PROTOCOL = 3;
 /** So many milliseconds the host may be silent. */
 const LIMIT = 30_000;
 
@@ -249,7 +249,8 @@ const GIVE_UP = 3;
  * Saves a note for each video of the playlist in this tab that has a transcript and no note yet.
  * They go into a folder with the name of the playlist, below the folders `into`.
  * Calls `progress(done, total)` after each. Returns { title, total, saved: paths, known: number,
- * silent and failed: names of videos, stopped: why it ended early, busy: whether YouTube wants a break,
+ * silent and failed: names of videos, stopped: why it ended early, failure: the error behind that,
+ * busy: whether YouTube wants a break,
  * made: paths of new folders, complete: whether the list was }.
  */
 export async function clipPlaylist(tabId, progress, into = []) {
@@ -290,6 +291,6 @@ export async function clipPlaylist(tabId, progress, into = []) {
 
 	await Promise.all(Array.from({ length: AT_ONCE }, work));
 	if (failure && !all.saved.length) throw failure;
-	if (failure) Object.assign(all, { stopped: explain(failure), busy: Boolean(failure.busy) });
+	if (failure) Object.assign(all, { stopped: explain(failure), failure, busy: Boolean(failure.busy) });
 	return all;
 }
