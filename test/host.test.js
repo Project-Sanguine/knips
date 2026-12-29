@@ -124,6 +124,16 @@ test('makes the note from a page and saves it', async () => {
 	assert.equal(fs.readFileSync(reply.path, 'utf8'), NOTE);
 });
 
+test('a page with hundreds of names of its own does not end the program', async () => {
+	const names = Array.from({ length: 300 }, (_, i) => `<b data-own${i}="1">w</b>`).join('');
+	const html = '<x-last>Inside the component.</x-last>';
+	const body = `<article><p>${LONG}</p><x-box></x-box><p>${LONG}</p><p>${names}</p></article>`;
+	const whole = page(body);
+	const at = whole.html.slice(0, whole.html.indexOf('<x-box>')).match(/<[a-z]/g).length;
+	const reply = await send({ page: { ...whole, count: whole.count, shadows: [{ at, html }] }, save: false });
+	assert.match(reply.text ?? '', /Inside the component\./, reply.message);
+});
+
 test('takes code, formulas, footnotes and callouts', async () => {
 	const body = `<article><p>${LONG}<sup><a href="#fn1" id="fnref1">1</a></sup></p><pre><code class="language-js">let x = 1;</code></pre><p>It holds that <math><msup><mi>x</mi><mn>2</mn></msup></math>. ${LONG}</p><div class="callout" data-callout="tip"><div class="callout-title"><div class="callout-title-inner">Tip</div></div><div class="callout-content"><p>A hint.</p></div></div><ol class="footnotes-list"><li id="fn1"><p>The note.</p></li></ol></article>`;
 	const reply = await send({ page: page(body), save: false });
@@ -267,6 +277,26 @@ test('notes of a playlist share a folder, which goes with the last of them', asy
 	fs.renameSync(vault, `${vault} away`);
 	assert.match((await send(video(3))).message, /There is no folder .*My Vault$/);
 	fs.renameSync(`${vault} away`, vault);
+});
+
+test('undo leaves a folder that the user had before', async () => {
+	const into = ['Mine', 'New'];
+	fs.mkdirSync(path.join(vault, 'Mine'));
+	const { path: saved, made } = await send({ title: 'A', text: 'x', into });
+	assert.deepEqual(made, [path.join(vault, 'Mine/New')]);
+	assert.equal((await send({ undo: saved, into, made })).ok, true);
+	assert.deepEqual(fs.readdirSync(path.join(vault, 'Mine')), []);
+	fs.rmdirSync(path.join(vault, 'Mine'));
+});
+
+test('looking for an earlier note needs no working template', async () => {
+	const { path: saved } = await send({ fields: { title: 'Earlier', url: 'https://example.com/earlier', content: 'x' }, save: true });
+	configure(`${SETTINGS}[example.com]\ntemplate = missing\n`);
+	try {
+		assert.equal((await send({ find: 'https://example.com/earlier' })).known, saved);
+		assert.deepEqual(await send({ find: 'https://example.com/never' }), { v: 2, ok: true, message: '', path: '', slow: false, more: false });
+	} finally { configure(SETTINGS); }
+	fs.rmSync(saved);
 });
 
 test('folders inside each other are made for pages and finished notes, and go when they are empty', async () => {

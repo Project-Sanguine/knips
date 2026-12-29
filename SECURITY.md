@@ -18,7 +18,7 @@ Please report security problems privately through GitHub: the **Security** tab o
 - New `.md` files in the folders of your settings, and in folders below them that are named after a YouTube
   playlist or a folder of your bookmarks. While saving, a temporary file `.knips-*.tmp` lies next to the note.
 - The trash of the desktop, when you undo a note. With the last note of a playlist or bookmark folder the folder is
-  removed too, if it is empty.
+  removed too, if knips made it and it is empty.
 - Its own settings in `~/.config/knips`, through the setup page. There you can also have it create the last
   folder of the path you choose.
 

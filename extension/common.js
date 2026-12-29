@@ -116,8 +116,15 @@ const send = (message) => new Promise((resolve, reject) => {
 		// Firefox has the error at the port.
 		reject(new Error(port.error?.message ?? chrome.runtime.lastError?.message ?? 'Native host has exited.'));
 	});
-	port.postMessage({ v: PROTOCOL, ...message });
 	wait();
+	try {
+		port.postMessage({ v: PROTOCOL, ...message });
+	} catch (error) {
+		// Too large for the browser. The host would wait for it for ever.
+		clearTimeout(timer);
+		port.disconnect();
+		reject(error);
+	}
 });
 
 async function ask(message) {
@@ -218,16 +225,17 @@ export const extract = (tabId) => make(tabId, { save: false });
 export const clip = (tabId, again = false, into = []) => make(tabId, { save: true, again, into });
 
 /** The path of the note the vault already has of this address, or nothing. Much faster than loading the page. */
-export const find = async (url) => check(await ask({ fields: { url }, save: false })).known;
+export const find = async (url) => check(await ask({ find: url })).known;
 
 /** Saves a finished note { title, text, url, into } of this tab and returns the same as clip. */
 export const save = async (tabId, note) => (alone() ? handOver(tabId, note) : check(await ask(note)));
 
 /**
- * Moves a note that knips just saved to the trash: { ok, message }. `into` are the folders it was saved into.
+ * Moves a note that knips just saved to the trash: { ok, message }. `into` are the folders it was saved into, and
+ * `made` the paths of those that are new. Only these go with their last note.
  * Fails only if the host cannot be asked.
  */
-export const undo = (path, into) => ask({ undo: path, into });
+export const undo = (path, into, made) => ask({ undo: path, into, made });
 
 /** clip.js returns the list of videos here, not a note. */
 export const isPlaylist = (url) => /^https:\/\/www\.youtube\.com\/playlist\?/.test(url ?? '');
@@ -241,12 +249,13 @@ const GIVE_UP = 3;
  * Saves a note for each video of the playlist in this tab that has a transcript and no note yet.
  * They go into a folder with the name of the playlist, below the folders `into`.
  * Calls `progress(done, total)` after each. Returns { title, total, saved: paths, known: number,
- * silent and failed: names of videos, stopped: why it ended early, complete: whether the list was }.
+ * silent and failed: names of videos, stopped: why it ended early, busy: whether YouTube wants a break,
+ * made: paths of new folders, complete: whether the list was }.
  */
 export async function clipPlaylist(tabId, progress, into = []) {
 	if (alone()) throw new Error('This version of knips cannot save playlists. Open one of the videos and click again.');
 	const { title, urls, complete } = await fromScript(tabId);
-	const all = { title, total: urls.length, saved: [], known: 0, silent: [], failed: [], stopped: '', complete };
+	const all = { title, total: urls.length, saved: [], known: 0, silent: [], failed: [], stopped: '', busy: false, made: [], complete };
 	let failure;
 	let next = 0;
 	let done = 0;
@@ -263,7 +272,9 @@ export async function clipPlaylist(tabId, progress, into = []) {
 		}
 		inARow = 0;
 		if (video.silent) return void all.silent.push(video.title);
-		all.saved.push(check(await ask({ fields: video, save: true, again: true, into: [...into, title] })).path);
+		const { path, made = [] } = check(await ask({ fields: video, save: true, again: true, into: [...into, title] }));
+		all.saved.push(path);
+		all.made.push(...made);
 	}
 
 	async function work() {
@@ -279,6 +290,6 @@ export async function clipPlaylist(tabId, progress, into = []) {
 
 	await Promise.all(Array.from({ length: AT_ONCE }, work));
 	if (failure && !all.saved.length) throw failure;
-	if (failure) all.stopped = explain(failure);
+	if (failure) Object.assign(all, { stopped: explain(failure), busy: Boolean(failure.busy) });
 	return all;
 }

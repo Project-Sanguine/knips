@@ -61,8 +61,8 @@ test('an earlier note and wrong settings do not start the slow way', async () =>
 });
 
 test('undo names the note', async () => {
-	await undo('/x/list/H.md', ['list']);
-	assert.deepEqual(sent, [{ v: 2, undo: '/x/list/H.md', into: ['list'] }]);
+	await undo('/x/list/H.md', ['list'], ['/x/list']);
+	assert.deepEqual(sent, [{ v: 2, undo: '/x/list/H.md', into: ['list'], made: ['/x/list'] }]);
 });
 
 test('a host that cannot be used is named, and clip.js does not run in vain', async () => {
@@ -150,4 +150,13 @@ test('clip.js does not read the next page if the host gives up later', async () 
 	left = true;
 	await assert.rejects(clip(1), /You left the page/);
 	assert.deepEqual(scripts, ['page.js', 'clip.js', 'page.js']);
+});
+
+test('a message that the browser refuses leaves no host program behind', async () => {
+	const { connectNative } = chrome.runtime;
+	chrome.runtime.connectNative = () => Object.assign(connectNative(), { postMessage: () => { throw new Error('Message exceeded maximum allowed size.'); } });
+	try {
+		await assert.rejects(status(), /maximum allowed size/);
+		assert.ok(chrome.port.closed);
+	} finally { chrome.runtime.connectNative = connectNative; }
 });

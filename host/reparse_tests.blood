@@ -58,3 +58,9 @@ test "reparse: names in svg" {
 test "reparse: svg ends at html elements" {
     assert again("<svg><g><p>a</p></g></svg>")? == "<svg><g></g></svg><p>a</p>"
 }
+
+test "reparse: more names than the list has room for" {
+    let html: str = ""
+    for i in 0..200 { html.push("<x-t$i data-a$i=\"1\">$i</x-t$i>") }
+    assert again(html)? == html
+}

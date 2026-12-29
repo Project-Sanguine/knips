@@ -41,6 +41,10 @@ pub struct Message {
     pub again: bool = false
     /// The note to move to the trash.
     pub undo: Option<str>
+    /// With undo: the folders that were made for these notes. Only they may go, or any empty one if this is missing.
+    pub made: Option<Vec<str>>
+    /// Only asks for an earlier note of this address.
+    pub find: Option<str>
     /// The folders below the usual one that the note goes to, the outermost first.
     pub into: Vec<str> = []
 }
@@ -66,6 +70,9 @@ pub struct Reply {
     /// The path of an earlier note of the same page. If ok is false, nothing else is wrong.
     @std.Json(omit_empty)
     pub known: str = ""
+    /// The folders that were made for this note.
+    @std.Json(omit_empty)
+    pub made: Vec<str> = []
     /// The answer to status: the version of this program, and the vaults Obsidian knows.
     @std.Json(omit_empty)
     pub version: str = ""
@@ -224,10 +231,12 @@ priv fn read_template(home: str, name: str) -> str needs { std.sys.Fs } fails { 
     }
 }
 
-priv fn store(folder: str, clip: Clip) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+priv fn store(usual: str, into: Vec<str>, clip: Clip) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let made: Vec<str> = []
+    let folder = subfolder(usual, into, mut made)?
     try {
         let name = save(folder, clip)?
-        Reply { ok: true, message: name.clone(), path: "$folder/$name" }
+        Reply { ok: true, message: name.clone(), path: "$folder/$name", made }
     } catch {
         std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "There is no folder $folder" }
         std.sys.IoError { kind, .. } => fail Failure { message: "Could not save in $folder: $kind" }
@@ -247,11 +256,12 @@ fn folder_names(into: Vec<str>) -> Vec<str> fails { Failure } {
 
 /// The folder for this note, made if it is new. The usual folder has to exist, as for every note.
 /// A link in place of a folder is refused: the names come from websites and must not lead elsewhere.
-fn subfolder(folder: str, names: Vec<str>) -> str needs { std.sys.Fs } fails { Failure } {
+/// The new ones are added to `made`.
+fn subfolder(folder: str, names: Vec<str>, mut made: Vec<str>) -> str needs { std.sys.Fs } fails { Failure } {
     let sub: str = own(folder)
     for name in names {
         sub = "$sub/$name"
-        try { std.sys.Fs.create_dir(sub)? } catch {
+        try { std.sys.Fs.create_dir(sub)?; made.push(sub.clone()) } catch {
             std.sys.IoError { kind: .Exists, .. } => { if no_folder(sub) { fail Failure { message: "This is a link or a file, not a folder: $sub" } } }
             std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "There is no folder $folder" }
             std.sys.IoError { kind, .. } => fail Failure { message: "Could not make $sub: $kind" }
@@ -265,7 +275,7 @@ extern service Timer {
     fn alarm(seconds: u32) -> u32 = "alarm"
 }
 
-/// How long reading a page may take. Hardly any page needs a second, but one can be made so that it
+/// How long looking for an earlier note and reading the page may take. Hardly any page needs a second, but one can be made so that it
 /// takes hours. Less than the extension waits, so that nothing is saved after it has given up.
 const MAX_SECONDS: u32 = 20
 
@@ -280,10 +290,16 @@ priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.C
     let into = folder_names(m.into)?
     if m.undo is .Some(path) {
         let data = std.sys.Env.var("XDG_DATA_HOME") ?? ""
-        let name = undo(path, folders_of(rules), into, if data.is_empty() { "$home/.local/share" } else { data })?
+        let name = undo(path, folders_of(rules), into, m.made, if data.is_empty() { "$home/.local/share" } else { data })?
         return Reply { ok: true, message: name, path: "" }
     }
-    if m.text is .Some(text) { return store(subfolder(choose(rules, m.url)?.folder, into)?, Clip { title: own(m.title), text: own(text) })? }
+    if m.text is .Some(text) { return store(choose(rules, m.url)?.folder, into, Clip { title: own(m.title), text: own(text) })? }
+    let _ = Timer.alarm(MAX_SECONDS)
+    if m.find is .Some(address) {
+        // A mistake in the template is a matter for the note, not for this question.
+        let template = read_template(home, choose(rules, address)?.template) ?? own(DEFAULT_TEMPLATE)
+        return Reply { ok: true, message: "", path: "", known: find_note(address, folders_of(rules), address_names(template)) }
+    }
     let url: str = own(if m.page is .Some(p) { p.url } else if m.fields is .Some(f) { f.url } else { fail Failure { message: "The message holds no note" } })
     let to = choose(rules, url)?
     // Several quotes from one page are no copies of each other.
@@ -291,14 +307,13 @@ priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.C
     let template = read_template(home, to.template)?
     let known = if m.again || selected { "" } else { find_note(url, folders_of(rules), address_names(template)) }
     if m.save && !known.is_empty() { return Reply { ok: false, message: own(known[(known.rfind("/") ?? 0) + 1..]), path: "", known } }
-    let _ = Timer.alarm(MAX_SECONDS)
     let f = if m.page is .Some(page) { fields_from(page)? } else { m.fields.unwrap_or(Fields {}) }
     if runs_commands(to.folder) { f.break_commands() }
     let text = f.render(template, to.tags)?
     let title = f.name(to.name, to.tags)?
     let clip = Clip { title: own(title[0..title.floor_char_boundary(MAX_TITLE)]), text }
     let _ = Timer.alarm(0)
-    if m.save { return store(subfolder(to.folder, into)?, clip)? }
+    if m.save { return store(to.folder, into, clip)? }
     Reply { ok: true, message: "", path: "", title: clip.title, text: clip.text, known }
 }
 

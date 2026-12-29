@@ -59,10 +59,10 @@ fn names(list: str) -> Names {
     s
 }
 
-/// The set of just one name; 0 gives the empty set.
+/// The set of just one name. 0 and the numbers of names that are not listed give the empty set.
 fn only(id: u16) -> Names {
     let s = Names { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0 }
-    if id > 0 { s.add(id) }
+    if id > 0 && id <= NAMES.len().to_u16() { s.add(id) }
     s
 }
 

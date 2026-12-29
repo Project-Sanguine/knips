@@ -50,13 +50,20 @@ async function throughHost() {
 		const [, what, where, why] = /^Could not (save in|make) (.*): (.*)$/.exec(error.message) ?? [];
 		return Boolean(what) && (why !== 'Permission denied' || path === (what === 'make' ? where.slice(0, where.lastIndexOf('/')) : where));
 	};
+	/** The folders made for this import, as paths. */
+	const made = [];
+	const add = (note) => {
+		made.push(...note.made ?? []);
+		return note;
+	};
 	return {
 		base: path.split('/'),
+		add,
 		find: (url) => find(url).catch((error) => { throw new Fatal(explain(error)); }),
-		store: (tabId, url, into) => clip(tabId, false, into).catch((error) => { throw hopeless(error) ? new Fatal(explain(error)) : error; }),
+		store: (tabId, url, into) => clip(tabId, false, into).then(add, (error) => { throw hopeless(error) ? new Fatal(explain(error)) : error; }),
 		write: async (title, text) => (await save(undefined, { title, text, url: '', into: [] })).path,
 		undo: async ({ path: note, into }) => {
-			const { ok: done, message: why } = await undo(note, into);
+			const { ok: done, message: why } = await undo(note, into, made);
 			return /^The note is no longer there/.test(why) ? { missing: true } : { why: done ? '' : why };
 		},
 	};
@@ -292,6 +299,7 @@ async function one(link, run) {
 				tabs.set(id, `${url} (video ${done} of ${total})`);
 				show(run);
 			}, folders);
+			run.place.add(all);
 			for (const path of all.saved) run.saved.push({ link, url, title: path.split('/').pop().slice(0, -3), path, into: [...folders, all.title], savedAt: new Date() });
 			if (all.known && !all.saved.length && ![...run.saved, ...run.known].some((note) => note.link === link)) run.known.push({ link, url, title: all.title });
 			const missing = [
@@ -301,7 +309,7 @@ async function one(link, run) {
 			].filter(Boolean);
 			// Another try would not change that.
 			if (all.silent.length) run.silent.set(url, all.silent);
-			if (missing.length) throw siteError(`Playlist, ${count(all.saved.length, 'note')} saved. ${missing.join(' ')}`, { busy: Boolean(all.stopped) });
+			if (missing.length) throw siteError(`Playlist, ${count(all.saved.length, 'note')} saved. ${missing.join(' ')}`, { busy: all.busy });
 			return true;
 		}
 		// The address can lead to a page that is already there.

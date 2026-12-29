@@ -39,7 +39,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 | Store version reads pages with WebAssembly | done, two to seven times faster than before | | |
 | Benchmarks against Obsidian Web Clipper | done, see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | | |
 | Chrome Web Store | package and texts are ready, see [docs/STORES.md](docs/STORES.md) | developer account | 1 h |
-| Firefox Add-ons | the package is built and tested in Firefox 162 (button, preview, idle times, 119 pages in a row, notes into the real Obsidian); a test version waits for Mozilla's signature | signed file | 1 h |
+| Firefox Add-ons | the package is built and tested in Firefox 162 (button, preview, idle times, 119 pages in a row, notes into the real Obsidian); a signed test version works, also after a restart | sign 1.9.0 the same way | 1 h |
 | Brave, Vivaldi, Edge, Opera | registered by the installer, not tested | | 1 h each |
 | Computers with ARM processors | open | a device or CI for testing | half a day |
 | Tidy up temporary files after a power cut | done | | |

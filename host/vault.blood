@@ -139,8 +139,9 @@ fn no_folder(path: str) -> bool needs { std.sys.Fs } {
     there.kind != .Dir
 }
 
-/// Takes a note back that went to these folders below a usual one. With their last note the folders go too.
-fn undo(path: str, usual: Vec<str>, names: Vec<str>, data: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+/// Takes a note back that went to these folders below a usual one. With their last note the folders go too,
+/// if they are among those that were `made` for the notes; without that list any of them.
+fn undo(path: str, usual: Vec<str>, names: Vec<str>, made: Option<Vec<str>>, data: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
     let folders: Vec<str> = []
     for f in usual {
         let sub = f.clone()
@@ -153,6 +154,8 @@ fn undo(path: str, usual: Vec<str>, names: Vec<str>, data: str) -> str needs { s
     for _ in 0..names.len() {
         // A folder of the settings can be below another one.
         if usual.contains(at) { break }
+        // The user had this one before.
+        if made is .Some(new) && !new.contains(at) { break }
         // While there is something in it, this fails.
         let gone = try std.sys.Fs.remove(at)
         if gone.is_err() { break }

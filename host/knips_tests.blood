@@ -99,13 +99,16 @@ test "folder names are safe, empty ones do not count, and eight are the most" {
 test "subfolder makes what is missing, but not the usual folder" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/v/a")?
-        assert subfolder("/v", [])? == "/v"
-        assert subfolder("/v", ["a", "b", "c"])? == "/v/a/b/c"
-        assert subfolder("/v", ["a", "b", "c"])? == "/v/a/b/c"
+        let made: Vec<str> = []
+        assert subfolder("/v", [], mut made)? == "/v"
+        assert subfolder("/v", ["a", "b", "c"], mut made)? == "/v/a/b/c"
+        assert made == ["/v/a/b", "/v/a/b/c"]
+        made.clear()
+        assert subfolder("/v", ["a", "b", "c"], mut made)? == "/v/a/b/c" && made.is_empty()
         assert std.sys.Fs.list("/v/a/b/c")?.is_empty()
         put("/v/file", "x")?
-        assert (subfolder("/v", ["file", "b"]) ?? "refused") == "refused"
-        assert (subfolder("/missing", ["a"]) ?? "refused") == "refused"
+        assert (subfolder("/v", ["file", "b"], mut made) ?? "refused") == "refused"
+        assert (subfolder("/missing", ["a"], mut made) ?? "refused") == "refused"
         assert !std.sys.Fs.exists("/missing")?
     }
 }

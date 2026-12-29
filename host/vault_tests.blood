@@ -96,24 +96,36 @@ test "the trash takes names of the greatest length" {
     }
 }
 
+test "undo leaves a folder that was there before" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/v/a")?
+        std.sys.Fs.make_dir_all("/d")?
+        let made: Vec<str> = []
+        assert subfolder("/v", ["a", "b"], mut made)? == "/v/a/b" && made == ["/v/a/b"]
+        put("/v/a/b/1.md", "x")?
+        assert undo("/v/a/b/1.md", ["/v"], ["a", "b"], .Some(made), "/d")? == "1.md"
+        assert !std.sys.Fs.exists("/v/a/b")? && std.sys.Fs.exists("/v/a")?
+    }
+}
+
 test "undo removes the empty folders, never the usual one and never a full one" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         std.sys.Fs.make_dir_all("/v/a/b/c")?
         std.sys.Fs.make_dir_all("/d")?
         for path in ["/v/a/b/c/1.md", "/v/a/b/c/2.md", "/v/a/3.md"] { put(path, "x")? }
         let names: Vec<str> = ["a", "b", "c"]
-        assert (undo("/v/a/b/c/1.md", ["/v"], ["a", "b"], "/d") ?? "refused") == "refused"
-        assert (undo("/v/a/b/c/1.md", ["/v"], [], "/d") ?? "refused") == "refused"
-        assert undo("/v/a/b/c/1.md", ["/v"], names, "/d")? == "1.md"
+        assert (undo("/v/a/b/c/1.md", ["/v"], ["a", "b"], .None, "/d") ?? "refused") == "refused"
+        assert (undo("/v/a/b/c/1.md", ["/v"], [], .None, "/d") ?? "refused") == "refused"
+        assert undo("/v/a/b/c/1.md", ["/v"], names, .None, "/d")? == "1.md"
         assert std.sys.Fs.exists("/v/a/b/c/2.md")?
-        assert undo("/v/a/b/c/2.md", ["/v"], names, "/d")? == "2.md"
+        assert undo("/v/a/b/c/2.md", ["/v"], names, .None, "/d")? == "2.md"
         assert !std.sys.Fs.exists("/v/a/b")? && std.sys.Fs.exists("/v/a/3.md")?
-        assert undo("/v/a/3.md", ["/v"], ["a"], "/d")? == "3.md"
+        assert undo("/v/a/3.md", ["/v"], ["a"], .None, "/d")? == "3.md"
         assert std.sys.Fs.exists("/v")? && !std.sys.Fs.exists("/v/a")?
         // A folder of the settings stays, also as part of the way.
         std.sys.Fs.make_dir_all("/v/site/x")?
         put("/v/site/x/4.md", "x")?
-        assert undo("/v/site/x/4.md", ["/v", "/v/site"], ["site", "x"], "/d")? == "4.md"
+        assert undo("/v/site/x/4.md", ["/v", "/v/site"], ["site", "x"], .None, "/d")? == "4.md"
         assert std.sys.Fs.exists("/v/site")? && !std.sys.Fs.exists("/v/site/x")?
     }
 }

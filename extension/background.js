@@ -11,7 +11,7 @@ const STAY_LONG = 25_000;
 const DOUBLE = 600;
 
 const running = new Set();
-/** For each tab with a badge: what a second click does, { url, since, end, undo or again }. `undo` is { paths, into }. */
+/** For each tab with a badge: what a second click does, { url, since, end, undo or again }. `undo` is { paths, into, made }. */
 const open = new Map();
 
 function show(tabId, badge, title, color = INK) {
@@ -43,14 +43,14 @@ function close(tabId) {
 	open.delete(tabId);
 }
 
-async function takeBack(tab, { paths, into }) {
+async function takeBack(tab, { paths, into, made }) {
 	const moved = [];
 	const gone = [];
 	const left = [];
 	let why;
 	for (const [i, path] of paths.entries()) {
 		try {
-			const { ok, message } = await undo(path, into);
+			const { ok, message } = await undo(path, into, made);
 			if (ok) moved.push(message);
 			else if (/^The note is no longer there/.test(message)) gone.push(message);
 			else {
@@ -70,7 +70,7 @@ async function takeBack(tab, { paths, into }) {
 	].filter(Boolean).join('. ');
 	if (left.length) {
 		show(tab.id, '!', `Not undone: ${count(left.length, 'note')}. ${why}\n${what && `${what}\n`}Click again to try the rest.`, RED);
-		return offer(tab, { undo: { paths: left, into } }, `Not undone: ${count(left.length, 'note')}`, STAY_LONG);
+		return offer(tab, { undo: { paths: left, into, made } }, `Not undone: ${count(left.length, 'note')}`, STAY_LONG);
 	}
 	if (!moved.length) return show(tab.id, '!', `Not undone: ${what}`, RED);
 	show(tab.id, '↶', what);
@@ -106,7 +106,7 @@ async function storePlaylist(tab) {
 		chrome.storage.session.set({ [key]: { done, total } });
 		show(tab.id, String(done), `Video ${done} of ${total}. Keep this tab open.\nWhat is saved stays, and another click later gets the rest.`);
 	}).finally(() => chrome.storage.session.remove(key));
-	const { title, total, saved, known, silent, failed, stopped, complete } = all;
+	const { title, total, saved, known, silent, failed, stopped, complete, made } = all;
 	const what = [
 		`${count(saved.length, 'note')} from "${title}", ${count(total, 'video')}`,
 		known && `Already saved: ${known}`,
@@ -118,7 +118,7 @@ async function storePlaylist(tab) {
 	const bad = failed.length || stopped || !complete;
 	if (saved.length) show(tab.id, 'OK', `Saved: ${what}\nClick again to undo.`, bad ? RED : INK);
 	else show(tab.id, bad || !known ? '!' : '=', `Nothing new saved: ${what}`, bad || !known ? RED : INK);
-	offer(tab, saved.length ? { undo: { paths: saved, into: [title] } } : {}, `Last saved: ${what}`, STAY_LONG);
+	offer(tab, saved.length ? { undo: { paths: saved, into: [title], made } } : {}, `Last saved: ${what}`, STAY_LONG);
 }
 
 /** Playlists that ended because the browser stopped this script. Nothing else would ever change their badge. */

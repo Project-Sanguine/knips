@@ -33,6 +33,12 @@ their entries come from the development notes.
 - Inline code that the plugin Dataview would run is broken.
 - If you follow a link while knips works, the next page is not saved in place of the first.
 - Undo works for names of the greatest length.
+- Undo leaves an empty folder that was there before.
+- Components on pages with very many names of their own no longer end the host program.
+- "Save many links": only a real block by YouTube keeps the other YouTube links from being loaded, and a mistake in a
+  template no longer stops the search for earlier notes.
+- The time limit of the host program also counts while it looks for an earlier note.
+- A page too large for a message leaves no host program behind.
 - Coloured examples of HTTP headers, for example on MDN, keep all lines.
 - Formulas on Wikipedia keep their fractions, limits and exponents. Wikipedia now sends their source in another place.
 - After reloading a page, a click saves again instead of undoing the note from before.

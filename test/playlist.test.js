@@ -2,6 +2,7 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { browser } from './browser.js';
+import { clipPlaylist } from '../extension/common.js';
 
 // Each video is one of: new, known, silent (no transcript), broken.
 let videos, sent, loaded, saveFails, complete, undoFails, old;
@@ -22,10 +23,10 @@ globalThis.chrome = browser({
 			const why = undoFails[message.undo];
 			return [{ ok: !why, message: why ?? 'V.md' }];
 		}
-		if (!message.save) return [{ ok: true, known: videos[message.fields.url.split('=')[1]] === 'known' ? '/x/K.md' : '' }];
+		if (message.find) return [{ ok: true, known: videos[message.find.split('=')[1]] === 'known' ? '/x/K.md' : '' }];
 		if (saveFails) return [{ ok: false, message: 'There is no folder /x' }];
 		sent.push(message);
-		return [{ ok: true, message: 'V.md', path: `/x/My list/${sent.length}.md` }];
+		return [{ ok: true, message: 'V.md', path: `/x/My list/${sent.length}.md`, ...(sent.length === 1 && { made: ['/x/My list'] }) }];
 	},
 });
 mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -47,6 +48,7 @@ test('each new video becomes a note in the folder of the playlist, the others ar
 	sent = [];
 	await click();
 	assert.deepEqual(sent.map((m) => [m.undo, m.into]), [1, 2, 3].map((n) => [`/x/My list/${n}.md`, ['My list']]));
+	assert.ok(sent.every((m) => m.made.join() === '/x/My list'));
 	assert.match(badge.title, /Moved to the trash: 3 notes/);
 });
 
@@ -92,6 +94,15 @@ test('leaving the page keeps what is saved', async () => {
 	await click();
 	assert.equal(sent.length, 4);
 	assert.match(badge.title, /Stopped early: You left the page/);
+});
+
+test('only a block by YouTube counts as one', async () => {
+	videos = ['new', 'new', 'left', 'left'];
+	const left = await clipPlaylist(id, () => {});
+	assert.match(left.stopped, /You left the page/);
+	assert.equal(left.busy, false);
+	videos = ['new', 'new', ...Array(9).fill('broken')];
+	assert.equal((await clipPlaylist(id, () => {})).busy, true);
 });
 
 test('the popup hands a playlist over', async () => {
