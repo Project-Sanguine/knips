@@ -1,0 +1,815 @@
+/// The page as a tree in flat lists. All text lives in one growing string; nodes and attributes
+/// point into it. A node keeps its number for life, so rules can remember nodes while others are
+/// removed.
+namespace knips
+
+pub const NONE: u32 = 0xffff_ffff
+
+/// Deeper trees are refused: the rules recurse, and no real article nests this deep.
+const MAX_DEPTH: u64 = 1000
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Element
+    Text
+    Comment
+    /// The hidden content of a template element.
+    Fragment
+}
+
+@derive(Copy)
+pub struct Node {
+    pub kind: Kind
+    pub tag: u16
+    /// Text of a text or comment node.
+    pub from: u32
+    pub to: u32
+    pub attr: u32
+    pub parent: u32
+    pub first: u32
+    pub last: u32
+    pub prev: u32
+    pub next: u32
+    /// One bit for each class and id, to skip most comparisons.
+    pub sig: u64
+    /// One bit for each attribute name.
+    pub has: u64
+}
+
+@derive(Copy)
+pub struct Attr {
+    pub name: u16
+    pub from: u32
+    pub to: u32
+    pub next: u32
+}
+
+@derive(Copy)
+pub struct Template {
+    pub node: u32
+    pub content: u32
+}
+
+pub struct Dom {
+    pub text: str
+    pub nodes: Vec<Node>
+    pub attrs: Vec<Attr>
+    /// NAMES, then the other names the page uses.
+    pub names: Vec<str>
+    pub ids: Map<str, u16>
+    pub templates: Vec<Template>
+    pub quirks: bool
+    pub root: u32
+    pub cut: Cut
+}
+
+/// Text of the body that did not come along but counts in the search for the main content.
+@derive(Copy, std.Json)
+pub struct Cut {
+    pub words: u64 = 0
+    pub commas: u64 = 0
+    pub len: u64 = 0
+    pub date: bool = false
+    pub author: bool = false
+}
+
+/// Why this program does not handle a page; the browser does it then.
+pub struct Refuse {
+    pub why: str
+}
+
+const NO_NODE: Node = Node {
+    kind: .Element, tag: 0, from: 0, to: 0, attr: NONE, parent: NONE, first: NONE, last: NONE, prev: NONE, next: NONE, sig: 0, has: 0
+}
+
+const VOID: Names = names("area base br col embed hr img input link meta param source track wbr frame")
+/// Their text is written as it is, without entities.
+const RAW: Names = names("script style noscript iframe noembed noframes xmp plaintext")
+
+@inline
+fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == 12 }
+
+@inline
+fn sig_bit(word: [u8]) -> u64 { 1u64 << (hash_fold(word) & 63) }
+
+fn name_bit(name: u16) -> u64 { 1u64 << (name.to_u64() & 63) }
+
+// --- Reading ---
+
+/// The number of a name; a page with absurdly many names gets 0, which matches nothing.
+fn Dom.intern(mut d: Dom, name: str) -> u16 {
+    let id = name_id(name)
+    if id > 0 { return id }
+    if d.ids.get_view_str(name) is .Some(known_id) { return known_id }
+    if d.names.len() > 60000 { return 0 }
+    let fresh = (d.names.len() + 1).to_u16()
+    d.names.push(own(name))
+    d.ids.insert(own(name), fresh)
+    fresh
+}
+
+/// Decodes the entities a browser writes and returns where the text now lies.
+priv fn Dom.decoded(mut d: Dom, src: str, from: u64, to: u64) -> (u32, u32) {
+    let bytes: [u8] = src
+    let at = std.bytes.find_byte(bytes, from, to, '&')
+    let start = d.text.len()
+    if at >= to {
+        let whole: view str = src[from..to]
+        d.text.push(whole)
+        return (start.to_u32(), d.text.len().to_u32())
+    }
+    let done = from
+    while at < to {
+        let part: view str = src[done..at]
+        d.text.push(part)
+        let rest: view str = src[at..to]
+        let size: u64 = if rest.starts_with("&amp;") { d.text.push("&"); 5 } else if rest.starts_with("&lt;") { d.text.push("<"); 4 } else if rest.starts_with("&gt;") {
+            d.text.push(">")
+            4
+        } else if rest.starts_with("&nbsp;") { d.text.push("\u{a0}"); 6 } else if rest.starts_with("&quot;") { d.text.push("\""); 6 } else {
+            d.text.push("&")
+            1
+        }
+        done = at + size
+        at = std.bytes.find_byte(bytes, done, to, '&')
+    }
+    let part: view str = src[done..to]
+    d.text.push(part)
+    (start.to_u32(), d.text.len().to_u32())
+}
+
+/// Reads HTML as a browser writes it with outerHTML: every element closed, attributes in double
+/// quotes. Anything else is refused instead of guessed.
+fn parse(src: str) -> Dom fails { Refuse } {
+    let end = src.len()
+    if end > 200_000_000 { fail Refuse { why: "page too big" } }
+    let d = Dom {
+        text: std.text.with_capacity(end), nodes: Vec.with_capacity(end / 40 + 16), attrs: Vec.with_capacity(end / 40 + 16), names: NAMES.clone(), ids: Map.new(), templates: [], quirks: false, root: 0, cut: Cut {}
+    }
+    let top = d.read(src)?
+    let kid = d.nodes[top.to_u64()].first
+    while kid != NONE {
+        if d.nodes[kid.to_u64()].kind == .Element { d.root = kid }
+        kid = d.nodes[kid.to_u64()].next
+    }
+    d
+}
+
+/// Reads more HTML into the tree, below a new fragment.
+fn Dom.read(mut d: Dom, src: str) -> u32 fails { Refuse } {
+    let b: [u8] = src
+    let end = b.len()
+    let top = d.add(Node { kind: .Fragment, ..NO_NODE })
+    let open = top
+    let open_ends: Vec<(u64, u64)> = []
+    let depth: u64 = 0
+    let at: u64 = 0
+    while at < end {
+        if b[at] != '<' {
+            let stop = std.bytes.find_byte(b, at, end, '<')
+            let (from, to) = d.decoded(src, at, stop)
+            d.add_text(open, from, to)
+            at = stop
+            continue
+        }
+        if at + 2 >= end { fail Refuse { why: "cut off" } }
+        let c = b[at + 1]
+        if c == '/' {
+            let stop = std.bytes.find_byte(b, at, end, '>')
+            if depth == 0 { fail Refuse { why: "extra end tag" } }
+            let (from, to) = open_ends[depth - 1]
+            if stop >= end || !std.bytes.eq(b[at + 2..stop], b[from..to]) { fail Refuse { why: "end tag does not match" } }
+            open_ends.truncate(depth - 1)
+            depth -= 1
+            // What is open inside a template is its hidden content; the tag closes both.
+            if d.nodes[open.to_u64()].kind == .Fragment && open != top {
+                for t in d.templates { if t.content == open { open = t.node } }
+            }
+            open = d.nodes[open.to_u64()].parent
+            at = stop + 1
+            continue
+        }
+        if c == '!' {
+            if src.matches_at(at, "<!--") {
+                let stop = std.bytes.find(b, at + 4, end, "-->")
+                if stop >= end { fail Refuse { why: "open comment" } }
+                let start = d.text.len().to_u32()
+                let body: view str = src[at + 4..stop]
+                d.text.push(body)
+                let id = d.add(Node { kind: .Comment, from: start, to: d.text.len().to_u32(), ..NO_NODE })
+                d.append(open, id)
+                at = stop + 3
+            } else {
+                at = std.bytes.find_byte(b, at, end, '>') + 1
+            }
+            continue
+        }
+        let from = at + 1
+        at = from
+        while at < end && b[at] != '>' && !is_space(b[at]) { at += 1 }
+        let to = at
+        let word: view str = src[from..to]
+        let tag = d.intern(word)
+        if tag == 0 { fail Refuse { why: "too many names" } }
+        let id = d.add(Node { tag, ..NO_NODE })
+        let tail: u32 = NONE
+        while at < end && b[at] != '>' {
+            if is_space(b[at]) { at += 1; continue }
+            let a = at
+            while at < end && b[at] != '=' && b[at] != '>' && !is_space(b[at]) { at += 1 }
+            let key: view str = src[a..at]
+            let name = d.intern(key)
+            if at + 1 >= end || b[at] != '=' || b[at + 1] != '"' { fail Refuse { why: "attribute without value" } }
+            let stop = std.bytes.find_byte(b, at + 2, end, '"')
+            let (vf, vt) = d.decoded(src, at + 2, stop)
+            at = stop + 1
+            let i = d.attrs.len().to_u32()
+            d.attrs.push(Attr { name, from: vf, to: vt, next: NONE })
+            if tail == NONE { d.nodes[id.to_u64()].attr = i } else { d.attrs[tail.to_u64()].next = i }
+            tail = i
+        }
+        if at >= end { fail Refuse { why: "cut off" } }
+        at += 1
+        d.sign(id)
+        d.append(open, id)
+        if VOID.has(tag) { continue }
+        if RAW.has(tag) {
+            let close = at
+            loop {
+                close = std.bytes.find(b, close, end, "</")
+                if close >= end { fail Refuse { why: "open raw text" } }
+                if src.matches_at(close + 2, word) { break }
+                close += 2
+                continue()
+            }
+            if close > at {
+                let start = d.text.len().to_u32()
+                let body: view str = src[at..close]
+                d.text.push(body)
+                d.add_text(id, start, d.text.len().to_u32())
+            }
+            at = std.bytes.find_byte(b, close, end, '>') + 1
+            continue
+        }
+        depth += 1
+        if depth > MAX_DEPTH { fail Refuse { why: "nested too deep" } }
+        open_ends.push((from, to))
+        open = id
+        if tag == T_TEMPLATE {
+            let content = d.add(Node { kind: .Fragment, ..NO_NODE })
+            d.templates.push(Template { node: id, content })
+            open = content
+        }
+    }
+    if depth > 0 { fail Refuse { why: "open element" } }
+    top
+}
+
+fn Dom.add(mut d: Dom, n: Node) -> u32 {
+    let id = d.nodes.len().to_u32()
+    d.nodes.push(n)
+    id
+}
+
+priv fn Dom.add_text(mut d: Dom, parent: u32, from: u32, to: u32) {
+    let id = d.add(Node { kind: .Text, from, to, ..NO_NODE })
+    d.append(parent, id)
+}
+
+/// Brings the quick filters of an element in line with its attributes.
+priv fn Dom.sign(mut d: Dom, n: u32) {
+    let has: u64 = 0
+    let sig: u64 = 0
+    let i = d.nodes[n.to_u64()].attr
+    while i != NONE {
+        let a = d.attrs[i.to_u64()]
+        has |= name_bit(a.name)
+        if a.name == A_CLASS || a.name == A_ID {
+            let text: [u8] = d.text
+            let v = text[a.from.to_u64()..a.to.to_u64()]
+            let at: u64 = 0
+            while at < v.len() {
+                while at < v.len() && is_space(v[at]) { at += 1 }
+                let from = at
+                while at < v.len() && !is_space(v[at]) { at += 1 }
+                if at > from { sig |= sig_bit(v[from..at]) }
+            }
+        }
+        i = a.next
+    }
+    d.nodes[n.to_u64()].has = has
+    d.nodes[n.to_u64()].sig = sig
+}
+
+// --- Looking ---
+
+@inline
+fn Dom.at(d: Dom, n: u32) -> Node { d.nodes[n.to_u64()] }
+
+@inline
+fn Dom.tag(d: Dom, n: u32) -> u16 { d.nodes[n.to_u64()].tag }
+
+@inline
+fn Dom.is_el(d: Dom, n: u32) -> bool { n != NONE && d.nodes[n.to_u64()].kind == .Element }
+
+@inline
+fn Dom.is_text(d: Dom, n: u32) -> bool { n != NONE && d.nodes[n.to_u64()].kind == .Text }
+
+@inline
+fn Dom.parent(d: Dom, n: u32) -> u32 { d.nodes[n.to_u64()].parent }
+
+@inline
+fn Dom.first(d: Dom, n: u32) -> u32 { d.nodes[n.to_u64()].first }
+
+@inline
+fn Dom.last(d: Dom, n: u32) -> u32 { d.nodes[n.to_u64()].last }
+
+@inline
+fn Dom.next(d: Dom, n: u32) -> u32 { d.nodes[n.to_u64()].next }
+
+@inline
+fn Dom.prev(d: Dom, n: u32) -> u32 { d.nodes[n.to_u64()].prev }
+
+/// The parent if it is an element, as parentElement gives it.
+fn Dom.parent_el(d: Dom, n: u32) -> u32 {
+    let p = d.nodes[n.to_u64()].parent
+    if d.is_el(p) { p } else { NONE }
+}
+
+fn Dom.first_el(d: Dom, n: u32) -> u32 {
+    let k = d.first(n)
+    while k != NONE && !d.is_el(k) { k = d.next(k) }
+    k
+}
+
+fn Dom.last_el(d: Dom, n: u32) -> u32 {
+    let k = d.last(n)
+    while k != NONE && !d.is_el(k) { k = d.prev(k) }
+    k
+}
+
+fn Dom.next_el(d: Dom, n: u32) -> u32 {
+    let k = d.next(n)
+    while k != NONE && !d.is_el(k) { k = d.next(k) }
+    k
+}
+
+fn Dom.prev_el(d: Dom, n: u32) -> u32 {
+    let k = d.prev(n)
+    while k != NONE && !d.is_el(k) { k = d.prev(k) }
+    k
+}
+
+fn Dom.kids(d: Dom, n: u32) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = d.first(n)
+    while k != NONE { v.push(k); k = d.next(k) }
+    v
+}
+
+fn Dom.kid_els(d: Dom, n: u32) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = d.first_el(n)
+    while k != NONE { v.push(k); k = d.next_el(k) }
+    v
+}
+
+fn Dom.count_els(d: Dom, n: u32) -> u64 {
+    let c: u64 = 0
+    let k = d.first_el(n)
+    while k != NONE { c += 1; k = d.next_el(k) }
+    c
+}
+
+/// The node after n and everything in it, within root.
+fn Dom.after(d: Dom, root: u32, n: u32) -> u32 {
+    let k = n
+    while k != root && k != NONE {
+        let s = d.next(k)
+        if s != NONE { return s }
+        k = d.parent(k)
+    }
+    NONE
+}
+
+/// The next node in document order within root, starting with root itself.
+@inline
+fn Dom.step(d: Dom, root: u32, n: u32) -> u32 {
+    let f = d.first(n)
+    if f != NONE { f } else { d.after(root, n) }
+}
+
+fn Dom.contains(d: Dom, outer: u32, n: u32) -> bool {
+    let k = n
+    while k != NONE {
+        if k == outer { return true }
+        k = d.parent(k)
+    }
+    false
+}
+
+/// Whether a comes before b in the document; an element comes before its content.
+fn Dom.before(d: Dom, a: u32, b: u32) -> bool {
+    if a == b { return false }
+    let up_a = d.path(a)
+    let up_b = d.path(b)
+    let i = up_a.len()
+    let j = up_b.len()
+    while i > 0 && j > 0 && up_a[i - 1] == up_b[j - 1] { i -= 1; j -= 1 }
+    if i == 0 { return true }
+    if j == 0 { return false }
+    let k = d.next(up_a[i - 1])
+    while k != NONE {
+        if k == up_b[j - 1] { return true }
+        k = d.next(k)
+    }
+    false
+}
+
+priv fn Dom.path(d: Dom, n: u32) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = n
+    while k != NONE { v.push(k); k = d.parent(k) }
+    v
+}
+
+fn Dom.name(d: Dom, tag: u16) -> view str {
+    d.names[tag.to_u64() - 1]
+}
+
+/// The text of a text or comment node.
+@inline
+fn Dom.data(d: Dom, n: u32) -> view str {
+    let x = d.nodes[n.to_u64()]
+    d.text[x.from.to_u64()..x.to.to_u64()]
+}
+
+priv fn Dom.find_attr(d: Dom, n: u32, name: u16) -> u32 {
+    let x = d.nodes[n.to_u64()]
+    if x.has & name_bit(name) == 0 { return NONE }
+    let i = x.attr
+    while i != NONE {
+        let a = d.attrs[i.to_u64()]
+        if a.name == name { return i }
+        i = a.next
+    }
+    NONE
+}
+
+fn Dom.has(d: Dom, n: u32, name: u16) -> bool { d.find_attr(n, name) != NONE }
+
+/// The value of an attribute, empty if it is missing.
+fn Dom.attr(d: Dom, n: u32, name: u16) -> view str {
+    let i = d.find_attr(n, name)
+    if i == NONE { return d.text[0..0] }
+    let a = d.attrs[i.to_u64()]
+    d.text[a.from.to_u64()..a.to.to_u64()]
+}
+
+fn Dom.has_class(d: Dom, n: u32, name: str) -> bool {
+    d.at(n).sig & sig_bit(name) != 0 && has_word(d.attr(n, A_CLASS), name, d.quirks)
+}
+
+fn has_word(list: [u8], word: [u8], fold: bool) -> bool {
+    let at: u64 = 0
+    while at < list.len() {
+        while at < list.len() && is_space(list[at]) { at += 1 }
+        let from = at
+        while at < list.len() && !is_space(list[at]) { at += 1 }
+        if at - from == word.len() && at > from && same(list[from..at], word, fold) { return true }
+    }
+    false
+}
+
+fn Dom.class(d: Dom, n: u32) -> view str { d.attr(n, A_CLASS) }
+
+/// Compares bytes, on demand ignoring the case of ASCII letters.
+fn same(a: [u8], b: [u8], fold: bool) -> bool {
+    if a.len() != b.len() { return false }
+    if !fold { return std.bytes.eq(a, b) }
+    for i in 0..a.len() { if std.text.ascii_lower(a[i]) != std.text.ascii_lower(b[i]) { return false } }
+    true
+}
+
+/// Words below a node, the same as count_words of its text without building it.
+fn Dom.words(d: Dom, n: u32) -> u64 {
+    let w = WordCount { n: 0, in_word: false }
+    if n == NONE { return 0 }
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Text { w.add(d.data(k)) }
+        k = d.step(n, k)
+    }
+    w.n
+}
+
+/// All text below a node, as textContent gives it.
+fn Dom.text_of(d: Dom, n: u32) -> str {
+    let s: str = ""
+    d.push_text(n, mut s)
+    s
+}
+
+fn Dom.push_text(d: Dom, n: u32, mut s: str) {
+    if n == NONE { return }
+    if d.at(n).kind == .Text || d.at(n).kind == .Comment { s.push(d.data(n)); return }
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Text { s.push(d.data(k)) }
+        k = d.step(n, k)
+    }
+}
+
+/// Whether there is any text besides white space below a node.
+fn Dom.has_text(d: Dom, n: u32) -> bool {
+    if n == NONE { return false }
+    if d.at(n).kind == .Text { return !is_blank(d.data(n)) }
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Text && !is_blank(d.data(k)) { return true }
+        k = d.step(n, k)
+    }
+    false
+}
+
+fn Dom.body(d: Dom) -> u32 {
+    let k = d.first_el(d.root)
+    while k != NONE && d.tag(k) != T_BODY { k = d.next_el(k) }
+    k
+}
+
+fn Dom.template_content(d: Dom, n: u32) -> u32 {
+    for t in d.templates { if t.node == n { return t.content } }
+    NONE
+}
+
+// --- Changing ---
+
+/// Takes a node out of the tree; its content stays with it.
+fn Dom.remove(mut d: Dom, n: u32) {
+    let x = d.at(n)
+    if x.parent == NONE { return }
+    let p = x.parent.to_u64()
+    if x.prev == NONE { d.nodes[p].first = x.next } else { d.nodes[x.prev.to_u64()].next = x.next }
+    if x.next == NONE { d.nodes[p].last = x.prev } else { d.nodes[x.next.to_u64()].prev = x.prev }
+    let i = n.to_u64()
+    d.nodes[i].parent = NONE
+    d.nodes[i].prev = NONE
+    d.nodes[i].next = NONE
+}
+
+fn Dom.append(mut d: Dom, parent: u32, n: u32) { d.insert(parent, NONE, n) }
+
+/// Puts n into parent in front of ref; NONE means at the end. A fragment gives its content.
+fn Dom.insert(mut d: Dom, parent: u32, ref: u32, n: u32) {
+    if d.at(n).kind == .Fragment {
+        for k in d.kids(n) { d.insert(parent, ref, k) }
+        return
+    }
+    if ref == n { return }
+    d.remove(n)
+    let before = if ref == NONE { d.last(parent) } else { d.prev(ref) }
+    let i = n.to_u64()
+    d.nodes[i].parent = parent
+    d.nodes[i].prev = before
+    d.nodes[i].next = ref
+    if before == NONE { d.nodes[parent.to_u64()].first = n } else { d.nodes[before.to_u64()].next = n }
+    if ref == NONE { d.nodes[parent.to_u64()].last = n } else { d.nodes[ref.to_u64()].prev = n }
+}
+
+/// Puts new in the place of old.
+fn Dom.replace(mut d: Dom, old: u32, new: u32) {
+    let p = d.parent(old)
+    if p == NONE || old == new { return }
+    d.insert(p, old, new)
+    d.remove(old)
+}
+
+fn Dom.move_kids(mut d: Dom, from: u32, to: u32) {
+    for k in d.kids(from) { d.append(to, k) }
+}
+
+/// Replaces an element by its content.
+fn Dom.unwrap(mut d: Dom, n: u32) {
+    let p = d.parent(n)
+    if p == NONE { return }
+    for k in d.kids(n) { d.insert(p, n, k) }
+    d.remove(n)
+}
+
+fn Dom.clear(mut d: Dom, n: u32) {
+    for k in d.kids(n) { d.remove(k) }
+}
+
+fn Dom.new_el(mut d: Dom, tag: u16) -> u32 { d.add(Node { tag, ..NO_NODE }) }
+
+fn Dom.new_fragment(mut d: Dom) -> u32 { d.add(Node { kind: .Fragment, ..NO_NODE }) }
+
+fn Dom.new_text(mut d: Dom, s: str) -> u32 {
+    let from = d.text.len().to_u32()
+    d.text.push(s)
+    d.add(Node { kind: .Text, from, to: d.text.len().to_u32(), ..NO_NODE })
+}
+
+fn Dom.set_data(mut d: Dom, n: u32, s: str) {
+    let from = d.text.len().to_u32()
+    d.text.push(s)
+    d.nodes[n.to_u64()].from = from
+    d.nodes[n.to_u64()].to = d.text.len().to_u32()
+}
+
+fn Dom.set_text(mut d: Dom, n: u32, s: str) {
+    d.clear(n)
+    if !s.is_empty() {
+        let t = d.new_text(s)
+        d.append(n, t)
+    }
+}
+
+fn Dom.set_attr(mut d: Dom, n: u32, name: u16, value: str) {
+    let from = d.text.len().to_u32()
+    d.text.push(value)
+    let to = d.text.len().to_u32()
+    let i = d.find_attr(n, name)
+    if i != NONE {
+        d.attrs[i.to_u64()].from = from
+        d.attrs[i.to_u64()].to = to
+    } else {
+        let fresh = d.attrs.len().to_u32()
+        d.attrs.push(Attr { name, from, to, next: NONE })
+        let k = d.at(n).attr
+        if k == NONE { d.nodes[n.to_u64()].attr = fresh } else {
+            while d.attrs[k.to_u64()].next != NONE { k = d.attrs[k.to_u64()].next }
+            d.attrs[k.to_u64()].next = fresh
+        }
+    }
+    d.sign(n)
+}
+
+fn Dom.remove_attr(mut d: Dom, n: u32, name: u16) {
+    let i = d.find_attr(n, name)
+    if i == NONE { return }
+    let next = d.attrs[i.to_u64()].next
+    if d.at(n).attr == i { d.nodes[n.to_u64()].attr = next } else {
+        let k = d.at(n).attr
+        while d.attrs[k.to_u64()].next != i { k = d.attrs[k.to_u64()].next }
+        d.attrs[k.to_u64()].next = next
+    }
+    d.sign(n)
+}
+
+fn Dom.duplicate(mut d: Dom, n: u32, deep: bool) -> u32 {
+    let x = d.at(n)
+    let id = d.add(Node { parent: NONE, first: NONE, last: NONE, prev: NONE, next: NONE, attr: NONE, ..x })
+    let tail: u32 = NONE
+    let i = x.attr
+    while i != NONE {
+        let a = d.attrs[i.to_u64()]
+        let fresh = d.attrs.len().to_u32()
+        d.attrs.push(Attr { next: NONE, ..a })
+        if tail == NONE { d.nodes[id.to_u64()].attr = fresh } else { d.attrs[tail.to_u64()].next = fresh }
+        tail = fresh
+        i = a.next
+    }
+    if deep {
+        for k in d.kids(n) {
+            let c = d.duplicate(k, true)
+            d.append(id, c)
+        }
+    }
+    id
+}
+
+/// Changes the tag of an element in place: what the scripts do by building a new element and
+/// moving the content over.
+fn Dom.retag(mut d: Dom, n: u32, tag: u16, keep_attrs: bool) {
+    d.nodes[n.to_u64()].tag = tag
+    if !keep_attrs {
+        d.nodes[n.to_u64()].attr = NONE
+        d.sign(n)
+    }
+}
+
+// --- Writing ---
+
+fn push_escaped(mut out: str, s: str, attr: bool) {
+    let b: [u8] = s
+    let done: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        let c = b[i]
+        let entity = if c == '&' { "&amp;" } else if c == '<' { "&lt;" } else if c == '>' { "&gt;" } else if c == '"' && attr { "&quot;" } else if c == 0xc2 && i + 1 < b.len() && b[i + 1] == 0xa0 {
+            "&nbsp;"
+        } else { "" }
+        if entity.is_empty() { i += 1; continue }
+        let part: view str = s[done..i]
+        out.push(part)
+        out.push(entity)
+        i += if c == 0xc2 { 2 } else { 1 }
+        done = i
+    }
+    let part: view str = s[done..]
+    out.push(part)
+}
+
+fn Dom.push_html(d: Dom, n: u32, mut out: str) {
+    let x = d.at(n)
+    match x.kind {
+        .Text => {
+            if d.is_el(x.parent) && RAW.has(d.tag(x.parent)) { out.push(d.data(n)) } else { push_escaped(mut out, d.data(n), false) }
+            return
+        }
+        .Comment => { out.push("<!--"); out.push(d.data(n)); out.push("-->"); return }
+        .Element => {
+            out.push("<")
+            out.push(d.name(x.tag))
+            let i = x.attr
+            while i != NONE {
+                let a = d.attrs[i.to_u64()]
+                out.push(" ")
+                out.push(d.name(a.name))
+                out.push("=\"")
+                push_escaped(mut out, d.text[a.from.to_u64()..a.to.to_u64()], true)
+                out.push("\"")
+                i = a.next
+            }
+            out.push(">")
+        }
+        .Fragment => {}
+    }
+    if x.kind == .Element && VOID.has(x.tag) { return }
+    let k = x.first
+    while k != NONE { d.push_html(k, mut out); k = d.next(k) }
+    if x.kind == .Element {
+        out.push("</")
+        out.push(d.name(x.tag))
+        out.push(">")
+    }
+}
+
+fn Dom.html_of(d: Dom, n: u32) -> str {
+    let s: str = ""
+    d.push_html(n, mut s)
+    s
+}
+
+/// How many elements the page has, not counting those inside templates.
+fn Dom.count(d: Dom) -> u64 {
+    let c: u64 = 0
+    let k: u32 = 0
+    while k != NONE { if d.at(k).kind == .Element { c += 1 }; k = d.step(0, k) }
+    c
+}
+
+fn Dom.nodes_of(d: Dom, root: u32, kind: Kind) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = d.step(root, root)
+    while k != NONE {
+        if d.at(k).kind == kind { v.push(k) }
+        k = d.step(root, k)
+    }
+    v
+}
+
+/// The nearest element with this tag, starting with n itself.
+fn Dom.up_to(d: Dom, n: u32, tag: u16) -> u32 {
+    let k = n
+    while k != NONE {
+        if d.at(k).kind == .Element && d.tag(k) == tag { return k }
+        k = d.parent(k)
+    }
+    NONE
+}
+
+/// The nearest element whose tag is in the set, starting with n itself.
+fn Dom.up_to_any(d: Dom, n: u32, tags: Names) -> u32 {
+    let k = n
+    while k != NONE {
+        if d.at(k).kind == .Element && tags.has(d.tag(k)) { return k }
+        k = d.parent(k)
+    }
+    NONE
+}
+
+/// The classes of an element, each once.
+fn Dom.classes(d: Dom, n: u32) -> Vec<str> {
+    let v: Vec<str> = []
+    let s = d.class(n)
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        while i < b.len() && is_space(b[i]) { i += 1 }
+        let from = i
+        while i < b.len() && !is_space(b[i]) { i += 1 }
+        if i == from { break }
+        let w: view str = s[from..i]
+        if !v.contains(w) { v.push(own(w)) }
+    }
+    v
+}
+
+fn Dom.trimmed(d: Dom, n: u32) -> str {
+    let s = d.text_of(n)
+    let t = js_trim(s)
+    if t.len() == s.len() { s } else { own(t) }
+}

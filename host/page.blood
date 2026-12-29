@@ -1,0 +1,180 @@
+/// What the extension sends for one page, and the page built from it as the browser shows it.
+namespace knips
+
+@derive(std.Json)
+pub struct Style {
+    /// Index of the element in document order, with the content of components in place.
+    pub at: u64
+    pub css: str
+}
+
+/// What a component shows; its element is given by the index in document order.
+@derive(std.Json)
+pub struct Shadow {
+    pub at: u64
+    pub html: str
+}
+
+@derive(std.Json)
+pub struct Page {
+    pub v: u64
+    pub url: str
+    pub base: str
+    pub title: str
+    pub html: str
+    /// How many elements the browser counts, to notice when this program reads the page differently.
+    pub count: u64
+    /// Width and height on screen of every img and svg in document order; 0 if unknown.
+    pub sizes: Vec<u64>
+    pub styles: Vec<Style>
+    pub shadows: Vec<Shadow>
+    pub quirks: bool
+    /// What was left out of html from the scripts and styles directly in the body.
+    pub cut: Cut = Cut {}
+}
+
+/// The page as the browser wrote it. Refuses where this program reads it differently.
+fn read_page(page: Page) -> Dom fails { Refuse } {
+    if page.v != 1 { fail Refuse { why: "other version" } }
+    let d = parse(page.html)?
+    d.quirks = page.quirks
+    d.cut = page.cut
+    if d.count() != page.count { fail Refuse { why: "page reads differently" } }
+    d
+}
+
+/// Shows what the components of the page hold. Returns the elements in the order that the page's
+/// styles count them; finish_page needs it, because until then elements may come and go.
+fn Dom.show_components(mut d: Dom, page: Page) -> Vec<u32> fails { Refuse } {
+    d.show_shadows(page)?
+    d.refuse_mixed_drawings()?
+    if page.styles.is_empty() { [] } else { d.nodes_of(0, .Element) }
+}
+
+/// Does what the page's scripts and its rules for narrow screens would still do.
+fn Dom.finish_page(mut d: Dom, page: Page, order: Vec<u32>) fails { Refuse } {
+    d.join_streamed()
+    d.add_styles(page, order)?
+}
+
+const Q_SCRIPT: Query = query("script")
+const Q_SHADOW_TEMPLATE: Query = query("template[shadowrootmode], template[shadowroot]")
+
+/// Content that waits in a template for a component goes to where the component would show it.
+fn Dom.flatten_templates(mut d: Dom) fails { Refuse } {
+    let body = d.body()
+    if body == NONE { fail Refuse { why: "page without body" } }
+    for _ in 0..10 {
+        let any = false
+        for n in d.all(body, Q_SHADOW_TEMPLATE) {
+            let mode = std.text.lower(if d.has(n, A_SHADOWROOTMODE) { d.attr(n, A_SHADOWROOTMODE) } else { d.attr(n, A_SHADOWROOT) })
+            if mode != "open" && mode != "closed" { continue }
+            any = true
+            let content = d.template_content(n)
+            if content != NONE { d.insert(d.parent(n), n, content) }
+            d.remove(n)
+        }
+        if !any { return }
+    }
+}
+
+/// Puts the content of components in their place; what the component's element held is not shown.
+priv fn Dom.show_shadows(mut d: Dom, page: Page) fails { Refuse } {
+    if page.shadows.is_empty() { return }
+    if d.any(0, Q_SHADOW_TEMPLATE) { fail Refuse { why: "shadow content of both kinds" } }
+    let order = d.nodes_of(0, .Element)
+    let i = page.shadows.len()
+    while i > 0 {
+        i -= 1
+        let x = page.shadows[i]
+        if x.at >= order.len() { fail Refuse { why: "component without element" } }
+        let n = order[x.at]
+        let written = d.read(x.html)?
+        // Their rules are not needed, and the reader stops at long texts.
+        for k in d.nodes_of(written, .Element) { if d.tag(k) == T_STYLE { d.clear(k) } }
+        let content = d.reparse(d.kids(written))?
+        if d.name(d.tag(n)).contains("-") {
+            let box = d.new_el(T_DIV)
+            d.append(box, content)
+            if d.parent(n) != NONE { d.replace(n, box) }
+        } else {
+            d.clear(n)
+            d.append(n, content)
+        }
+    }
+}
+
+const R_STREAMED: Rx = rx(r#"\$RC\("(B:\d+)","(S:\d+)"\)"#)
+
+/// Some pages arrive in pieces that a script puts in place. Where it has not, this does.
+priv fn Dom.join_streamed(mut d: Dom) {
+    let swaps: Vec<(str, str)> = []
+    for n in d.all(0, Q_SCRIPT) {
+        let text = d.text_of(n)
+        if !text.contains("$$RC(") { continue }
+        let at: u64 = 0
+        while R_STREAMED.find(text, at) is .Some(f) {
+            swaps.push((own(f.group(text, 1)), own(f.group(text, 2))))
+            at = f.to
+        }
+    }
+    for s in swaps {
+        let place = d.by_id(s.0)
+        let content = d.by_id(s.1)
+        if place == NONE || content == NONE { continue }
+        let parent = d.parent(place)
+        let k = d.next(place)
+        let complete = false
+        while k != NONE && !complete {
+            let next = d.next(k)
+            complete = d.at(k).kind == .Comment && d.data(k) == "/$$"
+            d.remove(k)
+            k = next
+        }
+        if !complete { continue }
+        while d.first(content) != NONE { d.insert(parent, place, d.first(content)) }
+        d.remove(place)
+        d.remove(content)
+    }
+}
+
+priv fn Dom.by_id(d: Dom, id: str) -> u32 {
+    let k = d.step(0, 0)
+    while k != NONE {
+        if d.is_el(k) && d.attr(k, A_ID) == id { return k }
+        k = d.step(0, k)
+    }
+    NONE
+}
+
+/// Applies the page's rules for narrow screens, which often hide what is not content.
+priv fn Dom.add_styles(mut d: Dom, page: Page, order: Vec<u32>) fails { Refuse } {
+    // Collected first: one element can have thousands of rules, and each change stores the whole text.
+    let all: Map<u64, str> = Map.new()
+    for s in page.styles {
+        if s.at >= order.len() { fail Refuse { why: "style without element" } }
+        let css = all.remove(s.at) ?? own(d.attr(order[s.at], A_STYLE))
+        css.push(s.css)
+        all.insert(s.at, css)
+    }
+    for at in all.keys_view() { d.set_attr(order[at], A_STYLE, all.lookup(at) ?? "") }
+}
+
+const HTML_ONLY: Names = names("abbr address article aside audio b base blockquote body br button canvas caption center cite code dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hr html i iframe img input ins kbd label legend li link main map mark meta nav nobr noscript object ol p picture pre q ruby s samp section select small span strike strong sub summary sup table tbody td template textarea th thead time tr tt u ul var video wbr")
+
+/// HTML directly inside a drawing or formula: only scripts can build that, and the text of the page
+/// does not tell which of the two kinds of element it is, which the rules treat differently.
+fn Dom.refuse_mixed_drawings(d: Dom) fails { Refuse } {
+    let n = d.step(0, 0)
+    while n != NONE {
+        if d.is_el(n) && HTML_ONLY.has(d.tag(n)) {
+            let k = d.parent_el(n)
+            // Inside HTML that was fine, more of it is fine too.
+            while k != NONE && !HTML_ONLY.has(d.tag(k)) && !HTML_INSIDE.has(d.tag(k)) {
+                if DRAWN.has(d.tag(k)) { fail Refuse { why: "HTML in a drawing" } }
+                k = d.parent_el(k)
+            }
+        }
+        n = d.step(0, n)
+    }
+}

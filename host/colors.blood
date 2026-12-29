@@ -1,0 +1,178 @@
+/// Gives drawings colors of their own, because the page's styles do not come along. Port of the color
+/// parts of standardize.ts from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+/// The colors of Tailwind CSS from 50 over 100, 200 to 900 and 950.
+const PALETTE: Vec<str> = [
+    "slate f8fafc f1f5f9 e2e8f0 cbd5e1 94a3b8 64748b 475569 334155 1e293b 0f172a 020617",
+    "gray f9fafb f3f4f6 e5e7eb d1d5db 9ca3af 6b7280 4b5563 374151 1f2937 111827 030712",
+    "zinc fafafa f4f4f5 e4e4e7 d4d4d8 a1a1aa 71717a 52525b 3f3f46 27272a 18181b 09090b",
+    "neutral fafafa f5f5f5 e5e5e5 d4d4d4 a3a3a3 737373 525252 404040 262626 171717 0a0a0a",
+    "stone fafaf9 f5f5f4 e7e5e4 d6d3d1 a8a29e 78716c 57534e 44403c 292524 1c1917 0c0a09",
+    "red fef2f2 fee2e2 fecaca fca5a5 f87171 ef4444 dc2626 b91c1c 991b1b 7f1d1d 450a0a",
+    "orange fff7ed ffedd5 fed7aa fdba74 fb923c f97316 ea580c c2410c 9a3412 7c2d12 431407",
+    "amber fffbeb fef3c7 fde68a fcd34d fbbf24 f59e0b d97706 b45309 92400e 78350f 451a03",
+    "yellow fefce8 fef9c3 fef08a fde047 facc15 eab308 ca8a04 a16207 854d0e 713f12 422006",
+    "lime f7fee7 ecfccb d9f99d bef264 a3e635 84cc16 65a30d 4d7c0f 3f6212 365314 1a2e05",
+    "green f0fdf4 dcfce7 bbf7d0 86efac 4ade80 22c55e 16a34a 15803d 166534 14532d 052e16",
+    "emerald ecfdf5 d1fae5 a7f3d0 6ee7b7 34d399 10b981 059669 047857 065f46 064e3b 022c22",
+    "teal f0fdfa ccfbf1 99f6e4 5eead4 2dd4bf 14b8a6 0d9488 0f766e 115e59 134e4a 042f2e",
+    "cyan ecfeff cffafe a5f3fc 67e8f9 22d3ee 06b6d4 0891b2 0e7490 155e75 164e63 083344",
+    "sky f0f9ff e0f2fe bae6fd 7dd3fc 38bdf8 0ea5e9 0284c7 0369a1 075985 0c4a6e 082f49",
+    "blue eff6ff dbeafe bfdbfe 93c5fd 60a5fa 3b82f6 2563eb 1d4ed8 1e40af 1e3a8a 172554",
+    "indigo eef2ff e0e7ff c7d2fe a5b4fc 818cf8 6366f1 4f46e5 4338ca 3730a3 312e81 1e1b4b",
+    "violet f5f3ff ede9fe ddd6fe c4b5fd a78bfa 8b5cf6 7c3aed 6d28d9 5b21b6 4c1d95 2e1065",
+    "purple faf5ff f3e8ff e9d5ff d8b4fe c084fc a855f7 9333ea 7e22ce 6b21a8 581c87 3b0764",
+    "fuchsia fdf4ff fae8ff f5d0fe f0abfc e879f9 d946ef c026d3 a21caf 86198f 701a75 4a044e",
+    "pink fdf2f8 fce7f3 fbcfe8 f9a8d4 f472b6 ec4899 db2777 be185d 9d174d 831843 500724",
+    "rose fff1f2 ffe4e6 fecdd3 fda4af fb7185 f43f5e e11d48 be123c 9f1239 881337 4c0519",
+]
+const SHADES: Vec<str> = "50 100 200 300 400 500 600 700 800 900 950".split(" ")
+
+const COLOR_ATTRS: Vec<u16> = [known("fill"), known("stroke"), known("color"), known("stop-color"), known("flood-color"), known("lighting-color")]
+const R_LIGHT_DARK: Rx = rx(r"light-dark\(\s*([^,]+?)\s*,\s*[^)]+?\)")
+const R_CSS_VAR: Rx = rx(r"var\(--([^,)]+)(?:,\s*([^)]+))?\)")
+const R_SHADE_NAME: Rx = rx(r"(?:^|-)([a-z]+)-(\d{2,3})$")
+const R_SHADE_CLASS: Rx = rx(r"^(fill|stroke)-([a-z]+)-(\d{2,3})(?:\/(\d+))?$")
+const R_PLAIN_CLASS: Rx = rx(r"^(fill|stroke)-(black|white|transparent|current)$")
+const R_SIZE_CLASS: Rx = rx(r"^text-\[(.+)\]$")
+
+/// The six digits of a color, or an empty text.
+priv fn shade(color: str, step: str) -> str {
+    for row in PALETTE {
+        let parts = row.split(" ")
+        if parts[0] != color { continue }
+        for i in 0..SHADES.len() { if SHADES[i] == step { return own(parts[i + 1]) } }
+        return ""
+    }
+    ""
+}
+
+/// Replaces what only the page's styles could answer, in the drawing and everything in it.
+fn Dom.resolve_colors(mut d: Dom, svg: u32) {
+    let all: Vec<u32> = [svg]
+    for n in d.nodes_of(svg, .Element) { all.push(n) }
+    for n in all {
+        for a in COLOR_ATTRS {
+            let v = own(d.attr(n, a))
+            if v.contains("var(") || v.contains("light-dark(") { d.set_attr(n, a, resolved(v)) }
+        }
+        let style = light(d.attr(n, A_STYLE))
+        if style.contains("var(") || style != d.attr(n, A_STYLE) {
+            let out: str = ""
+            let at: u64 = 0
+            while R_CSS_VAR.find(style, at) is .Some(f) {
+                out.push(style[at..f.from])
+                out.push(resolved(f.group(style, 0)))
+                at = f.to
+            }
+            out.push(style[at..])
+            d.set_attr(n, A_STYLE, out)
+        }
+        d.resolve_color_classes(n)
+    }
+}
+
+/// light-dark(a, b) as on a light page.
+priv fn light(s: str) -> str {
+    if !s.contains("light-dark(") { return own(s) }
+    let out: str = ""
+    let at: u64 = 0
+    while R_LIGHT_DARK.find(s, at) is .Some(f) {
+        out.push(s[at..f.from])
+        out.push(js_trim(f.group(s, 1)))
+        at = f.to
+    }
+    out.push(s[at..])
+    out
+}
+
+/// A color for a style variable: its own fallback, or a guess from its name.
+priv fn resolved(value: str) -> str {
+    let s = light(value)
+    if !s.contains("var(") { return s }
+    let .Some(f) = R_CSS_VAR.find(s) else { return "currentColor" }
+    if f.has(2) {
+        let other = js_trim(f.group(s, 2))
+        if !other.is_empty() && !other.contains("var(") { return own(other) }
+    }
+    let name = js_lower(f.group(s, 1))
+    if R_SHADE_NAME.find(name) is .Some(m) {
+        let hex = shade(m.group(name, 1), m.group(name, 2))
+        if !hex.is_empty() { return "#$hex" }
+    }
+    if name.ends_with("-black") { return "#000" }
+    if name.ends_with("-white") { return "#fff" }
+    if holds_any(name, ["background", "card", "surface", "bg"]) { return "Canvas" }
+    if holds_any(name, ["border", "divider", "separator"]) { return "#ccc" }
+    if holds_any(name, ["muted", "subtle", "secondary", "placeholder"]) { return "#888" }
+    "currentColor"
+}
+
+/// Turns the classes of Tailwind CSS for colors and letters into attributes.
+priv fn Dom.resolve_color_classes(mut d: Dom, n: u32) {
+    let class = own(d.class(n))
+    if class.is_empty() { return }
+    // Blanks at the ends count as an empty class.
+    let all: Vec<str> = []
+    if trim_from(class) > 0 { all.push("") }
+    for t in tokens(class) { all.push(own(t)) }
+    if trim_to(class, 0) < class.len() { all.push("") }
+    let kept: Vec<str> = []
+    let styles: Vec<str> = []
+    for t in all {
+        if R_SHADE_CLASS.find(t) is .Some(f) {
+            let hex = shade(f.group(t, 2), f.group(t, 3))
+            if !hex.is_empty() {
+                let a = if f.group(t, 1) == "fill" { A_FILL } else { A_STROKE }
+                d.set_attr(n, a, if f.has(4) { "rgba(${hex_pair(hex, 0)},${hex_pair(hex, 2)},${hex_pair(hex, 4)},${hundredths(f.group(t, 4))})" } else { "#$hex" })
+                continue
+            }
+        }
+        if R_PLAIN_CLASS.find(t) is .Some(f) {
+            let v = match f.group(t, 2) {
+                "black" => "#000"
+                "white" => "#fff"
+                "current" => "currentColor"
+                _ => "transparent"
+            }
+            d.set_attr(n, if f.group(t, 1) == "fill" { A_FILL } else { A_STROKE }, v)
+            continue
+        }
+        if R_SIZE_CLASS.find(t) is .Some(f) {
+            let v = own(f.group(t, 1))
+            if !v.starts_with("#") && !v.starts_with("rgb") && !v.starts_with("hsl") { styles.push("font-size:$v"); continue }
+        }
+        match t {
+            "font-semibold" => { styles.push("font-weight:600") }
+            "font-bold" => { styles.push("font-weight:700") }
+            "font-medium" => { styles.push("font-weight:500") }
+            "font-mono" => { styles.push("font-family:monospace") }
+            _ => { kept.push(own(t)) }
+        }
+    }
+    if kept.len() == all.len() { return }
+    if kept.is_empty() { d.remove_attr(n, A_CLASS) } else { d.set_attr(n, A_CLASS, std.text.join(kept, " ")) }
+    if styles.is_empty() { return }
+    let before = own(d.attr(n, A_STYLE))
+    if !before.is_empty() && !before.ends_with(";") { before.push(";") }
+    before.push(std.text.join(styles, ";"))
+    d.set_attr(n, A_STYLE, before)
+}
+
+priv fn hex_pair(s: str, at: u64) -> u64 {
+    let v: u64 = 0
+    let b: [u8] = s
+    for i in at..at + 2 { v = v * 16 + (if b[i] >= 'a' { b[i] - 'a' + 10 } else { b[i] - '0' }).to_u64() }
+    v
+}
+
+/// A percentage as a decimal number, written like a script writes it.
+priv fn hundredths(s: str) -> str {
+    let v = digits(s)
+    let whole = v / 100
+    let rest = v % 100
+    if rest == 0 { return "$whole" }
+    if rest % 10 == 0 { return "$whole.${rest / 10}" }
+    "$whole.${if rest < 10 { "0" } else { "" }}$rest"
+}

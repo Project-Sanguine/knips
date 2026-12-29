@@ -1,0 +1,300 @@
+/// The tag and attribute names the rules know. A page name outside this list gets a number beyond
+/// it, so it can never match a rule by accident.
+namespace knips
+
+const NAMES: Vec<str> = words("a abbr address annotation annotation-xml applet area article aside audio b base bdi bdo big blockquote body br button canvas caption center circle cite clippath code col colgroup custom-attribute data datalist dd defs del desc details dfn dialog dir div dl dt ellipse em embed fieldset figcaption figure filter font footer foreignobject foreignObject form frame frameset g h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li line linearGradient lineargradient link lite-youtube main map mark mask math mjx-assistive-mml mjx-container menu merror meta metadata meter mfrac mi mn mo mpadded mphantom mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover mover nav nobr noembed noframes noscript object ol optgroup option output p param path pattern picture plaintext polygon polyline pre progress q radialGradient rect rp rt ruby s samp script search section select semantics shreddit-post slot small source span stop strike strong style sub summary sup svg symbol table tbody td template text textarea textPath tfoot th thead time title tr track tspan tt u ul use var video view wbr xmp devsite-code rp-code swiper-container swiper-slide hdl relative-time task-lists sl-tab-panel gist-embed abbr2 article-header accept align allow allowfullscreen alt alt-text alttext aria-hidden aria-label aria-labelledby aria-describedby aria-expanded aria-roledescription bgcolor border cellpadding cellspacing charset checked class color cols colspan content controls d data-ad-wrapper data-as data-block data-callout data-callout-fold data-callout-title data-caps data-component data-component-name data-container data-content data-counter data-cy data-definition data-defuddle data-defuddle-shadow data-display data-entry data-fn data-footnote-id data-footnote-ref data-footnote-backref data-footnotes data-href data-icon data-id data-image-loader data-katex data-lang data-language data-latex data-lazy-src data-lazy-srcset data-line data-line-number data-link-name data-ll-status data-loading data-math data-mathml data-mw data-optimizely data-orientation data-original data-print-layout data-qa data-src data-srcset data-test data-test-id data-testid data-tex data-timestamp data-type data-url data-verso-code data-xml-rid datetime display element encoding face fill for headers height hidden href hreflang http-equiv id index itemprop itemscope itemtype kind lang language loading media name number open poster previewyoutube prop property rel role rowspan scope shadowroot shadowrootmode size sizes src srcdoc srcset start stroke stroke-opacity stroke-width target type url valign value videoid videotitle viewBox width wx x xlink:href xmlns y date frameborder sandbox srclang accent accentunder columnalign columnlines columnspacing columnspan data-mjx-texclass depth displaystyle fence framespacing linethickness lspace mathsize mathvariant maxsize minsize movablelimits notation rowalign rowlines rowspacing rspace scriptlevel separator stretchy symmetric voffset ads-breadcrumbs ignore instaread-player player animate set animatemotion animatetransform animatecolor discard animateMotion animateTransform animateColor action formaction uni-image-full-width stop-color flood-color lighting-color clipPath marker image listing marquee keygen command rb rtc mglyph malignmark mmultiscripts maction menclose mfenced mprescripts none isindex mlabeledtr mjx-math void close separators bevelled actiontype linebreak author created score permalink clear data-slot data-word-wrap data-user-card data-time data-topic-id data-author data-subreddit data-permalink data-hovercard-url data-wrapper-timeline-id data-snippet-clipboard-copy-content data-track-load shreddit-comment data-article-part data-knips-cut")
+
+const SLOT_COUNT: u64 = 2048
+const SLOTS: Vec<u16> = slots()
+
+priv fn words(list: str) -> Vec<str> { list.split(" ") }
+
+priv fn hash_bytes(d: [u8]) -> u64 {
+    let h: u64 = 14695981039346656037
+    for c in d { h = (h ^ c.to_u64()).wrapping_mul(1099511628211) }
+    h ^ (h >> 29)
+}
+
+/// Like hash_bytes for ASCII letters of either case.
+fn hash_fold(d: [u8]) -> u64 {
+    let h: u64 = 14695981039346656037
+    for c in d { h = (h ^ std.text.ascii_lower(c).to_u64()).wrapping_mul(1099511628211) }
+    h ^ (h >> 29)
+}
+
+priv fn slots() -> Vec<u16> {
+    let v: Vec<u16> = Vec.filled(SLOT_COUNT, 0)
+    for i in 0..NAMES.len() {
+        let at = hash_bytes(NAMES[i]) % SLOT_COUNT
+        while v[at] != 0 { at = (at + 1) % SLOT_COUNT }
+        v[at] = (i + 1).to_u16()
+    }
+    v
+}
+
+/// The number of a listed name, or 0.
+fn name_id(name: str) -> u16 {
+    let at = hash_bytes(name) % SLOT_COUNT
+    while SLOTS[at] != 0 {
+        if NAMES[SLOTS[at].to_u64() - 1] == name { return SLOTS[at] }
+        at = (at + 1) % SLOT_COUNT
+    }
+    0
+}
+
+/// For constants: stops the build when a rule uses a name missing from the list.
+fn known(name: str) -> u16 {
+    let id = name_id(name)
+    assert id > 0
+    id
+}
+
+/// A set of listed names.
+@derive(Copy)
+pub struct Names { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64 }
+
+fn names(list: str) -> Names {
+    let s = only(0)
+    for w in list.split(" ") { s.add(known(w)) }
+    s
+}
+
+/// The set of just one name; 0 gives the empty set.
+fn only(id: u16) -> Names {
+    let s = Names { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0 }
+    if id > 0 { s.add(id) }
+    s
+}
+
+priv fn Names.add(mut s: Names, id: u16) {
+    assert id < 512
+    let bit: u64 = 1u64 << (id & 63).to_u64()
+    match id >> 6 {
+        0 => { s.a |= bit }
+        1 => { s.b |= bit }
+        2 => { s.c |= bit }
+        3 => { s.d |= bit }
+        4 => { s.e |= bit }
+        5 => { s.f |= bit }
+        6 => { s.g |= bit }
+        _ => { s.h |= bit }
+    }
+}
+
+fn Names.has(s: Names, id: u16) -> bool {
+    let w = match id >> 6 {
+        0 => s.a
+        1 => s.b
+        2 => s.c
+        3 => s.d
+        4 => s.e
+        5 => s.f
+        6 => s.g
+        7 => s.h
+        _ => 0
+    }
+    (w >> (id & 63).to_u64()) & 1 == 1
+}
+
+// --- Tags and attributes, named after what they are ---
+
+const T_A: u16 = known("a")
+const T_ANNOTATION_XML: u16 = known("annotation-xml")
+const T_AUDIO: u16 = known("audio")
+const T_B: u16 = known("b")
+const T_BLOCKQUOTE: u16 = known("blockquote")
+const T_BODY: u16 = known("body")
+const T_BR: u16 = known("br")
+const T_BUTTON: u16 = known("button")
+const T_CAPTION: u16 = known("caption")
+const T_CITE: u16 = known("cite")
+const T_CODE: u16 = known("code")
+const T_COL: u16 = known("col")
+const T_COLGROUP: u16 = known("colgroup")
+const T_DD: u16 = known("dd")
+const T_DETAILS: u16 = known("details")
+const T_DIV: u16 = known("div")
+const T_DL: u16 = known("dl")
+const T_FIGCAPTION: u16 = known("figcaption")
+const T_FIGURE: u16 = known("figure")
+const T_FONT: u16 = known("font")
+const T_FOOTER: u16 = known("footer")
+const T_FORM: u16 = known("form")
+const T_H1: u16 = known("h1")
+const T_H2: u16 = known("h2")
+const T_HR: u16 = known("hr")
+const T_HTML: u16 = known("html")
+const T_IFRAME: u16 = known("iframe")
+const T_IMG: u16 = known("img")
+const T_INPUT: u16 = known("input")
+const T_LI: u16 = known("li")
+const T_LITE_YOUTUBE: u16 = known("lite-youtube")
+const T_MARK: u16 = known("mark")
+const T_MATH: u16 = known("math")
+const T_META: u16 = known("meta")
+const T_MJX_MATH: u16 = known("mjx-math")
+const T_MLABELEDTR: u16 = known("mlabeledtr")
+const T_MROW: u16 = known("mrow")
+const T_MSPACE: u16 = known("mspace")
+const T_MTD: u16 = known("mtd")
+const T_MTR: u16 = known("mtr")
+const T_NOBR: u16 = known("nobr")
+const T_NOSCRIPT: u16 = known("noscript")
+const T_OL: u16 = known("ol")
+const T_OPTGROUP: u16 = known("optgroup")
+const T_OPTION: u16 = known("option")
+const T_P: u16 = known("p")
+const T_PICTURE: u16 = known("picture")
+const T_PRE: u16 = known("pre")
+const T_RTC: u16 = known("rtc")
+const T_SCRIPT: u16 = known("script")
+const T_SECTION: u16 = known("section")
+const T_SELECT: u16 = known("select")
+const T_SEMANTICS: u16 = known("semantics")
+const T_SMALL: u16 = known("small")
+const T_SOURCE: u16 = known("source")
+const T_SPAN: u16 = known("span")
+const T_STRONG: u16 = known("strong")
+const T_STYLE: u16 = known("style")
+const T_SUMMARY: u16 = known("summary")
+const T_SUP: u16 = known("sup")
+const T_SVG: u16 = known("svg")
+const T_TABLE: u16 = known("table")
+const T_TBODY: u16 = known("tbody")
+const T_TD: u16 = known("td")
+const T_TEMPLATE: u16 = known("template")
+const T_TEXTAREA: u16 = known("textarea")
+const T_TFOOT: u16 = known("tfoot")
+const T_TH: u16 = known("th")
+const T_THEAD: u16 = known("thead")
+const T_TIME: u16 = known("time")
+const T_TITLE: u16 = known("title")
+const T_TR: u16 = known("tr")
+const T_UL: u16 = known("ul")
+const T_VIDEO: u16 = known("video")
+const T_WBR: u16 = known("wbr")
+
+const A_ALIGN: u16 = known("align")
+const A_ALLOW: u16 = known("allow")
+const A_ALLOWFULLSCREEN: u16 = known("allowfullscreen")
+const A_ALT: u16 = known("alt")
+const A_ALTTEXT: u16 = known("alttext")
+const A_ALT_TEXT: u16 = known("alt-text")
+const A_ARIA_LABEL: u16 = known("aria-label")
+const A_AUTHOR: u16 = known("author")
+const A_CHECKED: u16 = known("checked")
+const A_CLASS: u16 = known("class")
+const A_CLEAR: u16 = known("clear")
+const A_COLSPAN: u16 = known("colspan")
+const A_CONTENT: u16 = known("content")
+const A_CONTROLS: u16 = known("controls")
+const A_CREATED: u16 = known("created")
+const A_D: u16 = known("d")
+const A_DATA_AS: u16 = known("data-as")
+const A_DATA_AUTHOR: u16 = known("data-author")
+const A_DATA_CALLOUT: u16 = known("data-callout")
+const A_DATA_CALLOUT_FOLD: u16 = known("data-callout-fold")
+const A_DATA_COUNTER: u16 = known("data-counter")
+const A_DATA_DEFINITION: u16 = known("data-definition")
+const A_DATA_DEFUDDLE: u16 = known("data-defuddle")
+const A_DATA_ENTRY: u16 = known("data-entry")
+const A_DATA_FOOTNOTE_ID: u16 = known("data-footnote-id")
+const A_DATA_IMAGE_LOADER: u16 = known("data-image-loader")
+const A_DATA_KNIPS_CUT: u16 = known("data-knips-cut")
+const A_DATA_LANG: u16 = known("data-lang")
+const A_DATA_LANGUAGE: u16 = known("data-language")
+const A_DATA_LATEX: u16 = known("data-latex")
+const A_DATA_LAZY_SRC: u16 = known("data-lazy-src")
+const A_DATA_LAZY_SRCSET: u16 = known("data-lazy-srcset")
+const A_DATA_LL_STATUS: u16 = known("data-ll-status")
+const A_DATA_LOADING: u16 = known("data-loading")
+const A_DATA_MATH: u16 = known("data-math")
+const A_DATA_MATHML: u16 = known("data-mathml")
+const A_DATA_MW: u16 = known("data-mw")
+const A_DATA_ORIGINAL: u16 = known("data-original")
+const A_DATA_PERMALINK: u16 = known("data-permalink")
+const A_DATA_SNIPPET_CLIPBOARD_COPY_CONTENT: u16 = known("data-snippet-clipboard-copy-content")
+const A_DATA_SRC: u16 = known("data-src")
+const A_DATA_SRCSET: u16 = known("data-srcset")
+const A_DATA_SUBREDDIT: u16 = known("data-subreddit")
+const A_DATA_TESTID: u16 = known("data-testid")
+const A_DATA_TIME: u16 = known("data-time")
+const A_DATA_TIMESTAMP: u16 = known("data-timestamp")
+const A_DATA_USER_CARD: u16 = known("data-user-card")
+const A_DATA_VERSO_CODE: u16 = known("data-verso-code")
+const A_DATA_WRAPPER_TIMELINE_ID: u16 = known("data-wrapper-timeline-id")
+const A_DATA_XML_RID: u16 = known("data-xml-rid")
+const A_DATETIME: u16 = known("datetime")
+const A_DEPTH: u16 = known("depth")
+const A_DISPLAY: u16 = known("display")
+const A_ENCODING: u16 = known("encoding")
+const A_FILL: u16 = known("fill")
+const A_FRAMEBORDER: u16 = known("frameborder")
+const A_HEIGHT: u16 = known("height")
+const A_HREF: u16 = known("href")
+const A_ID: u16 = known("id")
+const A_LANG: u16 = known("lang")
+const A_LANGUAGE: u16 = known("language")
+const A_LOADING: u16 = known("loading")
+const A_MEDIA: u16 = known("media")
+const A_NAME: u16 = known("name")
+const A_PERMALINK: u16 = known("permalink")
+const A_POSTER: u16 = known("poster")
+const A_PROPERTY: u16 = known("property")
+const A_ROLE: u16 = known("role")
+const A_ROWSPAN: u16 = known("rowspan")
+const A_SCORE: u16 = known("score")
+const A_SHADOWROOT: u16 = known("shadowroot")
+const A_SHADOWROOTMODE: u16 = known("shadowrootmode")
+const A_SRC: u16 = known("src")
+const A_SRCDOC: u16 = known("srcdoc")
+const A_SRCSET: u16 = known("srcset")
+const A_START: u16 = known("start")
+const A_STROKE: u16 = known("stroke")
+const A_STROKE_OPACITY: u16 = known("stroke-opacity")
+const A_STYLE: u16 = known("style")
+const A_TITLE: u16 = known("title")
+const A_TYPE: u16 = known("type")
+const A_VIDEOID: u16 = known("videoid")
+const A_VIDEOTITLE: u16 = known("videotitle")
+const A_VIEWBOX: u16 = known("viewBox")
+const A_WIDTH: u16 = known("width")
+const A_XMLNS: u16 = known("xmlns")
+
+// --- Sets, selectors and patterns that several files use ---
+
+const CODE: Names = names("pre code")
+/// Elements that switch between HTML and SVG or MathML content.
+const DRAWN: Names = names("svg math")
+const HEADINGS: Names = names("h1 h2 h3 h4 h5 h6")
+const HEADINGS_2_4: Names = names("h2 h3 h4")
+const HTML_INSIDE: Names = names("foreignObject foreignobject desc title mi mo mn ms mtext annotation-xml")
+const LISTS: Names = names("ul ol")
+const LIST_ITEM: Names = names("li")
+const MS_P: Names = names("p")
+const TABLE_CELLS: Names = names("td th")
+const URL_ATTRS: Names = names("href src action formaction xlink:href")
+
+const Q_CODE: Query = query("code")
+const Q_CO_CONTENT: Query = query(".callout-content")
+const Q_FIGCAPTION: Query = query("figcaption")
+const Q_FIGURE: Query = query("figure")
+const Q_FOOTNOTES: Query = query("#footnotes")
+const Q_HEADING: Query = query("h1, h2, h3, h4, h5, h6")
+const Q_IMG: Query = query("img")
+const Q_KATEX_MATH: Query = query(".katex-mathml math")
+const Q_LI: Query = query("li")
+const Q_LINK: Query = query("a")
+const Q_LINK_HREF: Query = query("a[href]")
+const Q_MATH_EL: Query = query("math")
+const Q_PARAGRAPH: Query = query("p")
+const Q_P_TIME: Query = query("p, time")
+const Q_SUP: Query = query("sup")
+const Q_TEX: Query = query("annotation[encoding=\"application/x-tex\"]")
+
+const R_CITE_NOTE: Rx = rx(r"cite_note-(.+)")
+const R_CODE_CLASS: Rx = rx(r"language-(\w+)")
+const R_COMMA: Rx = rx(r"^,\s*")
+const R_NEWLINES: Rx = rx(r"\n{3,}")
+const R_PARAGRAPH_GAP: Rx = rx(r"\n\s*\n")
+const R_TOC: Rx = rx(r"^(?:table of )?contents$|^on this page$|^in this (?:article|guide|post)$", "i")

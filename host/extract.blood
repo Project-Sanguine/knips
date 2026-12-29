@@ -1,0 +1,273 @@
+/// Finds the article of a page and cleans it up, with the same second tries on short results as
+/// the original. Port of defuddle.ts from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+/// The parts of the clean-up that a second try can leave out.
+@derive(Copy)
+priv struct Rules {
+    partial: bool = true
+    hidden: bool = true
+    scores: bool = true
+    patterns: bool = true
+}
+
+/// One try: the page after it, and where in it the article is.
+pub struct Article {
+    pub d: Dom
+    pub main: u32
+    pub words: u64
+    /// Length of its HTML in UTF-16 units.
+    pub len: u64
+    /// The address of the page's picture in its widest version, if it was in the article.
+    pub cover: str = ""
+}
+
+pub struct Result {
+    pub meta: Meta
+    pub article: Article
+}
+
+/// Everything about the page that is the same for each try.
+priv struct Source {
+    facts: Facts
+    small: Set<str>
+    french: bool
+}
+
+const R_FRENCH: Rx = rx(r"^fr(?:-|_|$)", "i")
+
+fn extract(page: Page) -> Result needs { std.sys.Clock } fails { Refuse } {
+    let d = read_page(page)?
+    let facts = read_facts(d, page)?
+    // The rules of a site see the page as it is, without the content of components.
+    let story = d.site_story(page)?
+    if story is .Some(x) && x.place.is_none() { return finish_story(x, page, facts)? }
+    let small = d.small_images(page.sizes)?
+    let french = R_FRENCH.test(facts.meta.language)
+    let s = Source { facts, small, french }
+    let math = d.has_math_library()
+    let order = d.show_components(page)?
+    let base = d.clone()
+    base.flatten_templates()?
+    if story is .Some(x) { base.clean_site(x) }
+    base.show_noscript_images()?
+    base.finish_page(page, order)?
+    if story is .Some(x) && x.place is .Some(q) { return placed(x, q, base, s, page, math)? }
+
+    let a = attempt(base, s, page, NONE, Rules {}, math)?
+    if a.words < 200 {
+        let b = attempt(base, s, page, NONE, Rules { partial: false }, math)?
+        if b.words > a.words * 2 { a = b }
+    }
+    if a.words < 50 {
+        let b = attempt(base, s, page, NONE, Rules { hidden: false }, math)?
+        if b.words > a.words * 2 { a = b }
+        let n = base.largest_hidden()
+        if n != NONE {
+            base.refuse_shared_id(n)?
+            let c = attempt(base, s, page, n, Rules { hidden: false, partial: false }, math)?
+            // 0.7 of the words as a floating point product, as in the original.
+            let enough = std.num.max(20.0, a.words.to_f64() * 0.7)
+            if c.words > a.words || (c.words.to_f64() > enough && c.len < a.len) { a = c }
+        }
+    }
+    if a.words < 50 {
+        let b = attempt(base, s, page, NONE, Rules { scores: false, partial: false, patterns: false }, math)?
+        if b.words > a.words { a = b }
+    }
+    // The page describes a longer text than the one found: search for that one.
+    if s.facts.outweighs(a.words) {
+        // The original searches the page without the content of components here.
+        if !page.shadows.is_empty() { fail Refuse { why: "components and longer page data" } }
+        let safe = d.clone()
+        let body = safe.body()
+        if body == NONE { fail Refuse { why: "page without body" } }
+        safe.remove_unsafe(body)
+        safe.show_noscript_images()?
+        let n = safe.holder_of(body, s.facts.schema_text)
+        if n == NONE { return Result { meta: s.facts.meta.clone(), article: plain_article(s.facts.schema_text)? } }
+        safe.refuse_shared_id(n)?
+        safe.finish_page(page, order)?
+        let b = attempt(safe, s, page, n, Rules {}, false)?
+        if b.words > a.words { a = b }
+    }
+    Result { meta: with_cover(s.facts.meta.clone(), a.cover), article: a }
+}
+
+priv fn with_cover(move meta: Meta, cover: str) -> Meta {
+    if !cover.is_empty() { meta.image = own(cover) }
+    meta
+}
+
+/// What the rules know goes before what the page says about itself.
+priv fn merge_meta(page: Meta, s: Meta) -> Meta {
+    Meta {
+        title: or(s.title, page.title)
+        author: or(s.author, page.author)
+        published: or(s.published, page.published)
+        description: or(s.description, page.description)
+        site: or(s.site, page.site)
+        image: own(page.image)
+        language: own(page.language)
+    }
+}
+
+/// The article of a story that the rules put together as HTML.
+priv fn finish_story(s: Story, page: Page, facts: Facts) -> Result fails { Refuse } {
+    let d = parse(s.html)?
+    d.quirks = page.quirks
+    let content = d.reparse(d.kids(0))?
+    d.clear(0)
+    let box = d.new_el(T_DIV)
+    d.append(box, content)
+    d.append(0, box)
+    let meta = merge_meta(facts.meta, s.meta)
+    if s.about_text { meta.description = or(opening(d.text_of(box), 140)?, facts.meta.description) }
+    d.remove_unsafe(box)
+    d.full_urls(box, page.base)
+    d.tidy_built(box)
+    let html = d.inner_html(box)
+    let words = count_html_words(html)
+    // Without text the original goes on to ask other servers.
+    if words == 0 { fail Refuse { why: "nothing in the post" } }
+    if facts.outweighs(words) { fail Refuse { why: "special site" } }
+    Result { meta, article: Article { main: box, words, len: js_len(html), d } }
+}
+
+/// The place of the text is known here, so nothing has to be weighed or tried twice.
+priv fn placed(x: Story, place: Query, base: Dom, s: Source, page: Page, math: bool) -> Result fails { Refuse } {
+    let main = base.first_of(0, place)
+    if main == NONE { fail Refuse { why: "no content found" } }
+    let a = attempt(base, s, page, main, Rules { hidden: false, scores: false }, math)?
+    if a.words == 0 { fail Refuse { why: "nothing in the post" } }
+    if s.facts.outweighs(a.words) { fail Refuse { why: "special site" } }
+    Result { meta: with_cover(merge_meta(s.facts.meta, x.meta), a.cover), article: a }
+}
+
+/// The text from the page data, for pages that do not show all of it.
+priv fn plain_article(text: str) -> Article fails { Refuse } {
+    for sign in ["<", "&", "\r", "\0"] { if text.contains(sign) { fail Refuse { why: "page data with markup" } } }
+    let d = parse("")?
+    let t = d.new_text(text)
+    d.append(0, t)
+    let html = d.html_of(0)
+    Article { main: 0, words: count_html_words(html), len: js_len(html), d }
+}
+
+priv fn attempt(base: Dom, s: Source, page: Page, given: u32, r: Rules, math: bool) -> Article fails { Refuse } {
+    let d = base.clone()
+    let main = given
+    if main == NONE { main = d.find_main() }
+    if main == NONE { fail Refuse { why: "no content found" } }
+    let whole = d.closest(main, Q_DEFUDDLE)
+    if whole != NONE { main = whole }
+    if d.tag(main) == T_BODY && !s.facts.schema_text.is_empty() {
+        let n = d.holder_of(main, s.facts.schema_text)
+        if n != NONE { main = n }
+    }
+    let m = s.facts.meta
+    if !m.published.is_empty() || !m.author.is_empty() { d.remove_byline(main) }
+    d.remove_all(main, Q_WBR)
+    d.adopt_notes(main)
+    d.tidy_notes(main)?
+    d.tidy_callouts(main)?
+    d.remove_small_images(s.small)
+    if r.hidden { d.remove_hidden() }
+    if r.patterns { d.remove_eyebrow(main) }
+    d.remove_clutter(main, r.partial, !r.hidden)
+    if r.scores { d.remove_low_scores(main) }
+    if r.patterns { d.remove_patterns(main, page.url, m.title, m.description) }
+    d.tidy(main, m.title, s.french, math)?
+    d.full_urls(main, page.base)
+    d.drop_double_images(main)
+    let cover = d.drop_cover(main, m.image)
+    if d.remove_unsafe(main) { fail Refuse { why: "unsafe content" } }
+    let html = d.html_of(main)
+    Article { main, words: count_html_words(html), len: js_len(html), d, cover }
+}
+
+const Q_WBR: Query = query("wbr")
+
+// --- Second tries ---
+
+/// The hidden part of the page with the most words.
+priv fn Dom.largest_hidden(d: Dom) -> u32 {
+    let best = NONE
+    let most: u64 = 29
+    for n in d.all(d.body(), Q_HIDDEN_SKIP) {
+        if d.class(n).contains("math") { continue }
+        let w = d.words(n)
+        if w > most { best = n; most = w }
+    }
+    best
+}
+
+/// The original finds an element again by its path; with a repeated id it would take another one.
+priv fn Dom.refuse_shared_id(d: Dom, n: u32) fails { Refuse } {
+    let k = n
+    while k != NONE {
+        let id = d.attr(k, A_ID)
+        if !id.is_empty() {
+            let p = d.prev_el(k)
+            while p != NONE {
+                if d.tag(p) == d.tag(k) && d.attr(p, A_ID) == id { fail Refuse { why: "repeated id" } }
+                p = d.prev_el(p)
+            }
+        }
+        k = d.parent_el(k)
+    }
+}
+
+/// The smallest element below root that holds the start of this text and most of its words.
+priv fn Dom.holder_of(d: Dom, root: u32, text: str) -> u32 {
+    let to = if R_PARAGRAPH_GAP.find(text, 0) is .Some(f) { f.from } else { text.len() }
+    let first = own(js_trim(text[0..to]))
+    let start = own(js_trim(js_cut(first, 100)))
+    if start.is_empty() { return NONE }
+    let best = NONE
+    let least = std.u64.MAX
+    let want = count_words(text).to_f64() * 0.8
+    d.search_holder(root, start, want, mut best, mut least)
+    best
+}
+
+priv fn Dom.search_holder(d: Dom, n: u32, start: str, want: f64, mut best: u32, mut least: u64) {
+    let k = d.first_el(n)
+    while k != NONE {
+        let s = d.text_of(k)
+        // Without the start in here it is in none of the parts either.
+        if s.contains(start) {
+            let w = count_words(s)
+            if w.to_f64() >= want && w < least { best = k; least = w }
+            d.search_holder(k, start, want, mut best, mut least)
+        }
+        k = d.next_el(k)
+    }
+}
+
+// --- Safety ---
+
+const Q_UNSAFE: Query = query("script:not([type^=\"math/\"]), style, noscript, template, frame, frameset, object, embed, applet, base, animate, set, animatemotion, animatetransform, animatecolor, discard, animateMotion, animateTransform, animateColor, math title")
+
+/// Takes out everything that could run or load a program. Returns whether root itself is such a part.
+priv fn Dom.remove_unsafe(mut d: Dom, root: u32) -> bool {
+    if d.matches(root, Q_UNSAFE) { return true }
+    d.remove_all(root, Q_UNSAFE)
+    let handler: Vec<bool> = []
+    for name in d.names { let b: [u8] = name; handler.push(b.len() >= 2 && same(b[0..2], "on", true)) }
+    let k = root
+    while k != NONE {
+        if d.is_el(k) && d.at(k).attr != NONE {
+            let gone: Vec<u16> = []
+            let i = d.at(k).attr
+            while i != NONE {
+                let a = d.attrs[i.to_u64()]
+                if handler[a.name.to_u64() - 1] || a.name == A_SRCDOC || (URL_ATTRS.has(a.name) && is_dangerous(d.attr(k, a.name), !(a.name == A_SRC && d.tag(k) == T_IFRAME))) { gone.push(a.name) }
+                i = a.next
+            }
+            for a in gone { d.remove_attr(k, a) }
+        }
+        k = d.step(root, k)
+    }
+    false
+}

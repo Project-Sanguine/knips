@@ -1,0 +1,98 @@
+/// Brings the callouts of different sites into the form Obsidian uses: div.callout with a title and
+/// the content. Port of elements/callouts.ts from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const Q_CO_FOLDABLE: Query = query(".callout.is-collapsed, .callout.is-collapsible")
+const Q_CO_FOLD: Query = query(".callout-fold")
+const Q_CO_ALERT: Query = query(".markdown-alert")
+const Q_CO_ALERT_TITLE: Query = query(".markdown-alert-title")
+const Q_CO_ASIDE: Query = query("aside[class*=\"callout\"]")
+const Q_CO_ADMONITION: Query = query(".admonition")
+const Q_CO_ADMONITION_TITLE: Query = query(".admonition-title")
+const Q_CO_ADMONITION_CONTENT: Query = query(".admonition-content")
+const Q_CO_DETAILS: Query = query(".details-content")
+const Q_CO_BOOTSTRAP: Query = query(".alert[class*=\"alert-\"]")
+const Q_CO_BOOTSTRAP_TITLE: Query = query(".alert-heading, .alert-title")
+const R_DISPLAY_NONE: Rx = rx(r"display\s*:\s*none\s*;?", "i")
+const CALLOUT_TYPES: Vec<str> = "info warning note tip danger caution important abstract success question failure bug example quote".split(" ")
+
+fn Dom.tidy_callouts(mut d: Dom, main: u32) fails { Refuse } {
+    for n in d.all(main, Q_CO_FOLDABLE) {
+        let folded = d.has_class(n, "is-collapsed")
+        let left: Vec<str> = []
+        for w in d.classes(n) { if w != "is-collapsed" && w != "is-collapsible" { left.push(own(w)) } }
+        d.set_attr(n, A_CLASS, std.text.join(left, " "))
+        if !d.has(n, A_DATA_CALLOUT_FOLD) { d.set_attr(n, A_DATA_CALLOUT_FOLD, if folded { "-" } else { "+" }) }
+        let fold = d.first_of(n, Q_CO_FOLD)
+        if fold != NONE { d.remove(fold) }
+        // What is folded away must not be taken for hidden text.
+        let content = d.first_of(n, Q_CO_CONTENT)
+        if content == NONE || d.attr(content, A_STYLE).is_empty() { continue }
+        let style = R_DISPLAY_NONE.replace_all(d.attr(content, A_STYLE), "")
+        if is_blank(style) { d.remove_attr(content, A_STYLE) } else { d.set_attr(content, A_STYLE, own(js_trim(style))) }
+    }
+    for n in d.all(main, Q_CO_ALERT) {
+        let kind = d.callout_kind(n, "markdown-alert-", "")
+        d.remove_first(n, Q_CO_ALERT_TITLE)
+        d.make_callout(n, kind, capital(kind)?, n)
+    }
+    for n in d.all(main, Q_CO_ASIDE) {
+        let kind = d.callout_kind(n, "callout-", "")
+        let content = d.first_of(n, Q_CO_CONTENT)
+        d.make_callout(n, kind, capital(kind)?, if content != NONE { content } else { n })
+    }
+    for n in d.all(main, Q_CO_ADMONITION) {
+        if !d.attr(n, A_DATA_CALLOUT).is_empty() { continue }
+        let kind = "note"
+        for w in d.classes(n) { if CALLOUT_TYPES.contains(w) { kind = own(w); break } }
+        let title = d.callout_title(n, Q_CO_ADMONITION_TITLE, kind)?
+        let content = d.first_of(n, Q_CO_ADMONITION_CONTENT)
+        if content == NONE { content = d.first_of(n, Q_CO_DETAILS) }
+        d.make_callout(n, kind, title, if content != NONE { content } else { n })
+    }
+    for n in d.all(main, Q_CO_BOOTSTRAP) {
+        let kind = d.callout_kind(n, "alert-", "alert-dismissible")
+        let title = d.callout_title(n, Q_CO_BOOTSTRAP_TITLE, kind)?
+        d.make_callout(n, kind, title, n)
+    }
+}
+
+/// The kind is in a class such as "alert-warning".
+priv fn Dom.callout_kind(d: Dom, n: u32, start: str, except: str) -> str {
+    for w in d.classes(n) { if w.starts_with(start) && w != except { return own(w[start.len()..]) } }
+    "note"
+}
+
+/// Takes the title out of the callout; without one the kind serves as title.
+priv fn Dom.callout_title(mut d: Dom, n: u32, q: Query, kind: str) -> str fails { Refuse } {
+    let t = d.first_of(n, q)
+    if t == NONE { return capital(kind)? }
+    let s = d.text_of(t)
+    d.remove(t)
+    if is_blank(s) { return capital(kind)? }
+    own(js_trim(s))
+}
+
+priv fn capital(s: str) -> str fails { Refuse } {
+    if s.is_empty() { return "" }
+    if s.byte(0) >= 128 { fail Refuse { why: "callout with an odd name" } }
+    "${std.text.upper(s[0..1])}${s[1..]}"
+}
+
+priv fn Dom.make_callout(mut d: Dom, n: u32, kind: str, title: str, from: u32) {
+    let box = d.new_el(T_DIV)
+    d.set_attr(box, A_DATA_CALLOUT, kind)
+    d.set_attr(box, A_CLASS, "callout")
+    let head = d.new_el(T_DIV)
+    d.set_attr(head, A_CLASS, "callout-title")
+    let inner = d.new_el(T_DIV)
+    d.set_attr(inner, A_CLASS, "callout-title-inner")
+    d.set_text(inner, title)
+    d.append(head, inner)
+    d.append(box, head)
+    let content = d.new_el(T_DIV)
+    d.set_attr(content, A_CLASS, "callout-content")
+    d.move_kids(from, content)
+    d.append(box, content)
+    d.replace(n, box)
+}

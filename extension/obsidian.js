@@ -1,0 +1,110 @@
+// The way to a note without the host program: Obsidian writes the file. The version in the stores
+// saves like this, so that there is nothing else to install.
+
+/** Whether this version comes without the host program. */
+export const alone = () => !chrome.runtime.connectNative;
+
+/** White space and control characters become single blanks, as in host/note.blood. */
+const oneLine = (text = '') => text.replace(/[\s\0-\x1f\x7f-\x9f]+/g, ' ').trim();
+
+/** What the options page saved: { vault: name or '' for the one used last, folder: path in the vault, tags: list }. */
+export async function settings() {
+	const { vault = '', folder = 'Clippings', tags = ['clippings'] } = await chrome.storage.local.get(['vault', 'folder', 'tags']);
+	return { vault, folder, tags };
+}
+
+/** The fields of clip.js as a finished note { title, text }, the same as the default template of the host gives. */
+export async function toNote(fields, today = new Date()) {
+	// Templater, a plugin of Obsidian, can run <% … %> in every new note. knips cannot see here whether it does.
+	const harmless = (text = '') => text.replaceAll('<%', '<\\%');
+	const [title, url, author, published, description, content] = ['title', 'url', 'author', 'published', 'description', 'content'].map((name) => harmless(fields[name]));
+	const { tags } = await settings();
+	const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+	const line = (name, text) => (text ? `${name}: ${text}` : `${name}:`);
+	const quoted = (text) => oneLine(text) && JSON.stringify(oneLine(text));
+	const authors = oneLine(author).split(', ').map((name) => harmless(name.replace(/[[\]|#^]/g, '').trim())).filter(Boolean);
+	const text = [
+		'---',
+		line('title', quoted(title)),
+		line('source', quoted(url)),
+		'author:', ...authors.map((name) => `  - ${JSON.stringify(`[[${name}]]`)}`),
+		line('published', /^\d{4}-\d\d-\d\d$/.test(oneLine(published)) ? oneLine(published) : quoted(published)),
+		line('created', day),
+		line('description', quoted(description)),
+		'tags:', ...tags.map((tag) => `  - ${JSON.stringify(tag)}`),
+		'---',
+		// Dataview, another plugin, runs such code. As plain code it can still be read.
+		content.replace(/(```|~~~)[ \t]*dataviewjs/g, '$1js'),
+	].join('\n');
+	return { title: oneLine(title), text };
+}
+
+/** The same letters in one form and only usual blanks. Otherwise Obsidian does not find the folder it just made. */
+export const oneForm = (text) => text.normalize('NFC').replace(/\s/g, ' ');
+
+/** A name that every system takes and that Obsidian can link to. Nothing may be left of it. */
+function safe(text) {
+	const name = oneForm(text).replace(/[\\/:*?"<>|#^[\]\0-\x1f\x7f-\x9f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/^[. ]+/, '');
+	let short = [...name].slice(0, 100).join('');
+	// Linux takes 255 bytes. Chinese signs have three each, and " 1.md" has to fit too.
+	while (new TextEncoder().encode(short).length > 240) short = [...short].slice(0, -1).join('');
+	return short.trim();
+}
+
+/** A folder in the vault, each part made safe like a file name. Without a usable part it is '', the top of the vault. */
+export const safeFolder = (path) => path.split('/').map((name) => safe(name).replace(/[. ]+$/, '')).filter(Boolean).join('/');
+
+/** Runs in the page. Goes around handlers of the page, which could change what is copied. */
+function copy(text) {
+	let ran = false; // A page can hold the event back, and the browser would still say yes.
+	const put = (event) => {
+		ran = true;
+		event.stopImmediatePropagation();
+		event.preventDefault();
+		event.clipboardData.setData('text/plain', text);
+	};
+	addEventListener('copy', put, true);
+	try { return document.execCommand('copy') && ran; } finally { removeEventListener('copy', put, true); }
+}
+
+/** The address goes to Obsidian as one argument of a command, for which Linux has a limit of 128 KB. */
+const MAX_ADDRESS = 100_000;
+
+/** Without Obsidian on the computer Firefox shows an error in place of the page. Brings the page back then. */
+async function checkPage(tabId, address) {
+	const wait = () => new Promise((resolve) => { setTimeout(resolve, 500); });
+	await wait();
+	const there = await chrome.scripting.executeScript({ target: { tabId }, func: () => true }).catch(() => []);
+	if (there.length) return;
+	await chrome.tabs.update(tabId, { url: address });
+	// A page that still loads would clear the badge with the reason.
+	for (let i = 0; i < 20; i++) {
+		await wait();
+		if ((await chrome.tabs.get(tabId)).status === 'complete') break;
+	}
+	throw new Error('No program on this computer opens notes for Obsidian. Is Obsidian installed?');
+}
+
+/** Lets Obsidian save a note, { title, text } or a promise of it, in the vault and folder of the settings. */
+export async function handOver(tabId, note) {
+	const { title, text } = await note;
+	const { vault, folder } = await settings();
+	const name = safe(title) || 'Untitled';
+	// With these ends Obsidian would not make a note of it.
+	const file = [safeFolder(folder), /\.(?:canvas|base)$/i.test(name) ? `${name}.md` : name].filter(Boolean).join('/');
+	let url = `obsidian://new?${vault && `vault=${encodeURIComponent(vault)}&`}file=${encodeURIComponent(file)}&content=`;
+	const whole = url + encodeURIComponent(text);
+	const { os } = await chrome.runtime.getPlatformInfo();
+	// On Linux Obsidian often cannot read the clipboard. Windows takes only short addresses.
+	if (os === 'linux' && whole.length < MAX_ADDRESS) url = whole;
+	else {
+		const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: copy, args: [text] });
+		if (!result) throw new Error('The browser did not let knips copy the note for Obsidian.');
+		// Obsidian takes the clipboard instead of this text. If that is empty, version 1.16 makes an empty note.
+		url = `${url}${encodeURIComponent('Obsidian could not read the clipboard. The note is still there: paste it here.')}&clipboard`;
+	}
+	const { url: address } = await chrome.tabs.get(tabId);
+	await chrome.tabs.update(tabId, { url });
+	if (chrome.runtime.getURL('').startsWith('moz-')) await checkPage(tabId, address);
+	return { message: url.endsWith('&clipboard') ? `${name}\nIf the note is empty, paste it there.` : name };
+}

@@ -1,0 +1,438 @@
+/// Posts with comments on Hacker News, GitHub, Reddit, Discourse and LWN. Port of the files of the
+/// same names in extractors/ of defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const Q_GH_TIME: Query = query("relative-time")
+
+/// The part of a time before its hour.
+priv fn day_part(s: str) -> str { own(s[0..std.bytes.find_byte(s, 0, s.len(), 'T')]) }
+
+// --- Hacker News ---
+
+const Q_HN_POST: Query = query(".fatitem")
+const Q_HN_ROW: Query = query("tr.athing")
+const Q_HN_ON_STORY: Query = query(".onstory")
+const Q_HN_TITLE: Query = query(".titleline")
+const Q_HN_LINK: Query = query(".titleline a")
+const Q_HN_USER: Query = query("a[href^=\"user?id\"]")
+const Q_HN_TEXT: Query = query(".commtext")
+const Q_HN_AGE: Query = query(".age")
+const Q_HN_SCORE: Query = query(".score")
+const Q_HN_TOP_TEXT: Query = query(".toptext")
+const Q_HN_COMMENT: Query = query("tr.comtr")
+const Q_HN_INDENT: Query = query(".ind img")
+const Q_HN_SITE: Query = query(".sitestr")
+const Q_HN_SUB_LINK: Query = query("td.subtext a")
+const Q_HN_MORE: Query = query(".morelink")
+const R_HN_COUNT: Rx = rx(r"\d+\s*comment")
+const R_HN_TITLE: Rx = rx(r"\s*\|\s*Hacker News$")
+const HN_ITEM: str = "https://news.ycombinator.com/item?id="
+
+fn Dom.hacker_news_story(d: Dom, page: Page) -> Option<Story> fails { Refuse } {
+    let post = d.first_of(0, Q_HN_POST)
+    if post == NONE {
+        let rows = d.all(0, Q_HN_ROW)
+        if rows.len() < 2 { return .None }
+        let title = or(js_trim(R_HN_TITLE.replace_first(page.title, "")), "Hacker News")
+        return .Some(Story { html: d.hn_list(rows), meta: story_meta(title, "", "Hacker News", "") })
+    }
+    let comments = build_comments(d.hn_comments()?)
+    let author = d.said(post, Q_HN_USER)
+    let published = day_part(d.noted(post, Q_HN_AGE, A_TITLE))
+    if d.any(post, Q_HN_ON_STORY) && !d.any(post, Q_HN_TITLE) {
+        // The page of a single comment.
+        let row = d.first_of(post, Q_HN_ROW)
+        if row == NONE { fail Refuse { why: "comment without a row" } }
+        let c = d.hn_comment(row)
+        let text = d.text_of(d.first_of(row, Q_HN_TEXT))
+        let dots = if js_len(text) > 50 { "..." } else { "" }
+        let title = "Comment by ${c.author}: ${opening(text, 50)?}$dots"
+        let html: str = ""
+        push_comment(mut html, c)
+        return .Some(Story { html: build_content("hackernews", html, comments), meta: story_meta(title, author, "Hacker News", "Comment by $author on Hacker News", published) })
+    }
+    let body: str = ""
+    let url = d.noted(d.first_of(post, Q_HN_ROW), Q_HN_LINK, A_HREF)
+    if !url.is_empty() {
+        // The original puts the address in as it is, so the browser may find entities in it.
+        for sign in ["<", ">", "\"", "\r", "\0"] { if url.contains(sign) { fail Refuse { why: "address with markup" } } }
+        body.push("<p><a href=\"${esc(html.decode_entities_in(url, .Attribute))}\" target=\"_blank\">${esc(html.decode_entities_in(url, .Data))}</a></p>")
+    }
+    let text = d.first_of(post, Q_HN_TOP_TEXT)
+    if text != NONE { body.push("<div class=\"post-text\">${d.inner_html(text)}</div>") }
+    let title = d.said(post, Q_HN_TITLE)
+    .Some(Story { html: build_content("hackernews", body, comments), meta: story_meta(title, author, "Hacker News", "$title - by $author on Hacker News", published) })
+}
+
+priv fn Dom.hn_comment(d: Dom, row: u32) -> Comment {
+    let author = or(d.text_of(d.first_of(row, Q_HN_USER)), "[deleted]")
+    Comment { author, date: day_part(d.noted(row, Q_HN_AGE, A_TITLE)), content: d.inner_html(d.first_of(row, Q_HN_TEXT)), score: d.said(row, Q_HN_SCORE) }
+}
+
+priv fn Dom.hn_comments(d: Dom) -> Vec<Comment> fails { Refuse } {
+    let v: Vec<Comment> = []
+    let seen: Set<str> = Set.new<str>()
+    for row in d.all(0, Q_HN_COMMENT) {
+        let id = own(d.attr(row, A_ID))
+        if id.is_empty() || !seen.insert(id.clone()) || !d.any(row, Q_HN_TEXT) { continue }
+        let c = d.hn_comment(row)
+        let .Some(width) = parse_int(or(d.noted(row, Q_HN_INDENT, A_WIDTH), "0")) else { fail Refuse { why: "comment without depth" } }
+        if width < 0 || width % 40 != 0 { fail Refuse { why: "comment without depth" } }
+        c.depth = width / 40
+        c.url = "$HN_ITEM$id"
+        v.push(c)
+    }
+    v
+}
+
+priv fn Dom.hn_list(d: Dom, rows: Vec<u32>) -> str {
+    let items: str = ""
+    for row in rows {
+        let link = d.first_of(row, Q_HN_LINK)
+        if link == NONE { continue }
+        items.push("<li><a href=\"${esc(d.attr(link, A_HREF))}\">${esc(js_trim(d.text_of(link)))}</a>")
+        let site = d.said(row, Q_HN_SITE)
+        if !site.is_empty() { items.push(" <small>(${esc(site)})</small>") }
+        let sub = d.next_el(row)
+        let author = d.said(sub, Q_HN_USER)
+        let links = d.all(sub, Q_HN_SUB_LINK)
+        let last = if links.is_empty() { "" } else { own(js_trim(d.text_of(links[links.len() - 1]).replace("\u{a0}", " "))) }
+        let id = own(d.attr(row, A_ID))
+        let facts: Vec<str> = [esc(d.said(sub, Q_HN_SCORE))]
+        if !author.is_empty() { facts.push("by ${esc(author)}") }
+        if R_HN_COUNT.test(last) { facts.push("<a href=\"${if id.is_empty() { "" } else { esc("$HN_ITEM$id") }}\">${esc(last)}</a>") }
+        let line = join_parts(facts, " · ")
+        if !line.is_empty() { items.push("<br><small>$line</small>") }
+        items.push("</li>")
+    }
+    if items.is_empty() { return "" }
+    let out = "<ol>$items</ol>"
+    let more = d.first_of(0, Q_HN_MORE)
+    if more != NONE { out.push("<p><a href=\"${esc(d.attr(more, A_HREF))}\">${esc(or(js_trim(d.text_of(more)), "More"))}</a></p>") }
+    out
+}
+
+// --- GitHub ---
+
+const Q_GH_PAGE: Query = query("meta[name=\"expected-hostname\"][content=\"github.com\"], meta[name=\"octolytics-url\"], meta[name=\"github-keyboard-shortcuts\"], .js-header-wrapper, #js-repo-pjax-container")
+const Q_GH_ISSUE: Query = query("[data-testid=\"issue-metadata-sticky\"], [data-testid=\"issue-title\"]")
+const Q_GH_PULL: Query = query(".pull-discussion-timeline, .discussion-timeline, .gh-header-title, .js-issue-title")
+const Q_GH_ISSUE_BOX: Query = query("[data-testid=\"issue-viewer-issue-container\"]")
+const Q_GH_ISSUE_BODY: Query = query("[data-testid=\"issue-body-viewer\"] .markdown-body")
+const Q_GH_ISSUE_COMMENT: Query = query("[data-wrapper-timeline-id]")
+const Q_GH_COMMENT_BOX: Query = query(".react-issue-comment")
+const Q_GH_BODY: Query = query(".markdown-body")
+const Q_GH_PULL_BOX: Query = query("[id^=\"pullrequest-\"]")
+const Q_GH_TIMELINE: Query = query(".timeline-comment")
+const Q_GH_PULL_BODY: Query = query(".comment-body.markdown-body")
+const Q_GH_PULL_COMMENT: Query = query(".timeline-comment, .review-comment")
+const Q_GH_AUTHOR: Query = query(".author")
+const Q_GH_HEAD_AUTHOR: Query = query(".gh-header-meta .author")
+const Q_GH_BUTTONS: Query = query("button, [data-testid*=\"button\"], [data-testid*=\"menu\"], .js-clipboard-copy, .zeroclipboard-container")
+const Q_GH_CODE: Query = query("div.highlight pre")
+const GH_ISSUE_AUTHOR: Vec<Query> = [
+    query("a[data-testid=\"issue-body-header-author\"]"),
+    query(".IssueBodyHeaderAuthor-module__authorLoginLink--_S7aT"),
+    query(".ActivityHeader-module__AuthorLink--iofTU"),
+    query("a[href*=\"/users/\"][data-hovercard-url*=\"/users/\"]"),
+    query("a[aria-label*=\"profile\"]"),
+]
+const GH_COMMENT_AUTHOR: Vec<Query> = [
+    query(".ActivityHeader-module__AuthorLink--iofTU"),
+    query("a[data-testid=\"avatar-link\"]"),
+    query("a[href^=\"/\"][data-hovercard-url*=\"/users/\"]"),
+]
+const R_GH_ISSUE: Rx = rx(r"\/issues\/\d+")
+const R_GH_PULL: Rx = rx(r"\/pull\/\d+")
+const R_GH_REPO: Rx = rx(r"github\.com\/([^\/]+)\/([^\/]+)")
+const R_GH_USER: Rx = rx(r"github\.com\/([^\/\?#]+)")
+const R_GH_LANGUAGE: Rx = rx(r"highlight-source-(\w+)")
+
+fn Dom.github_story(mut d: Dom, page: Page) -> Option<Story> fails { Refuse } {
+    let issue = R_GH_ISSUE.test(page.url)
+    let pull = R_GH_PULL.test(page.url)
+    if !issue && !pull || !d.any(0, Q_GH_PAGE) || !d.any(0, if issue { Q_GH_ISSUE } else { Q_GH_PULL }) { return .None }
+    let .Some(f) = R_GH_REPO.find(page.url) else { fail Refuse { why: "repository without a name" } }
+    let post: str = ""
+    let author: str = ""
+    let published: str = ""
+    let comments: Vec<Comment> = []
+    if pull {
+        let box = d.first_of(0, Q_GH_PULL_BOX)
+        if box == NONE { box = d.first_of(0, Q_GH_TIMELINE) }
+        let body = d.first_of(box, Q_GH_PULL_BODY)
+        if body == NONE { body = d.first_of(0, Q_GH_PULL_BODY) }
+        post = d.github_body(body)
+        author = if d.any(box, Q_GH_AUTHOR) { d.said(box, Q_GH_AUTHOR) } else { d.said(0, Q_GH_HEAD_AUTHOR) }
+        published = d.noted(box, Q_GH_TIME, A_DATETIME)
+        for n in d.all(0, Q_GH_PULL_COMMENT) {
+            if box != NONE && d.contains(box, n) { continue }
+            let content = d.github_body(d.first_of(n, Q_GH_PULL_BODY))
+            // A wrong date stops the original even where there is no text.
+            let date = sure_day(d.noted(n, Q_GH_TIME, A_DATETIME))?
+            if !content.is_empty() { comments.push(Comment { author: d.said(n, Q_GH_AUTHOR), date, content }) }
+        }
+    } else {
+        let box = d.first_of(0, Q_GH_ISSUE_BOX)
+        if box != NONE {
+            author = d.github_user(box, GH_ISSUE_AUTHOR)
+            published = d.noted(box, Q_GH_TIME, A_DATETIME)
+            post = d.github_body(d.first_of(box, Q_GH_ISSUE_BODY))
+        }
+        let seen: Set<str> = Set.new<str>()
+        for n in d.all(0, Q_GH_ISSUE_COMMENT) {
+            let box = d.first_of(n, Q_GH_COMMENT_BOX)
+            let id = own(d.attr(n, A_DATA_WRAPPER_TIMELINE_ID))
+            if box == NONE || id.is_empty() || !seen.insert(id) { continue }
+            let date = sure_day(d.noted(box, Q_GH_TIME, A_DATETIME))?
+            let content = d.github_body(d.first_of(box, Q_GH_BODY))
+            if !content.is_empty() { comments.push(Comment { author: d.github_user(box, GH_COMMENT_AUTHOR), date, content }) }
+        }
+    }
+    let site = "GitHub - ${f.group(page.url, 1)}/${f.group(page.url, 2)}"
+    .Some(Story { html: build_content("github", post, build_comments(comments)), about_text: true, meta: story_meta(page.title, author, site, "", published) })
+}
+
+priv fn Dom.github_user(d: Dom, box: u32, places: Vec<Query>) -> str {
+    for q in places {
+        let href = d.noted(box, q, A_HREF)
+        if href.starts_with("/") { return own(href[1..]) }
+        if R_GH_USER.find(href) is .Some(f) { return own(f.group(href, 1)) }
+    }
+    "Unknown"
+}
+
+priv fn Dom.github_body(mut d: Dom, n: u32) -> str {
+    if n == NONE { return "" }
+    let copy = d.duplicate(n, true)
+    d.remove_all(copy, Q_GH_BUTTONS)
+    for pre in d.all(copy, Q_GH_CODE) {
+        let box = d.parent_el(pre)
+        if box == NONE { continue }
+        let class = d.class(box)
+        let language = if R_GH_LANGUAGE.find(class) is .Some(f) { own(f.group(class, 1)) } else { "" }
+        let code = d.new_code(or(d.attr(box, A_DATA_SNIPPET_CLIPBOARD_COPY_CONTENT), d.text_of(pre)), language)
+        d.replace(box, code)
+    }
+    own(js_trim(d.inner_html(copy)))
+}
+
+// --- Reddit ---
+
+const Q_RD_POST: Query = query("shreddit-post")
+const Q_RD_OLD: Query = query(".thing.link")
+const Q_RD_TEXT: Query = query("[slot=\"text-body\"]")
+const Q_RD_IMAGE: Query = query("#post-image")
+const Q_RD_COMMENT: Query = query("shreddit-comment")
+const Q_RD_COMMENT_TEXT: Query = query("[slot=\"comment\"]")
+const Q_RD_OLD_TITLE: Query = query("a.title")
+const Q_RD_OLD_TEXT: Query = query(".usertext-body .md")
+const Q_RD_OLD_COMMENTS: Query = query(".commentarea .sitetable")
+const Q_RD_OLD_COMMENT: Query = query(":scope > .thing.comment")
+const Q_RD_OLD_SCORE: Query = query(".entry .tagline .score.unvoted")
+const Q_RD_OLD_TIME: Query = query(".entry .tagline time[datetime]")
+const Q_RD_OLD_COMMENT_TEXT: Query = query(".entry .usertext-body .md")
+const Q_RD_OLD_REPLIES: Query = query(".child > .sitetable")
+const R_RD_NAME: Rx = rx(r"\/r\/([^/]+)")
+
+fn Dom.reddit_story(d: Dom, url: str) -> Option<Story> fails { Refuse } {
+    let old = d.first_of(0, Q_RD_OLD)
+    if old != NONE {
+        let body = d.first_of(old, Q_RD_OLD_TEXT)
+        let comments: Vec<Comment> = []
+        let area = d.first_of(0, Q_RD_OLD_COMMENTS)
+        if area != NONE { d.old_reddit_comments(area, 0, mut comments)? }
+        let meta = story_meta(d.said(old, Q_RD_OLD_TITLE), d.attr(old, A_DATA_AUTHOR), "r/${d.attr(old, A_DATA_SUBREDDIT)}", opening(d.text_of(body), 140)?)
+        return .Some(Story { html: build_content("reddit", d.inner_html(body), build_comments(comments)), meta })
+    }
+    let post = d.first_of(0, Q_RD_POST)
+    if post == NONE { return .None }
+    let text = d.first_of(post, Q_RD_TEXT)
+    let image = d.first_of(post, Q_RD_IMAGE)
+    let html = d.inner_html(text)
+    if image != NONE { html.push(d.html_of(image)) }
+    let comments: Vec<Comment> = []
+    for n in d.all(0, Q_RD_COMMENT) {
+        let .Some(depth) = parse_int(or(d.attr(n, A_DEPTH), "0")) else { fail Refuse { why: "comment without depth" } }
+        let time = or(d.attr(n, A_CREATED), d.noted(n, Q_TIME, A_DATETIME))
+        let link = d.attr(n, A_PERMALINK)
+        comments.push(Comment {
+            author: own(d.attr(n, A_AUTHOR))
+            date: sure_day(time)?
+            content: d.inner_html(d.first_of(n, Q_RD_COMMENT_TEXT))
+            depth
+            score: "${or(d.attr(n, A_SCORE), "0")} points"
+            url: if link.is_empty() { "" } else { "https://reddit.com$link" }
+        })
+    }
+    let name = if R_RD_NAME.find(url) is .Some(f) { own(f.group(url, 1)) } else { "" }
+    let meta = story_meta(d.said(0, Q_FIRST_TITLE), d.attr(post, A_AUTHOR), "r/$name", opening("${d.text_of(text)}${d.text_of(image)}", 140)?)
+    .Some(Story { html: build_content("reddit", html, build_comments(comments)), meta })
+}
+
+priv fn Dom.old_reddit_comments(d: Dom, box: u32, depth: i64, mut v: Vec<Comment>) fails { Refuse } {
+    for n in d.all(box, Q_RD_OLD_COMMENT) {
+        let link = d.attr(n, A_DATA_PERMALINK)
+        v.push(Comment {
+            author: own(d.attr(n, A_DATA_AUTHOR))
+            date: sure_day(d.noted(n, Q_RD_OLD_TIME, A_DATETIME))?
+            content: d.inner_html(d.first_of(n, Q_RD_OLD_COMMENT_TEXT))
+            depth
+            score: d.said(n, Q_RD_OLD_SCORE)
+            url: if link.is_empty() { "" } else { "https://reddit.com$link" }
+        })
+        let replies = d.first_of(n, Q_RD_OLD_REPLIES)
+        if replies != NONE { d.old_reddit_comments(replies, depth + 1, mut v)? }
+    }
+}
+
+// --- Discourse ---
+
+const Q_DC_GENERATOR: Query = query("meta[name=\"generator\"]")
+const Q_DC_POST: Query = query(".topic-post")
+const Q_DC_TITLE: Query = query(".fancy-title")
+const Q_DC_HEAD: Query = query("h1[data-topic-id]")
+const Q_DC_HEAD_EXTRA: Query = query("svg, .topic-statuses")
+const Q_DC_PUBLISHED: Query = query("meta[property=\"article:published_time\"]")
+const Q_DC_NAME: Query = query(".names a[data-user-card]")
+const Q_DC_TIME: Query = query(".relative-date[data-time]")
+const Q_DC_LINK: Query = query("a.post-date[href]")
+const Q_DC_LIKES: Query = query("button.like-count")
+const Q_DC_TEXT: Query = query(".cooked")
+const Q_DC_EXTRA: Query = query(".cooked-selection-barrier, a.anchor")
+
+fn Dom.discourse_story(mut d: Dom, url: str) -> Option<Story> fails { Refuse } {
+    let posts = d.all(0, Q_DC_POST)
+    if posts.is_empty() || !d.noted(0, Q_DC_GENERATOR, A_CONTENT).starts_with("Discourse") { return .None }
+    let first = NONE
+    for n in posts { if d.has_class(n, "topic-owner") { first = n; break } }
+    let post = d.discourse_text(first)
+    let comments: Vec<Comment> = []
+    for n in posts {
+        if n == first { continue }
+        let likes = d.said(n, Q_DC_LIKES)
+        let link = d.noted(n, Q_DC_LINK, A_HREF)
+        comments.push(Comment {
+            author: d.discourse_author(n)
+            date: d.discourse_day(n)?
+            content: d.discourse_text(n)
+            score: if likes.is_empty() { "" } else { "$likes likes" }
+            url: if link.is_empty() { "" } else { "${origin_of(url)}$link" }
+        })
+    }
+    let title = d.said(0, Q_DC_TITLE)
+    if !d.any(0, Q_DC_TITLE) && d.any(0, Q_DC_HEAD) {
+        let copy = d.duplicate(d.first_of(0, Q_DC_HEAD), true)
+        d.remove_all(copy, Q_DC_HEAD_EXTRA)
+        title = own(js_trim(d.text_of(copy)))
+    }
+    let author = if first == NONE { "" } else { d.discourse_author(first) }
+    let about = opening(d.text_of(d.first_of(first, Q_DC_TEXT)), 140)?
+    let site = or(d.noted(0, Q_OG_SITE, A_CONTENT), "Discourse")
+    let published = utc_day(d.noted(0, Q_DC_PUBLISHED, A_CONTENT))?
+    .Some(Story { html: build_content("discourse", post, build_comments(comments)), meta: story_meta(title, or(author, d.discourse_author(posts[0])), site, about, published) })
+}
+
+priv fn Dom.discourse_author(d: Dom, post: u32) -> str { or(d.noted(post, Q_DC_NAME, A_DATA_USER_CARD), d.said(post, Q_DC_NAME)) }
+
+/// The time is given in milliseconds.
+priv fn Dom.discourse_day(d: Dom, post: u32) -> str fails { Refuse } {
+    let n = d.first_of(post, Q_DC_TIME)
+    if n == NONE { return "" }
+    let ms = parse_int(d.attr(n, A_DATA_TIME)) ?? 0
+    if ms < 0 || ms > 8_000_000_000_000 { fail Refuse { why: "unknown date form" } }
+    if ms == 0 { "" } else { show_day(ms / 86_400_000) }
+}
+
+priv fn Dom.discourse_text(mut d: Dom, post: u32) -> str {
+    let text = d.first_of(post, Q_DC_TEXT)
+    if text == NONE { return "" }
+    let copy = d.duplicate(text, true)
+    d.remove_all(copy, Q_DC_EXTRA)
+    d.inner_html(copy)
+}
+
+// --- LWN ---
+
+const Q_LWN_HEAD: Query = query(".PageHeadline")
+const Q_LWN_TITLE: Query = query(".PageHeadline h1")
+const Q_LWN_TEXT: Query = query(".ArticleText")
+const Q_LWN_MAIN: Query = query(".ArticleText main")
+const Q_LWN_BYLINE: Query = query(".Byline")
+const Q_LWN_EXTRA: Query = query("details.CommentBox, form, a[name^=\"Comm\"]")
+const Q_LWN_COMMENT: Query = query("details.CommentBox")
+const Q_LWN_POSTER: Query = query(":scope > summary .CommentPoster")
+const Q_LWN_COMMENT_TITLE: Query = query(":scope > summary h3.CommentTitle")
+const Q_LWN_COMMENT_TEXT: Query = query(":scope > .FormattedComment")
+const Q_LWN_LINK: Query = query("a[href^=\"/Articles/\"]")
+const Q_BOLD: Query = query("b")
+const R_LWN_AUTHOR: Rx = rx(r"by\s+(\w+)", "i")
+const R_LWN_POSTED: Rx = rx(r"Posted\s+(\w+\s+\d+,\s+\d{4})")
+
+fn Dom.lwn_story(mut d: Dom) -> Option<Story> needs { std.sys.Clock } fails { Refuse } {
+    if !d.any(0, Q_LWN_HEAD) || !d.any(0, Q_LWN_TEXT) { return .None }
+    let main = d.first_of(0, Q_LWN_MAIN)
+    let comments: Vec<Comment> = []
+    for box in d.all(main, Q_LWN_COMMENT) {
+        let poster = d.first_of(box, Q_LWN_POSTER)
+        if poster == NONE { continue }
+        let depth: i64 = 0
+        let above = NONE
+        let p = d.parent_el(box)
+        while p != NONE && p != main {
+            if d.matches(p, Q_LWN_COMMENT) {
+                if above == NONE { above = p }
+                depth += 1
+            }
+            p = d.parent_el(p)
+        }
+        let title = d.said(box, Q_LWN_COMMENT_TITLE)
+        if title == d.said(above, Q_LWN_COMMENT_TITLE) { title = "" }
+        let path = d.noted(poster, Q_LWN_LINK, A_HREF)
+        comments.push(Comment {
+            author: d.said(poster, Q_BOLD)
+            date: lwn_day(d.text_of(poster))?
+            content: d.lwn_comment(box, title)
+            depth
+            url: if path.is_empty() { "" } else { "https://lwn.net$path" }
+        })
+    }
+    let byline = d.said(0, Q_LWN_BYLINE)
+    let author = if R_LWN_AUTHOR.find(byline) is .Some(f) { own(f.group(byline, 1)) } else { "" }
+    let meta = story_meta(d.said(0, Q_LWN_TITLE), author, "LWN.net", d.noted(0, Q_OG_ABOUT, A_CONTENT), lwn_day(byline)?)
+    .Some(Story { html: build_content("lwn", d.lwn_text(main), build_comments(comments)), meta })
+}
+
+priv fn lwn_day(s: str) -> str needs { std.sys.Clock } fails { Refuse } {
+    if R_LWN_POSTED.find(s) is .Some(f) { utc_day_of_local(squash(f.group(s, 1)))? } else { "" }
+}
+
+priv fn Dom.lwn_text(mut d: Dom, main: u32) -> str {
+    if main == NONE { return "" }
+    let copy = d.duplicate(main, true)
+    d.remove_all(copy, Q_LWN_EXTRA)
+    let k = d.last_el(copy)
+    while k != NONE && (d.tag(k) == T_HR || (d.tag(k) == T_BR && !d.attr(k, A_CLEAR).is_empty())) {
+        d.remove(k)
+        k = d.last_el(copy)
+    }
+    d.inner_html(copy)
+}
+
+priv fn Dom.lwn_comment(d: Dom, box: u32, title: str) -> str {
+    let out = if title.is_empty() { "" } else { "<p><strong>${esc(title)}</strong></p>" }
+    let text = d.first_of(box, Q_LWN_COMMENT_TEXT)
+    if text != NONE { out.push(d.inner_html(text)); return out }
+    let html: str = ""
+    for k in d.kids(box) {
+        if d.is_el(k) {
+            let tag = d.tag(k)
+            if tag == T_SUMMARY || tag == T_DETAILS || tag == T_FORM || d.has_class(k, "CommentReplyButton") { continue }
+            if tag == T_A && d.attr(k, A_NAME).starts_with("CommAnchor") { continue }
+            if tag == T_P && is_blank(d.text_of(k)) { continue }
+        }
+        d.push_html(k, mut html)
+    }
+    out.push(js_trim(html))
+    out
+}

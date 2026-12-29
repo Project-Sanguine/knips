@@ -1,0 +1,76 @@
+namespace knips
+
+priv fn meta_facts(head: str, body: str) -> Facts fails { Refuse, std.json.Bad } {
+    let page = std.json.decode<Page>("{\"v\":1,\"url\":\"https://www.ex-ample.org/a/b\",\"base\":\"\",\"title\":\"\",\"html\":\"\",\"count\":0,\"sizes\":[],\"styles\":[],\"selected\":false,\"shadow\":false,\"shadows\":[],\"quirks\":false}")?
+    read_facts(parse("<html><head>$head</head><body>$body</body></html>")?, page)?
+}
+
+priv fn meta_data(json: str) -> str { "<script type=\"application/ld+json\">$json</script>" }
+
+priv fn meta_refused(json: str) -> str { try { meta_facts(meta_data(json), "")?.meta.title } catch { Refuse { why } => why.clone(), std.json.Bad { .. } => "bad" } }
+
+test "titles lose the name of the site" {
+    assert meta_title("How to cook | Example", "example") == ("How to cook", "example")
+    assert meta_title("Example: x - Example - How to", "Example") == ("Example: x - Example", "How to")
+    assert meta_title(" Foo Bar -  How", " Foo Bar ") == ("How", " Foo Bar ")
+    assert meta_title("CORS - HTTP | MDN", "MDN Web Docs") == ("CORS", "MDN Web Docs")
+    assert meta_title("MDN - HTTP - All about cookies in here", "MDN Web Docs") == ("All about cookies in here", "MDN Web Docs")
+    assert meta_title("A longer title here · Site", "") == ("A longer title here", "Site")
+    assert meta_title("Site / A longer title here", "") == ("A longer title here", "Site")
+    assert meta_title("A longer title - The Big Site", "") == ("A longer title - The Big Site", "")
+    assert meta_title("Same | Name", "same | name") == ("Same | Name", "")
+    assert meta_title("ΝΕΑ | ΟΔΟΣ ΤΩΡΑ", "Οδος τωρα") == ("ΝΕΑ", "Οδος τωρα")
+}
+
+test "placeholders and dates" {
+    for s in ["", "{{title}}", "#author.fullName", ". .", "\u{24b6}", "–"] { assert meta_placeholder(s) }
+    for s in ["#TidyTuesday week 12", "é", "½", "語"] { assert !meta_placeholder(s) }
+    assert meta_date("Wednesday, 6 february\n2025") == "2025-02-06T00:00:00+00:00"
+    assert meta_date("on June 15 2023, x") == "2023-06-15T00:00:00+00:00"
+    assert meta_date("26 Feb 2025") == ""
+    assert meta_date("x26 May 20255") == ""
+}
+
+test "meta tags: the first one counts, entities are decoded once more" {
+    let m = meta_facts("<meta property=\"OG:Title\" content=\" A &amp;amp; B \"><meta name=\"description\" content=\" \"><meta name=\"description\" content=\"no\"><meta name=\"citation_author\" content=\"Curie, Marie\"><meta name=\"citation_author\" content=\"Bohr\"><meta property=\"og:locale\" content=\"fr_FR\">", "")?.meta
+    assert m.title == "A & B"
+    assert m.description == ""
+    assert m.author == "Marie Curie, Bohr"
+    assert m.site == "ex-ample.org"
+    assert m.language == "fr-FR"
+    assert meta_facts("<meta name=\"author\" content=\"By Ann and Bob (https://x.com/a) -\">", "")?.meta.author == "Ann, Bob"
+}
+
+test "schema.org data is found at any depth" {
+    let f = meta_facts(meta_data("/* c */ {\"@graph\":[{\"x\":{\"headline\":\"H &amp; \\u00e9\\ud83d\\ude00\"},\"author\":[{\"name\":\"A\"},{\"name\":\"B\"},{\"name\":\"A\"}]},{\"publisher\":{\"name\":\"P\",\"name\":\"Q\"},\"datePublished\":[2024,\"x\"],\"image\":{\"10\":{\"url\":\"b\"},\"2\":{\"url\":\"a\"}}},[{\"articleBody\":\"\",\"text\":\"T&lt;\"}]]}"), "")?
+    assert f.meta.title == "H & é😀"
+    assert f.meta.author == "A, B"
+    assert f.meta.site == "Q"
+    assert f.meta.published == "2024, x"
+    assert f.meta.image == ""
+    assert f.schema_text == "T<"
+    assert meta_facts(meta_data("{\"image\":{\"url\":{\"name\":\"n\"}}}"), "")?.meta.image == "n"
+    assert meta_facts(meta_data("{\"b\":{\"image\":{\"url\":\"2\"}},\"10\":{\"image\":{\"url\":\"1\"}}}"), "")?.meta.image == "1, 2"
+}
+
+test "broken data is ignored, unclear data is refused" {
+    for json in ["{\"headline\":\"x\",}", "{\"headline\":\"a\tb\"}", "null", "", "{\"headline\":\"x\"} x", "{'headline':'x'}"] { assert meta_refused(json) == "" }
+    assert meta_refused("\n// <![CDATA[\n{\"headline\":\"Some x\"}\n// ]]>\n") == "Some x"
+    assert meta_refused("<![CDATA[{\"headline\":\"Some x\"}]]>") == "Some x"
+    assert meta_refused("{\"headline\":\"x\\ud83d\"}") == "half a character in JSON-LD"
+    assert meta_refused("{\"__proto__\":{\"headline\":\"x\"}}") == "JSON-LD changes JavaScript objects"
+    assert meta_refused("{\"headline\":[1e3]}") == "unusual number in JSON-LD"
+    assert meta_refused("{\"headline\":[1.50,-0]}") == "1.5, 0"
+}
+
+test "authors and dates in the page" {
+    assert meta_facts("", "<div class=\"author\"><style>x</style><span>Jane  Doe</span> Editor</div>")?.meta.author == "Jane Doe"
+    assert meta_facts("", "<a rel=\"author\" href=\"/x\">Author</a><p itemprop=\"author\">Ann, Bob, Ann Lee</p>")?.meta.author == "Ann, Bob"
+    let m = meta_facts("", "<p>Blog 1 March 2026</p><h1>T</h1><div>June 5, 2023 <a href=\"/u\">Kim&nbsp;Li</a></div>")?.meta
+    assert m.author == "Kim Li"
+    assert m.published == "2023-06-05T00:00:00+00:00"
+    assert meta_facts("", "<header><h1>T</h1></header><div><span>by Max</span></div>")?.meta.author == "Max"
+    let other = "<a href=\"/c\"><time>2020</time></a>"
+    assert meta_facts("", "$other<a href=\"/a/b/#x\"><time datetime=\"2021\">x</time></a>")?.meta.published == "2021"
+    assert meta_facts("", "$other<a href=\"https://x.org/c\"><time>2022</time></a>")?.meta.published == "2022"
+}

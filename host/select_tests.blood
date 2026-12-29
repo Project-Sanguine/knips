@@ -1,0 +1,28 @@
+namespace knips
+
+const Q1: Query = query("div > p, .a.b i, [href^=\"x\" i], #n")
+const Q2: Query = query("p:not(.a):not([title]), b:first-child")
+const Q3: Query = query("div:has(> i)")
+const Q4: Query = query("h1 + p, h1 ~ i")
+const Q5: Query = query("[type=\"text\"], [class*=\"side-\"], a[rel~=\"author\"]")
+
+fn names_of(d: Dom, q: Query) -> str {
+    let s: str = ""
+    for n in d.all(0, q) { s.push(d.attr(n, A_ID)); s.push(" ") }
+    s
+}
+
+test "selectors find the same elements as a browser" {
+    let d = page("<div id=\"1\"><p id=\"2\" class=\"a\">x</p><b id=\"3\"><p id=\"4\"></p></b></div><span class=\"b x a\" id=\"5\"><u><i id=\"6\"></i></u></span><a id=\"7\" href=\"XY\"></a><i id=\"n\"></i>")?
+    assert names_of(d, Q1) == "2 6 7 n "
+    assert names_of(d, Q2) == "4 "
+    assert names_of(d, Q3) == ""
+}
+
+test "siblings and attribute words" {
+    let d = page("<div id=\"1\"><h1></h1><p id=\"2\"></p><i id=\"3\"></i></div><input id=\"4\" type=\"TEXT\"><p id=\"5\" class=\"my-side-bar\"></p><a id=\"6\" rel=\"nofollow Author\"></a>")?
+    assert names_of(d, Q3) == "1 "
+    assert names_of(d, Q4) == "2 3 "
+    assert names_of(d, Q5) == "4 5 6 "
+    assert d.closest(d.first_of(0, Q4), Q3) != NONE
+}

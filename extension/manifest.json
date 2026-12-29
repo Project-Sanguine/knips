@@ -1,0 +1,17 @@
+{
+	"manifest_version": 3,
+	"name": "knips",
+	"version": "1.9.0",
+	"description": "Saves the current page as a note in your Obsidian vault with one click.",
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9NM7TW8QuP/bpi6Yr7XjL2PA6zk9SCvDcT4GU0suNIZUohRXIapWfmrTztpIm51u/ivORWBnXXqZSdM1+98/XhBR2PFBecDRslzUBOdHqCgSRaxylFIYU/gwwQc1kZ/H/F0ngA6Ty2j2ZYbx1a64+qFUi7EJD4bvkTa0PvmXykQiZtLIyjPE5P2Ovv6SpdO1GN4gIR91hIaPOLv0Jo50idBqBgJ4bsqOZ6Iv78zwvZ+xYnxzomwaX+71gKjAhDcJ4wkHXHnSL0DQXZh5ED0LYW6wNyBz0gPzLQTPouX71zFYsX4LKHJ+r92lPSMEbglN3CofJYRHdg+UVk2o4NSuGQIDAQAB",
+	"minimum_chrome_version": "126",
+	"permissions": ["activeTab", "scripting", "nativeMessaging", "contextMenus", "storage"],
+	"optional_host_permissions": ["http://*/*", "https://*/*"],
+	"background": { "service_worker": "background.js", "type": "module" },
+	"action": { "default_title": "Save page to Obsidian", "default_icon": { "16": "icon16.png", "32": "icon32.png" } },
+	"icons": { "48": "icon48.png", "128": "icon128.png" },
+	"options_ui": { "page": "setup.html", "open_in_tab": true },
+	"commands": {
+		"_execute_action": { "suggested_key": { "default": "Alt+Shift+K" } }
+	}
+}

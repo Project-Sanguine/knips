@@ -1,0 +1,116 @@
+/// Reads the settings: one folder and look for all notes, and rules for single websites.
+namespace knips
+
+/// What the settings say for all sites, or for the sites named in one [section].
+pub struct Rule {
+    sites: Vec<str>
+    folder: str = ""
+    template: str = ""
+    name: str = ""
+    tags: Vec<str> = []
+}
+
+/// What the settings say about one page.
+pub struct Target {
+    folder: str
+    template: str
+    name: str
+    tags: Vec<str>
+}
+
+priv fn bad_line(n: u64, why: str) -> Failure { Failure { message: "Line $n of the settings: $why" } }
+
+priv fn words_of(s: str) -> Vec<str> {
+    let all: Vec<str> = []
+    for part in s.split(",") { let t = js_trim(part); if !t.is_empty() { all.push(own(t)) } }
+    all
+}
+
+/// The first rule is the one for all sites.
+fn read_rules(text: str, home: str) -> Vec<Rule> fails { Failure } {
+    let rules: Vec<Rule> = [Rule { sites: [] }]
+    let n: u64 = 0
+    for raw in text.lines() {
+        n += 1
+        let line = js_trim(raw)
+        if line.is_empty() || line.starts_with("#") { continue }
+        if line.starts_with("[") {
+            if !line.ends_with("]") { fail bad_line(n, "the ] is missing") }
+            let sites = words_of(std.text.lower(line[1..line.len() - 1]))
+            if sites.is_empty() { fail bad_line(n, "no website between [ and ]") }
+            for site in sites { if site.contains("://") { fail bad_line(n, "write only the name of the website, like [x.com]") } }
+            rules.push(Rule { sites })
+            continue
+        }
+        let at = line.find("=") catch { NotFound => fail bad_line(n, "expected a setting like \"folder = ~/Notes\"") }
+        let key = js_trim(line[0..at])
+        let value = js_trim(line[at + 1..])
+        let last = rules.len() - 1
+        if key == "folder" {
+            rules[last].folder = if value.starts_with("~/") { "$home${value[1..]}" } else if value.starts_with("/") { own(value) } else { fail bad_line(n, "a folder must start with / or ~/") }
+            while rules[last].folder.len() > 1 && rules[last].folder.ends_with("/") { rules[last].folder = own(rules[last].folder[0..rules[last].folder.len() - 1]) }
+        } else if key == "template" {
+            if value.contains("/") || value.starts_with(".") { fail bad_line(n, "a template is a name without folders") }
+            rules[last].template = if value.ends_with(".md") { own(value[0..value.len() - 3]) } else { own(value) }
+        } else if key == "name" { rules[last].name = own(value) } else if key == "tags" { rules[last].tags = words_of(value) } else { fail bad_line(n, "unknown setting \"$key\"") }
+    }
+    rules
+}
+
+/// The site of an address in small letters, without www and port.
+fn domain_of(url: str) -> str {
+    let s: view str = if url.contains("://") { url[(url.find("://") ?? 0) + 3..] } else { url }
+    let end = s.len()
+    for i in 0..s.len() { let c = s.byte(i); if c == '/' || c == '?' || c == '#' { end = i; break } }
+    let host = std.text.lower(s[0..end])
+    if host.contains("@") { host = own(host[(host.find("@") ?? 0) + 1..]) }
+    if host.contains(":") { host = own(host[0..host.find(":") ?? 0]) }
+    if host.starts_with("www.") { own(host[4..]) } else { host }
+}
+
+/// The address from its first / on, without what comes after a # or ?.
+priv fn path_of(url: str) -> str {
+    let s: view str = if url.contains("://") { url[(url.find("://") ?? 0) + 3..] } else { url }
+    let at = s.find("/") ?? s.len()
+    let end = at
+    while end < s.len() && s.byte(end) != '?' && s.byte(end) != '#' { end += 1 }
+    std.text.lower(s[at..end])
+}
+
+/// "x.com" also stands for its subdomains, "github.com/anomalyco" for all below that path.
+priv fn Rule.fits(r: Rule, domain: str, path: str) -> bool {
+    if r.sites.is_empty() { return true }
+    for site in r.sites {
+        let at = site.find("/") ?? site.len()
+        let name: str = own(if site.starts_with("www.") { site[4..at] } else { site[0..at] })
+        if domain != name && !domain.ends_with(".$name") { continue }
+        let below: str = own(site[at..])
+        while below.ends_with("/") { below = own(below[0..below.len() - 1]) }
+        if below.is_empty() || path == below || path.starts_with("$below/") { return true }
+    }
+    false
+}
+
+/// All rules that fit count, later ones win. Only the tags add up.
+fn choose(rules: Vec<Rule>, url: str) -> Target fails { Failure } {
+    let c = Target { folder: "", template: "default", name: "{{title}}", tags: ["clippings"] }
+    let domain = domain_of(url)
+    let path = path_of(url)
+    for r in rules {
+        if !r.fits(domain, path) { continue }
+        if !r.folder.is_empty() { c.folder = r.folder.clone() }
+        if !r.template.is_empty() { c.template = r.template.clone() }
+        if !r.name.is_empty() { c.name = r.name.clone() }
+        if r.sites.is_empty() && !r.tags.is_empty() { c.tags = [] }
+        for tag in r.tags { if !c.tags.contains(tag) { c.tags.push(tag.clone()) } }
+    }
+    if c.folder.is_empty() { fail Failure { message: "The settings name no folder for notes" } }
+    c
+}
+
+/// Each folder the settings name.
+fn folders_of(rules: Vec<Rule>) -> Vec<str> {
+    let all: Vec<str> = []
+    for r in rules { if !r.folder.is_empty() && !all.contains(r.folder) { all.push(r.folder.clone()) } }
+    all
+}

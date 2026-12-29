@@ -1,0 +1,45 @@
+namespace knips
+
+test "a new folder leaves the other settings alone" {
+    assert with_folder("# a\nfolder = ~/Old\ntags = x\n[b.com]\nfolder = ~/B\n", "folder = ~/New") == "# a\nfolder = ~/New\ntags = x\n[b.com]\nfolder = ~/B\n"
+    assert with_folder("tags = x\n[b.com]\nfolder = ~/B\n", "folder = ~/New") == "tags = x\nfolder = ~/New\n\n[b.com]\nfolder = ~/B\n"
+    assert with_folder("", "folder = ~/New") == "folder = ~/New\n"
+}
+
+test "setup makes the last folder and the settings, and status tells" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/h/.config/obsidian")?
+        std.sys.Fs.make_dir_all("/h/Vault")?
+        put("/h/.config/obsidian/obsidian.json", "{\"vaults\":{\"1a\":{\"path\":\"/h/Vault\",\"ts\":1,\"open\":true}},\"frame\":\"hidden\"}")?
+        let before = status("/h")
+        assert !before.ok && before.message.starts_with("The settings are missing") && before.vaults == ["/h/Vault"] && before.version == VERSION
+        assert (set_folder("~/Typo/Clippings", "/h") ?? "refused") == "refused"
+        assert (set_folder("Clippings", "/h") ?? "refused") == "refused"
+        assert !std.sys.Fs.exists("/h/.config/knips/config")?
+        assert set_folder(" ~/Vault/Clippings/ ", "/h")? == "/h/Vault/Clippings"
+        let after = status("/h")
+        assert after.ok && after.path == "/h/Vault/Clippings"
+        assert std.sys.Fs.read_text("/h/.config/knips/templates/default.md")? == DEFAULT_TEMPLATE
+        std.sys.Fs.remove("/h/Vault/Clippings")?
+        assert status("/h").message == "There is no folder /h/Vault/Clippings"
+    }
+}
+
+test "commands of Templater are noticed only where it runs them by itself" {
+    provide { std.sys.MemFs } {
+        for v in ["/a", "/b"] { std.sys.Fs.make_dir_all("$v/.obsidian/plugins/templater-obsidian")?; std.sys.Fs.make_dir_all("$v/x/y")? }
+        put("/a/.obsidian/plugins/templater-obsidian/data.json", "{\n  \"trigger_on_file_creation\": true\n}")?
+        put("/b/.obsidian/plugins/templater-obsidian/data.json", "{\"trigger_on_file_creation\": false}")?
+        assert runs_commands("/a/x/y") && runs_commands("/a") && !runs_commands("/b/x") && !runs_commands("/c")
+        // A link into the vault, and one in the vault that leads out of it.
+        std.sys.Fs.symlink("/a/x", "/in")?
+        std.sys.Fs.symlink("/b/x", "/a/out")?
+        assert runs_commands("/in") && runs_commands("/a/out")
+    }
+}
+
+test "an author cannot hide a command behind signs that are left out of names" {
+    let f = Fields { author: "<[%* a %>, <#% b %>, <|% c %>, <^]% d %>", title: "<% e %>" }
+    f.break_commands()
+    provide { std.sys.Clock.Fixed } { assert !f.render("---\nauthor: {{author|wikilink}}\n---\n{{author}} {{title}}", [])?.contains("<%") }
+}

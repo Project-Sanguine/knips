@@ -1,0 +1,41 @@
+/// Collects what a template can use from a page the host has read.
+namespace knips
+
+/// White space and control characters become single blanks.
+fn one_line(s: str) -> str {
+    let out: str = ""
+    let gap = false
+    let i: u64 = 0
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        if js_space(c.c) || c.c < 32 || (c.c >= 127 && c.c < 160) { gap = true } else {
+            if gap && !out.is_empty() { out.push(" ") }
+            gap = false
+            let part: view str = s[i..i + c.len]
+            out.push(part)
+        }
+        i += c.len
+    }
+    out
+}
+
+/// The day a page gives, or its own words if they are no date.
+priv fn published_day(value: str) -> str needs { std.sys.Clock } fails { Refuse, std.sys.IoError } {
+    let all = one_line(value)
+    if R_ISO_DAY.test(all) { return all }
+    match first_day(all)? {
+        .Some(n) => show_day(n)
+        .None => own(all.split(",")[0])
+    }
+}
+
+fn page_fields(page: Page, found: Result, markdown: str) -> Fields needs { std.sys.Clock } fails { Refuse, std.sys.IoError } {
+    if markdown.is_empty() { fail Refuse { why: "no content found" } }
+    let m = found.meta
+    Fields { title: own(if m.title.is_empty() { page.title } else { m.title }), url: plain_url(page.url), author: own(m.author), published: published_day(m.published)?, description: own(m.description), site: own(m.site), image: own(m.image), language: own(m.language), content: own(markdown) }
+}
+
+const R_TEXT_TARGET: Rx = rx(r"#?:~:text=.*$")
+
+/// The address without the mark that some search engines add to jump to a text.
+fn plain_url(url: str) -> str { R_TEXT_TARGET.replace_first(url, "") }

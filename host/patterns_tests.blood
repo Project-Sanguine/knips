@@ -1,0 +1,92 @@
+/// Expected results come from the original JavaScript (removals/content-patterns.js).
+namespace knips
+
+const PAT_LINE: str = "This opening paragraph is long enough to count as the real start of the article, because it has a full stop."
+
+fn pat_wide() -> str {
+    let s: str = ""
+    for i in 0..12 { if i > 0 { s.push(" ") }; s.push(PAT_LINE) }
+    "<p>$s</p>"
+}
+
+/// What is left inside the article.
+fn pat_left(body: str, url: str = "", title: str = "") -> str fails { Refuse } {
+    let d = parse("<html><head></head><body><article>$body</article></body></html>")?
+    let main = d.first(d.body())
+    d.remove_patterns(main, url, title, "")
+    let html = d.html_of(main)
+    own(html["<article>".len()..html.len() - "</article>".len()])
+}
+
+fn pat_left_eyebrow(label: str) -> bool fails { Refuse } {
+    let d = parse("<html><head></head><body><article><div>$label</div><h1>T</h1><p>$PAT_LINE</p></article></body></html>")?
+    let main = d.first(d.body())
+    d.remove_eyebrow(main)
+    d.html_of(main).contains(label)
+}
+
+test "the label above the title is measured in UTF-16 units" {
+    assert !pat_left_eyebrow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u{1f600}")?
+    assert pat_left_eyebrow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u{1f600}")?
+}
+
+test "only links to a section of the same site go" {
+    let rest = "<h1>T</h1><p>$PAT_LINE</p>"
+    assert pat_left("<a href=\"/blog\">Blog</a>$rest", "https://www.example.com/blog/post")? == rest
+    for href in ["/blo", "https://other.com/blog"] {
+        let all = "<a href=\"$href\">Blog</a>$rest"
+        assert pat_left(all, "https://example.com/blog/post")? == all
+    }
+}
+
+test "only the first author line goes" {
+    let rest = "<p>By Bob Ray</p><p>$PAT_LINE</p>${pat_wide()}"
+    assert pat_left("<p>By Ann Lee</p>$rest")? == rest
+}
+
+test "a table of contents goes, its box stays" {
+    let rest = "<p>$PAT_LINE</p>${pat_wide()}"
+    assert pat_left("<div><h2>Contents</h2><ul><li><a href=\"#a\">A</a></li><li><a href=\"#b\">B</a></li><li><a href=\"#c\">C</a></li></ul></div>$rest")? == "<div></div>$rest"
+}
+
+test "counters may use a no-break space" {
+    let text = pat_wide()
+    assert pat_left("$text<p><a href=\"/x\">9 Likes</a></p>")? == text
+    assert pat_left("$text<p><a href=\"/x\">9&nbsp;Likes</a></p>")? == text
+    let words = "$text<p><a href=\"/x\">Nine Likes</a></p>"
+    assert pat_left(words)? == words
+}
+
+test "the gap in a newsletter box is counted in UTF-16 units" {
+    let text = pat_wide()
+    let gap = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    assert pat_left("$text<div>Subscribe $gap\u{1f600} newsletter</div>")? == text
+    let far = "$text<div>Subscribe x$gap\u{1f600} newsletter</div>"
+    assert pat_left(far)? == far
+}
+
+test "a closing note takes everything after it along" {
+    let text = pat_wide()
+    assert pat_left("$text<p>This article originally appeared in Mag.</p><p>Tail</p>")? == text
+}
+
+test "links are read like URL does" {
+    let page = std.url.parse("https://example.com/blog/post")?
+    for (href, host, path) in [
+        ("/a.b/c", "example.com", "/a.b/c"), ("/a/../b", "example.com", "/b"), ("https://Example.org", "example.org", "/"),
+        ("http://a.b//c?d", "a.b", "//c"), ("https://0x7f.1/", "127.0.0.1", "/"), ("x", "example.com", "/blog/x"),
+    ] {
+        let .Some(to) = pat_target(href, page) else { assert false; return }
+        assert to.host == host
+        assert to.path == path
+    }
+    assert pat_target("https://a b/", page) is .None
+}
+
+test "capital letters and lower case follow JavaScript" {
+    assert is_capital('A') && is_capital(0xc4) && is_capital(0x3a3)
+    assert !is_capital('a') && !is_capital(0x1c5) && !is_capital('1')
+    assert js_lower("ΟΔΟΣ ΣΑΣ.Α Σ") == "οδος σασ.α σ"
+    assert js_lower("İA") == "i\u{307}a"
+    assert js_lower("ΑΣ\u{202a}Α ΑΣ\u{fe0f}Α ΑΣ\u{2060}") == "ασ\u{202a}α ασ\u{fe0f}α ας\u{2060}"
+}

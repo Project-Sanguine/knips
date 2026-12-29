@@ -1,0 +1,473 @@
+/// Turns the formulas of all the libraries and image services into <math> elements that carry their
+/// LaTeX source. Port of elements/math.base.ts, elements/math.core.ts and the formula parts of
+/// standardize.ts from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const MATH_SPACE: str = "http://www.w3.org/1998/Math/MathML"
+
+const Q_FORMULA_FAST: Query = query("math, mjx-container, .MathJax, .katex, img.latex, [data-math], [data-latex], script[type^=\"math/\"]")
+const Q_FORMULA: Query = query("img.latex[src*=\"latex.php\"], span.MathJax, mjx-container, script[type=\"math/tex\"], script[type=\"math/tex; mode=display\"], .MathJax_Display, .MathJax_SVG, .MathJax_MathML, .mwe-math-element, .mwe-math-fallback-image-inline, .mwe-math-fallback-image-display, .mwe-math-mathml-inline, .mwe-math-mathml-display, .katex, .katex-display, .katex-mathml, .katex-html, [data-katex], script[type=\"math/katex\"], math, [data-math], [data-latex], [data-tex], script[type^=\"math/\"], annotation[encoding=\"application/x-tex\"]")
+const Q_MTABLE: Query = query("mtable")
+const Q_MJX_MATH: Query = query("mjx-math")
+const Q_ASSISTIVE: Query = query(".MJX_Assistive_MathML, mjx-assistive-mml")
+const Q_TEX_SCRIPT: Query = query("script[type=\"math/tex\"], script[type=\"math/tex; mode=display\"]")
+const Q_MATH_SCRIPT: Query = query("script[type^=\"math/\"]")
+const Q_MATH_WASTE: Query = query("script[type^=\"math/\"], .MathJax_Preview, script[type=\"text/javascript\"][src*=\"mathjax\"], script[type=\"text/javascript\"][src*=\"katex\"]")
+const Q_DISPLAYED: Query = query(".katex-display, .MathJax_Display, [data-display=\"block\"]")
+const Q_WITH_DISPLAY: Query = query("[display]")
+const Q_EQUATION_TABLE: Query = query("table.ltx_equation, table.ltx_eqn_table, table.ltx_equationgroup")
+const Q_IMG_SRC: Query = query("img[src]")
+const NOT_SHOWN: Names = names("annotation annotation-xml")
+
+const R_LATEX_PHP: Rx = rx(r"latex\.php\?latex=([^&]+)")
+const R_LATEX_VALUE: Vec<Rx> = [rx(r"[?&]latex=([^&#]+)", "i"), rx(r"[?&]chl=([^&#]+)", "i"), rx(r"[?&]tex=([^&#]+)", "i"), rx(r"[?&]eq=([^&#]+)", "i"), rx(r"[?&]math=([^&#]+)", "i"), rx(r"\?([^#]+)")]
+const R_FORMULA_TEXT: Rx = rx(r"\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$][^$]*[^\s$]|[^\s$])\$|\\\(([\s\S]+?)\\\)")
+const R_FORMULA_SIGN: Rx = rx(r"\\[a-zA-Z]|[_^{}]")
+const NO_FORMULA: Names = names("pre code script style textarea")
+const R_MATHJAX: Rx = rx(r"MathJax\s*[.=]")
+
+fn Dom.tidy_math(mut d: Dom, main: u32, math_page: bool) fails { Refuse } {
+    if math_page && !d.any(main, Q_FORMULA_FAST) { d.wrap_formula_text(main) }
+    d.tidy_formula_images(main)
+    if !d.any(main, Q_FORMULA_FAST) { return }
+    for n in d.all(main, Q_FORMULA) {
+        // Parts of a formula that is done already are no longer in the page.
+        if !d.contains(main, n) { continue }
+        let source = d.mathml_of(n)?
+        let latex = d.latex_of(n)?
+        let math = d.new_math(latex, d.is_displayed(n))
+        if source != NONE { d.move_kids(source, math) } else if !latex.is_empty() { d.set_text(math, latex) }
+        let p = d.parent_el(n)
+        if p != NONE && !d.matches(n, Q_MATH_SCRIPT) { d.remove_all(p, Q_MATH_WASTE) }
+        d.replace(n, math)
+    }
+}
+
+priv fn Dom.new_math(mut d: Dom, latex: str, block: bool) -> u32 {
+    let n = d.new_el(T_MATH)
+    d.set_attr(n, A_XMLNS, MATH_SPACE)
+    d.set_attr(n, A_DISPLAY, if block { "block" } else { "inline" })
+    d.set_attr(n, A_DATA_LATEX, latex)
+    n
+}
+
+/// Whether the page loads a program for formulas; only then a dollar sign can mean one.
+fn Dom.has_math_library(d: Dom) -> bool {
+    for n in d.all(0, Q_SCRIPT) {
+        if d.has(n, A_SRC) {
+            let src = std.text.lower(d.attr(n, A_SRC))
+            if src.contains("mathjax") || src.contains("katex") { return true }
+            continue
+        }
+        let k = d.first(n)
+        if k == NONE { continue }
+        if R_MATHJAX.test(d.data(k)) || holds(d.data(k), "katex", true) { return true }
+    }
+    false
+}
+
+/// Formulas written as $…$, $$…$$, \(…\) or \[…\].
+priv fn Dom.wrap_formula_text(mut d: Dom, main: u32) {
+    for n in d.nodes_of(main, .Text) {
+        let s = own(d.data(n))
+        if !s.contains("$") && !s.contains("\\(") && !s.contains("\\[") { continue }
+        if d.up_to_any(n, NO_FORMULA) != NONE { continue }
+        let text_beside = false
+        let made: Vec<u32> = []
+        let blocks: Vec<u32> = []
+        let done: u64 = 0
+        let at: u64 = 0
+        while R_FORMULA_TEXT.find(s, at) is .Some(f) {
+            at = f.to
+            let block = f.has(1) || f.has(2)
+            let group: u64 = if f.has(1) { 1 } else if f.has(2) { 2 } else if f.has(3) { 3 } else { 4 }
+            let latex = own(js_trim(f.group(s, group)))
+            // Dollars can be prices.
+            if (group == 1 || group == 3) && !R_FORMULA_SIGN.test(latex) { continue }
+            if done < f.from {
+                if !is_blank(s[done..f.from]) { text_beside = true }
+                made.push(d.new_text(s[done..f.from]))
+            }
+            let math = d.new_math(latex, block)
+            d.set_text(math, latex)
+            if block { blocks.push(math) }
+            made.push(math)
+            done = f.to
+        }
+        if made.is_empty() { continue }
+        if done < s.len() {
+            if !is_blank(s[done..]) { text_beside = true }
+            made.push(d.new_text(s[done..]))
+        }
+        if !blocks.is_empty() && !text_beside {
+            for k in d.kids(d.parent(n)) {
+                if k != n && (d.is_el(k) || (d.is_text(k) && !is_blank(d.data(k)))) { text_beside = true; break }
+            }
+        }
+        if text_beside { for k in blocks { d.set_attr(k, A_DISPLAY, "inline") } }
+        let box = d.new_fragment()
+        for k in made { d.append(box, k) }
+        d.replace(n, box)
+    }
+}
+
+// --- Images of formulas ---
+
+/// Services that draw formulas get the source in the address.
+priv fn Dom.tidy_formula_images(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_IMG_SRC) {
+        let src = d.attr(n, A_SRC)
+        if src.is_empty() { continue }
+        let latex = if src.starts_with("data:") && !src.contains("?") { "" } else { latex_in_url(src) }
+        if latex.is_empty() && R_LATEX.test(d.attr(n, A_ALT)) { latex = own(d.attr(n, A_ALT)) }
+        if latex.is_empty() { continue }
+        let p = d.parent_el(n)
+        let alone = p != NONE && d.tag(p) == T_P && d.first(p) == n && d.last(p) == n
+        let math = d.new_math(latex, alone || latex.contains("\\begin{"))
+        d.set_text(math, latex)
+        d.replace(n, math)
+    }
+}
+
+priv fn latex_in_url(src: str) -> str {
+    for i in 0..R_LATEX_VALUE.len() {
+        if R_LATEX_VALUE[i].find(src, 0) is .Some(f) {
+            let s = decode_latex(f.group(src, 1))
+            if !s.is_empty() { return s }
+        }
+    }
+    let to = src.find("?") catch { _ => src.len() }
+    let path = own(src[0..to])
+    let parts = path.split("/")
+    let i = parts.len()
+    while i > 0 {
+        i -= 1
+        if !parts[i].contains("%5C") && !parts[i].contains("%5c") { continue }
+        let s = decode_latex(parts[i])
+        if !s.is_empty() { return s }
+    }
+    ""
+}
+
+/// The decoded text if it holds a LaTeX command.
+priv fn decode_latex(raw: str) -> str {
+    if !raw.contains("%") && !raw.contains("\\") { return "" }
+    let s: str = ""
+    std.url.decode_segment(raw.replace("+", " "), mut s) catch { _ => return "" }
+    if R_LATEX.test(s) { s } else { "" }
+}
+
+// --- The LaTeX source ---
+
+@derive(std.Json)
+priv struct WikiMath { body: WikiSource }
+
+@derive(std.Json)
+priv struct WikiSource { extsrc: str }
+
+/// Wikipedia now gives the source only here. What Defuddle makes of the rest is wrong, so src/clip.js looks here too.
+priv fn wiki_source(data: str) -> str {
+    let m = std.json.decode<WikiMath>(data) catch { _ => return "" }
+    own(js_trim(m.body.extsrc))
+}
+
+priv fn Dom.latex_of(d: Dom, n: u32) -> str fails { Refuse } {
+    for a in [A_DATA_LATEX, A_DATA_MATH] { if !d.attr(n, a).is_empty() { return own(d.attr(n, a)) } }
+    if d.tag(n) == T_MATH && !d.attr(n, A_DATA_MW).is_empty() {
+        let s = wiki_source(d.attr(n, A_DATA_MW))
+        if !s.is_empty() { return s }
+    }
+    let p = d.parent_el(n)
+    if p != NONE && d.has_class(p, "hurmet-tex") && !d.attr(p, A_DATA_ENTRY).is_empty() { return own(d.attr(p, A_DATA_ENTRY)) }
+    if d.tag(n) == T_IMG && d.has_class(n, "latex") {
+        if !d.attr(n, A_ALT).is_empty() { return own(d.attr(n, A_ALT)) }
+        let src = d.attr(n, A_SRC)
+        if R_LATEX_PHP.find(src, 0) is .Some(f) {
+            let s: str = ""
+            std.url.decode_segment(f.group(src, 1), mut s) catch { _ => fail Refuse { why: "formula with a broken address" } }
+            return s.replace("+", " ").replace("%5C", "\\")
+        }
+    }
+    let note = d.first_of(n, Q_TEX)
+    if note != NONE && d.first(note) != NONE {
+        let s = d.text_of(note)
+        if !s.is_empty() { return own(js_trim(s)) }
+    }
+    if d.matches(n, Q_TEX_SCRIPT) { return d.trimmed(n) }
+    if p != NONE {
+        let beside = d.first_of(p, Q_TEX_SCRIPT)
+        if beside != NONE { return d.trimmed(beside) }
+    }
+    if d.tag(n) == T_MATH && d.has_text(n) { return d.trimmed(n) }
+    own(d.attr(n, A_ALT))
+}
+
+/// Whether a formula stands on a line of its own.
+priv fn Dom.is_displayed(d: Dom, n: u32) -> bool {
+    if d.attr(n, A_DISPLAY) == "block" { return true }
+    let class = js_lower(d.class(n))
+    if class.contains("display") || class.contains("block") { return true }
+    if d.within(n, Q_DISPLAYED) { return true }
+    let before = d.prev_el(n)
+    if before != NONE && d.tag(before) == T_P { return true }
+    if d.has_class(n, "katex") { return false }
+    if d.has(n, A_DISPLAY) { return d.attr(n, A_DISPLAY) == "true" }
+    if d.tag(n) == T_SCRIPT && d.attr(n, A_TYPE) == "math/tex; mode=display" { return true }
+    let around = d.closest(n, Q_WITH_DISPLAY)
+    around != NONE && d.attr(around, A_DISPLAY) == "true"
+}
+
+// --- MathML ---
+
+/// A clean copy of the MathML in or behind an element, or NONE.
+priv fn Dom.mathml_of(mut d: Dom, n: u32) -> u32 fails { Refuse } {
+    if d.tag(n) == T_MATH { return d.clean_mathml(n)? }
+    let written = own(d.attr(n, A_DATA_MATHML))
+    if !written.is_empty() {
+        let raw = d.read(plain_entities(written)?)?
+        let page = d.reparse(d.kids(raw))?
+        let math = d.first_of(page, Q_MATH_EL)
+        if math != NONE { return d.clean_mathml(math)? }
+    }
+    let box = d.first_of(n, Q_ASSISTIVE)
+    if box != NONE {
+        let math = d.first_of(box, Q_MATH_EL)
+        if math != NONE { return d.clean_mathml(math)? }
+    }
+    let katex = d.first_of(n, Q_KATEX_MATH)
+    if katex != NONE { return d.clean_mathml(katex)? }
+    let drawn = if d.tag(n) == T_MJX_MATH { n } else { d.first_of(n, Q_MJX_MATH) }
+    if drawn == NONE { return NONE }
+    let math = d.new_el(T_MATH)
+    for k in d.kid_els(drawn) { for x in d.from_mjx(k)? { d.append(math, x) } }
+    if d.first(math) == NONE { return NONE }
+    let page = d.reparse([math])?
+    d.first_of(page, Q_MATH_EL)
+}
+
+/// HTML from an attribute with only the entities a browser writes; MathJax also uses numbers.
+priv fn plain_entities(s: str) -> str fails { Refuse } {
+    let b: [u8] = s
+    let out: str = ""
+    let done: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] != '&' { i += 1; continue }
+        let j = i + 1
+        while j < b.len() && (b[j] == '#' || std.text.is_ascii_alnum(b[j])) { j += 1 }
+        let word: view str = s[i + 1..j]
+        if word.is_empty() || (j < b.len() && b[j] == ';' && BROWSER_SIGNS.contains(word)) { i = j; continue }
+        if j >= b.len() || b[j] != ';' { fail Refuse { why: "unusual entity in a formula" } }
+        let sign = attr_text(s[i..j + 1])?
+        let part: view str = s[done..i]
+        out.push(part)
+        out.push(if sign == "<" { "&lt;" } else if sign == ">" { "&gt;" } else if sign == "&" { "&amp;" } else if sign == "\"" { "&quot;" } else { sign })
+        i = j + 1
+        done = i
+    }
+    let part: view str = s[done..]
+    out.push(part)
+    out
+}
+
+const BROWSER_SIGNS: Vec<str> = "amp lt gt nbsp quot".split(" ")
+
+priv fn Dom.clean_mathml(mut d: Dom, n: u32) -> u32 fails { Refuse } {
+    let c = d.duplicate(n, true)
+    for table in d.all(c, Q_MTABLE) { d.unwrap_label_table(table) }
+    let page = d.reparse([c])?
+    d.first_of(page, Q_MATH_EL)
+}
+
+/// One equation with a number is a table of one row; it becomes the equation with the number after it.
+priv fn Dom.unwrap_label_table(mut d: Dom, table: u32) {
+    let row = NONE
+    for k in d.kid_els(table) {
+        if d.tag(k) != T_MTR && d.tag(k) != T_MLABELEDTR { continue }
+        if row != NONE { return }
+        row = k
+    }
+    if row == NONE || d.tag(row) != T_MLABELEDTR { return }
+    let cells: Vec<u32> = []
+    for k in d.kid_els(row) { if d.tag(k) == T_MTD { cells.push(k) } }
+    if cells.len() < 2 { return }
+    let all = d.new_el(T_MROW)
+    for i in 1..cells.len() { d.move_kids(cells[i], all) }
+    if d.first(cells[0]) != NONE {
+        let gap = d.new_el(T_MSPACE)
+        d.set_attr(gap, A_WIDTH, "2em")
+        d.append(all, gap)
+        d.move_kids(cells[0], all)
+    }
+    d.replace(table, all)
+}
+
+// --- MathJax's own elements, back to MathML ---
+
+const MJX_TOKENS: Vec<str> = ["mi", "mo", "mn", "mtext", "ms", "mspace", "mglyph"]
+const MJX_BOXES: Vec<str> = ["mrow", "mstyle", "mpadded", "mphantom", "menclose", "merror", "mtable", "mtr", "mtd", "mlabeledtr"]
+const MJX_WASTE: Vec<str> = ["nstrut", "dstrut", "strut", "line", "spacer", "break", "mark"]
+
+priv fn Dom.from_mjx(mut d: Dom, n: u32) -> Vec<u32> fails { Refuse } {
+    let full = own(d.name(d.tag(n)))
+    if !full.starts_with("mjx-") { return [] }
+    let name = own(full[4..])
+    if name == "c" {
+        let s = plain_signs(d.text_of(n))?
+        if s.is_empty() { return [] }
+        return [d.new_text(s)]
+    }
+    if MJX_WASTE.contains(name) { return [] }
+    if MJX_TOKENS.contains(name) {
+        let s = plain_signs(d.text_of(n))?
+        if s.is_empty() && name != "mspace" { return [] }
+        let x = d.new_named(name)
+        if !s.is_empty() { d.set_text(x, s) }
+        return [x]
+    }
+    if MJX_BOXES.contains(name) { return [d.mjx_box(name, d.mjx_kids(n, NONE)?)] }
+    match name {
+        "mfrac" => {
+            let over = d.mjx_part(n, "mjx-num")?
+            let under = d.mjx_part(n, "mjx-den")?
+            [d.mjx_box(name, [over, under])]
+        }
+        "msqrt" => {
+            let box = d.mjx_named(n, "mjx-box")
+            [d.mjx_box(name, d.mjx_kids(if box != NONE { box } else { n }, NONE)?)]
+        }
+        "msub" | "msup" | "msubsup" => {
+            let script = d.first_el(n)
+            while script != NONE && d.name(d.tag(script)) != "mjx-script" { script = d.next_el(script) }
+            let base = d.mjx_row(d.mjx_kids(n, script)?)
+            let parts = d.mjx_kids(script, NONE)?
+            if name != "msubsup" {
+                let one = d.mjx_row(parts)
+                return [d.mjx_box(name, [base, one])]
+            }
+            // They are drawn from top to bottom, so the raised part comes first.
+            let sub = if parts.is_empty() { d.new_el(T_MROW) } else { parts[parts.len() - 1] }
+            let sup = if parts.len() > 1 { parts[0] } else { d.new_el(T_MROW) }
+            [d.mjx_box(name, [base, sub, sup])]
+        }
+        "munder" | "mover" | "munderover" => {
+            let parts: Vec<u32> = [d.mjx_part(n, "mjx-base")?]
+            if name != "mover" { parts.push(d.mjx_part(n, "mjx-under")?) }
+            if name != "munder" { parts.push(d.mjx_part(n, "mjx-over")?) }
+            [d.mjx_box(name, parts)]
+        }
+        _ => d.mjx_kids(n, NONE)?
+    }
+}
+
+priv fn Dom.new_named(mut d: Dom, name: str) -> u32 {
+    let tag = d.intern(name)
+    d.new_el(tag)
+}
+
+priv fn Dom.mjx_named(d: Dom, n: u32, name: str) -> u32 {
+    for k in d.nodes_of(n, .Element) { if d.name(d.tag(k)) == name { return k } }
+    NONE
+}
+
+priv fn Dom.mjx_kids(mut d: Dom, n: u32, except: u32) -> Vec<u32> fails { Refuse } {
+    let v: Vec<u32> = []
+    if n == NONE { return v }
+    for k in d.kid_els(n) { if k != except { for x in d.from_mjx(k)? { v.push(x) } } }
+    v
+}
+
+/// The parts as one element, because each place of a fraction or root takes only one.
+priv fn Dom.mjx_row(mut d: Dom, parts: Vec<u32>) -> u32 {
+    if parts.len() == 1 { return parts[0] }
+    d.mjx_box("mrow", parts)
+}
+
+priv fn Dom.mjx_part(mut d: Dom, n: u32, name: str) -> u32 fails { Refuse } {
+    let box = d.mjx_named(n, name)
+    let parts = d.mjx_kids(box, NONE)?
+    d.mjx_row(parts)
+}
+
+priv fn Dom.mjx_box(mut d: Dom, name: str, parts: Vec<u32>) -> u32 {
+    let x = d.new_named(name)
+    for k in parts { d.append(x, k) }
+    x
+}
+
+const GREEK: Vec<u32> = [0x391, 0x392, 0x393, 0x394, 0x395, 0x396, 0x397, 0x398, 0x399, 0x39a, 0x39b, 0x39c, 0x39d, 0x39e, 0x39f, 0x3a0, 0x3a1, 0x398, 0x3a3, 0x3a4, 0x3a5, 0x3a6, 0x3a7, 0x3a8, 0x3a9, 0x2207, 0x3b1, 0x3b2, 0x3b3, 0x3b4, 0x3b5, 0x3b6, 0x3b7, 0x3b8, 0x3b9, 0x3ba, 0x3bb, 0x3bc, 0x3bd, 0x3be, 0x3bf, 0x3c0, 0x3c1, 0x3c2, 0x3c3, 0x3c4, 0x3c5, 0x3c6, 0x3c7, 0x3c8, 0x3c9, 0x2202, 0x3b5, 0x3b8, 0x3ba, 0x3c6, 0x3c1, 0x3c0]
+
+/// The plain signs behind the mathematical alphabets: normalize("NFKC"), as far as formulas need it.
+priv fn plain_signs(s: str) -> str fails { Refuse } {
+    let out: str = ""
+    for c in s.chars() {
+        // Signs for "times" and "applied to" that nobody sees.
+        if c >= 0x2061 && c <= 0x2064 { continue }
+        if c == 0x2026 { out.push("..."); continue }
+        let plain: u32 = if c < 0xa0 { c } else if c == 0xa0 { 0x20 } else if c >= 0x1d400 && c < 0x1d6a4 {
+            let i = (c - 0x1d400) % 52
+            if i < 26 { 0x41 + i } else { 0x47 + i }
+        } else if c >= 0x1d6a8 && c < 0x1d7ca { GREEK[((c - 0x1d6a8) % 58).to_u64()] } else if c >= 0x1d7ce && c < 0x1d800 { 0x30 + (c - 0x1d7ce) % 10 } else {
+            match c {
+                0x2102 => 0x43
+                0x210d | 0x210b | 0x210c => 0x48
+                0x210e => 0x68
+                0x210f => 0x127
+                0x2110 | 0x2111 => 0x49
+                0x2112 => 0x4c
+                0x2113 => 0x6c
+                0x2115 => 0x4e
+                0x2119 => 0x50
+                0x211a => 0x51
+                0x211b | 0x211c | 0x211d => 0x52
+                0x2124 | 0x2128 => 0x5a
+                0x212c => 0x42
+                0x2130 => 0x45
+                0x2131 => 0x46
+                0x2133 => 0x4d
+                0x2134 => 0x6f
+                0x222c | 0x222d | 0x222f | 0x2230 => 0
+                _ => if (c >= 0x391 && c <= 0x3c9 && c != 0x3aa && c != 0x3ab && c != 0x3b0) || (c >= 0x2190 && c < 0x2300) || (c >= 0x27e6 && c < 0x2800) || c == 0x2016 || c == 0x2032 || c == 0xd7 || c == 0xb1 || c == 0xac || c == 0xf7 { c } else { 0 }
+            }
+        }
+        if plain == 0 { fail Refuse { why: "formula with rare signs" } }
+        out.push(std.text.from_scalar(plain))
+    }
+    out
+}
+
+// --- arXiv ---
+
+/// LaTeXML puts equations into tables; only the formulas in them stay.
+fn Dom.unwrap_equations(mut d: Dom, main: u32) {
+    for table in d.all(main, Q_EQUATION_TABLE) {
+        if !d.contains(main, table) { continue }
+        let all = d.new_fragment()
+        for n in d.tagged(table, T_MATH) {
+            let latex = own(d.attr(n, A_ALTTEXT))
+            if latex.is_empty() {
+                let note = d.first_of(n, Q_TEX)
+                if note != NONE { latex = d.trimmed(note) }
+            }
+            if latex.is_empty() { continue }
+            let block = d.attr(n, A_DISPLAY) == "block" || d.has_class(table, "ltx_equation") || d.has_class(table, "ltx_equationgroup")
+            let c = d.duplicate(n, true)
+            d.set_attr(c, A_XMLNS, MATH_SPACE)
+            d.set_attr(c, A_DISPLAY, if block { "block" } else { "inline" })
+            d.set_attr(c, A_DATA_LATEX, latex)
+            if !d.shows_math(c) { d.set_text(c, latex) }
+            d.append(all, c)
+        }
+        if d.first(all) != NONE { d.replace(table, all) }
+    }
+}
+
+/// Whether something in here is more than a note about the source.
+priv fn Dom.shows_math(d: Dom, n: u32) -> bool {
+    for k in d.kids(n) {
+        if d.is_text(k) && !is_blank(d.data(k)) { return true }
+        if !d.is_el(k) || NOT_SHOWN.has(d.tag(k)) { continue }
+        if d.tag(k) != T_SEMANTICS || d.shows_math(k) { return true }
+    }
+    false
+}

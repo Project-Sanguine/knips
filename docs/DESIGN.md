@@ -1,0 +1,175 @@
+# Design
+
+## The two ways
+
+This is about knips with the program for Linux. The version for the stores has the same two ways, without the program:
+the page reader of the program runs as WebAssembly (`reader.wasm`, a compiled program inside the browser), `clip.js`
+does what it refuses, and the note goes to Obsidian (`extension/obsidian.js`).
+
+A click on knips does this:
+
+1. A small script in the page (`extension/page.js`) sends the HTML of the page to the host program, with a
+   few facts only the browser knows: which elements are hidden, the sizes of pictures and the content of
+   shadow roots (parts of web components).
+2. The host program (`host/`, written in Blood) finds the article, makes Markdown, fills the template and
+   writes the file. This is the **fast way**.
+3. If it cannot do a page exactly like Defuddle, it refuses. Then `extension/clip.js` runs
+   [Defuddle](https://github.com/kepano/defuddle) in the page and sends the finished text and fields to the
+   host, which fills the template and writes the file. This is the **slow way**.
+
+The rules for finding the article are ported from Defuddle 0.19.13, with Turndown 7.2.5 and mathml-to-latex
+1.8.0. The rule for the port: the result is exactly the same, or the page is refused. So a missing rule costs
+time, not correctness. Where Defuddle itself is wrong and knips corrects it, both ways do so: articles on X
+(`withArticleNames`), formulas on Wikipedia (`giveSources` in `src/clip.js`) and HTTP headers in coloured code
+(`tools/bundle.mjs`).
+
+Some pages always go the slow way: selected text, YouTube, Bilibili, LinkedIn, Threads, New York Times,
+Gmail, AI chats (ChatGPT, Claude, Gemini, Grok) and some rare cases. YouTube and others have to load more
+data with your sign-in, which the browser part can do.
+
+The host program has its own rules for posts and comments on X, Reddit, Hacker News, GitHub, Bluesky,
+Mastodon, Discourse forums, Substack, Medium, LWN, Wikipedia and LeetCode. On X, knips leaves out replies by
+others and keeps the author's own follow-up posts.
+
+## Why a native program
+
+- Defuddle in the page means loading and running about 0.6 MB of JavaScript on every click. On long pages the
+  tab hangs while it computes.
+- A program on the computer has to start for writing the file anyway, so it can read the page too.
+- With the program there is no WebAssembly: the page has to go to the program anyway, and the program can stop a
+  page that takes too long.
+- The price: the rules are ported by hand, and changes in Defuddle do not arrive by themselves.
+  `tools/port.json` records which file of Defuddle is in which part of knips, and `test/port.test.js` fails
+  after an update until the changes are carried over.
+
+The host program has no network access: `host/package.blood` grants it files, environment, standard input and
+output, the clock, and one call of the system that ends the program after 20 seconds.
+
+## Why WebAssembly in the store version
+
+There is no program that could read the page. An early experiment loaded the WebAssembly in the page on every click,
+which took 87 ms for 900 KB. Now the background script loads it, and it stays compiled while that script lives.
+Compiling the 2.2 MB takes about 15 ms. A click is two to seven times faster than with Defuddle in the page,
+see [BENCHMARKS.md](BENCHMARKS.md).
+
+- `host/browser.blood` is the entry, `tools/reader.sh` builds it, `extension/reader.js` calls it. Everything else is the
+  code of the program.
+- Each page gets a new instance, so a page that breaks it does not harm the next one.
+- It refuses the same pages as the program. If it fails for any other reason, `clip.js` does the page.
+- Nothing can interrupt it. A page made for that kept the background script busy until Chromium ended it, after less
+  than a minute.
+- The store package grows by 2.2 MB unpacked.
+
+## Save many links
+
+`extension/import.js` opens each page in a background tab and saves it as a click would. Loading the pages without a tab
+would miss everything that scripts add, and the sign-ins.
+
+- Three tabs at a time, one of each website, a second between two pages of a website. After three failures in a row, or
+  if the website asks for a break, the rest of it is left out. Only failures that speak for a website that is down or
+  blocks count, not files or missing pages.
+- A page counts as loaded when its text stays the same. After 30 seconds knips takes what is there, after 90 the tab is
+  closed.
+- The queue is only in the page. A second run skips what is already there, so nothing has to be stored.
+- With the program the notes take the same way as after a click. The version from a store writes them itself into a folder
+  that the user picks, because Obsidian would come to the front for each `obsidian://` address.
+- In the version from a store `clip.js` reads these pages, not `reader.wasm`. That is slower, but it runs in the tab, which
+  can be closed. The WebAssembly would run in the import page, and a page made to keep it busy would stop everything.
+- The access to all websites is the same for the whole extension, so only one import runs at a time, under a lock.
+
+## Measurements
+
+[BENCHMARKS.md](BENCHMARKS.md) compares knips with the Obsidian Web Clipper. All numbers were measured on the development machine (Intel i7-7700, Linux) in a test Chromium, a separate
+browser started by the test scripts. The versions of Chromium were not recorded. The numbers have not been
+repeated with later versions of knips.
+
+### knips and the Obsidian Web Clipper
+
+2026-12-29, knips 1.7.0, Web Clipper 1.8.6. First click on a freshly loaded page, median of three, in
+milliseconds. For knips the file is saved by then. For the Web Clipper it is only the time until its window is
+ready; the second click and Obsidian come on top.
+
+| Page | knips 1.7.0 | Web Clipper 1.8.6 |
+|---|---|---|
+| Short blog article (danluu) | 31 | 684 |
+| heise, list of articles | 41 | 484 |
+| Long blog article (Lilian Weng) | 43 | 568 |
+| MDN Closures | 52 | 587 |
+| Wikipedia Quicksort (German) | 54 | 582 |
+| GitHub README | 60 | 582 |
+| Wikipedia World War II (English) | 339 | 1955 |
+
+### Fast way against slow way
+
+Click to saved file in milliseconds, "before" is the slow way.
+
+2026-12-28, knips 1.3.0, while other programs kept the computer busy. Median of five clicks, "before" of
+three.
+
+| Page | first click | before | median click | before |
+|---|---|---|---|---|
+| Lilian Weng, long blog article | 36 | 266 | 35 | 116 |
+| Wikipedia Quicksort (German) | 46 | 284 | 41 | 142 |
+| MDN Closures | 49 | 274 | 42 | 158 |
+| react.dev Thinking in React | 58 | 328 | 51 | 199 |
+| Wikipedia Berlin (English) | 340 | 1186 | 286 | 1186 |
+| Wikipedia Fourier transform | 370 | 3588 | 314 | 3588 |
+| Wikipedia World War II | 395 | 1435 | 359 | 1261 |
+
+2026-12-28, knips 1.4.0, live pages, best value of three runs with nine clicks each.
+
+| Page | first click | before | median click | before |
+|---|---|---|---|---|
+| LWN | 16 | 107 | 12 | 27 |
+| Mastodon | 38 | 146 | 28 | 60 |
+| Substack | 48 | 160 | 27 | 68 |
+| Hacker News with comments | 51 | 161 | 33 | 55 |
+| GitHub issue | 71 | 114 | 46 | 40 |
+| Wikipedia Blood (English) | 78 | 500 | 67 | 339 |
+| Discourse forum | 81 | 101 | 72 | 31 |
+
+A second click on the same large page with little text can be faster on the slow way (GitHub, Discourse),
+because all of the page has to go to the host program first. If the host program refuses a page, the click
+takes a little longer than the slow way alone: 6 and 16 ms in the median on two measured pages.
+
+### Do the two ways give the same note?
+
+2026-12-29, knips 1.7.0, with every place a template can use. No differences.
+
+| Pages | same | left to Defuddle |
+|---|---|---|
+| 119 saved real pages | 119 | 0 |
+| 63 saved pages with rules of their own | 61 | 2 |
+| 250 test pages of Defuddle | 244 | 6 |
+| 50 rebuilt pages in `test/pages` | 50 | 0 |
+
+The saved real pages are not in the repository, because their texts belong to others. For Medium and LeetCode
+the test browser only got a block page, and X and Reddit were not loaded live. These four are checked only
+with the test pages of Defuddle and rebuilt pages.
+
+### knips and the Web Clipper, same text?
+
+With Defuddle 0.19.13 (date not recorded): on 26 real pages 22 notes of knips and of the Web Clipper were the
+same to the letter, on 250 test pages of Defuddle 245. The differences were spaces in the title or
+description, and one date. Since December 2026 X shows articles in the article view (`/article/`) differently;
+Defuddle 0.19.13 finds neither title, author nor text there, knips does.
+
+### Does WebAssembly give the same note?
+
+2026-12-29, `tools/compare.mjs --reader`, same pages as above: 119, 61, 244 and 50 the same, 0, 2, 6 and 0 left to
+Defuddle, no differences.
+
+## How to compare both ways
+
+Build first (see [CONTRIBUTING.md](../CONTRIBUTING.md)). Nothing is saved by these commands.
+
+```sh
+node tools/compare.mjs --strict test/pages   # the pages in the repository
+node tools/compare.mjs --strict --reader test/pages  # the same with build/reader.wasm
+node tools/compare.mjs https://example.org/  # real pages
+node tools/compare.mjs --shake=1 test/pages  # pages changed at random first
+```
+
+Folders of saved pages work as well, for example the
+[test fixtures of Defuddle](https://github.com/kepano/defuddle/tree/main/tests/fixtures). Run the comparison
+after every new version of Defuddle.

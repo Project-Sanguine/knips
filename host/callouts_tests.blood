@@ -1,0 +1,22 @@
+namespace knips
+
+priv fn called(inner: str) -> str {
+    try {
+        let d = parse("<article>${inner}</article>")?
+        d.tidy_callouts(d.root)?
+        let html = d.html_of(d.root)
+        own(html[9..html.len() - 10])
+    } catch { Refuse { why } => "refused: ${why}" }
+}
+
+test "callouts of all sites look the same" {
+    let warning = "<div data-callout=\"warning\" class=\"callout\"><div class=\"callout-title\"><div class=\"callout-title-inner\">Warning</div></div><div class=\"callout-content\"><p>x</p></div></div>"
+    assert called("<div class=\"markdown-alert markdown-alert-warning\"><p class=\"markdown-alert-title\">!</p><p>x</p></div>") == warning
+    assert called("<aside class=\"callout-warning\"><p>x</p></aside>") == warning
+    assert called("<div class=\"alert alert-dismissible alert-warning\"><p>x</p></div>") == warning
+    assert called("<div class=\"admonition warning\"><b class=\"admonition-title\"> Warning </b><div class=\"admonition-content\"><p>x</p></div></div>") == warning
+}
+
+test "folded callouts are opened" {
+    assert called("<div class=\"callout is-collapsed\" data-callout=\"tip\"><div class=\"callout-content\" style=\"display: none;\">x</div></div>") == "<div class=\"callout\" data-callout=\"tip\" data-callout-fold=\"-\"><div class=\"callout-content\">x</div></div>"
+}

@@ -1,0 +1,30 @@
+namespace knips
+
+priv fn noted(inner: str) -> str {
+    try {
+        let d = parse("<article>${inner}</article>")?
+        d.adopt_notes(d.root)
+        d.tidy_notes(d.root)?
+        let html = d.html_of(d.root)
+        own(html[9..html.len() - 10])
+    } catch { Refuse { why } => "refused: ${why}" }
+}
+
+const ONE_NOTE: str = "<div id=\"footnotes\"><ol><li class=\"footnote\" id=\"fn:1\"><p>Source. <a href=\"#fnref:1\" title=\"return to article\" class=\"footnote-backref\">↩</a></p></li></ol></div>"
+const ONE_REF: str = "<sup id=\"fnref:1\"><a href=\"#fn:1\">1</a></sup>"
+
+test "lists of notes get one form" {
+    let want = "<p>Text${ONE_REF}</p>${ONE_NOTE}"
+    // The empty box goes later, with everything else that is empty.
+    assert noted("<p>Text<sup id=\"fnref:x\"><a href=\"#fn:x\">3</a></sup></p><div class=\"footnotes\"><ol><li id=\"fn:x\"><p>Source. <a href=\"#fnref:x\">↩</a></p></li></ol></div>") == "<p>Text${ONE_REF}</p><div class=\"footnotes\"></div>${ONE_NOTE}"
+    assert noted("<p>Text<sup class=\"reference\" id=\"cite_ref-a\"><a href=\"#cite_note-a\">[1]</a></sup></p><ol class=\"references\"><li id=\"cite_note-a\"><p>Source. </p></li></ol>") == want
+}
+
+test "text without notes stays" {
+    assert noted("<p>10<sup>3</sup> and <a href=\"#part\">1</a></p>") == "<p>10<sup>3</sup> and <a href=\"#part\">1</a></p>"
+}
+
+test "numbers of notes" {
+    assert is_note_number("12") && !is_note_number("012") && !is_note_number("1a") && !is_note_number("")
+    assert digits("042") == 42
+}

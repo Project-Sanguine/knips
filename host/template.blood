@@ -1,0 +1,247 @@
+/// Fills templates: the text of a note with places like {{title}} or {{published|date:"YYYY"}}.
+namespace knips
+
+/// Everything a template can use. clip.js sends the same.
+@derive(std.Json)
+pub struct Fields {
+    pub title: str = ""
+    pub url: str = ""
+    /// Names, separated by commas.
+    pub author: str = ""
+    /// A day like 2026-12-29, or the page's own words if they are no date.
+    pub published: str = ""
+    pub description: str = ""
+    pub site: str = ""
+    pub image: str = ""
+    pub language: str = ""
+    pub content: str = ""
+    /// Whether this is only the text selected on the page.
+    pub selected: bool = false
+}
+
+/// What a place in a template stands for. In the properties of a note a list becomes a list.
+priv enum Value { Text(str), List(Vec<str>) }
+
+const DEFAULT_TEMPLATE: str = """
+---
+title: {{title}}
+source: {{url}}
+author: {{author|wikilink}}
+published: {{published}}
+created: {{date}}
+description: {{description}}
+tags: {{tags}}
+---
+{{content}}
+"""
+
+const NOT_IN_LINKS: str = "[]|#^"
+
+priv fn authors(names: str) -> Vec<str> {
+    let all: Vec<str> = []
+    for part in one_line(names).split(", ") {
+        let name: str = ""
+        for c in part.chars() { let one: str = std.text.from_scalar(c); if !NOT_IN_LINKS.contains(one) { name.push(one) } }
+        let clean = js_trim(name)
+        if !clean.is_empty() { all.push(own(clean)) }
+    }
+    all
+}
+
+/// Splits at a sign that is not between quotation marks.
+priv fn split_free(s: str, sign: u8) -> Vec<str> {
+    let parts: Vec<str> = []
+    let from: u64 = 0
+    let quoted = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '"' { quoted = !quoted }
+        if c == sign && !quoted { parts.push(own(s[from..i])); from = i + 1 }
+    }
+    parts.push(own(s[from..]))
+    parts
+}
+
+priv fn unquoted(s: str) -> str {
+    let t = js_trim(s)
+    if t.len() >= 2 && t.starts_with("\"") && t.ends_with("\"") { own(t[1..t.len() - 1]) } else { own(t) }
+}
+
+priv fn no_zero(t: str) -> str { if t.starts_with("0") { own(t[1..]) } else { own(t) } }
+
+/// Writes a day the way the pattern says; text that is no day stays as it is.
+priv fn show_date(s: str, pattern: str) -> str {
+    if !R_ISO_DAY.test(s) || s[5..7] < "01" || s[5..7] > "12" { return own(s) }
+    let month = MONTHS.get_cloned((std.num.parse_u64(s[5..7]) ?? 1) - 1) ?? ""
+    let out: str = ""
+    let i: u64 = 0
+    while i < pattern.len() {
+        let rest: view str = pattern[i..]
+        if rest.starts_with("YYYY") { out.push(s[0..4]); i += 4 } else if rest.starts_with("YY") { out.push(s[2..4]); i += 2 } else if rest.starts_with("MMMM") { out.push(month); i += 4 } else if rest.starts_with("MMM") { out.push(month[0..3]); i += 3 } else if rest.starts_with("MM") { out.push(s[5..7]); i += 2 } else if rest.starts_with("DD") { out.push(s[8..10]); i += 2 } else if rest.starts_with("M") { out.push(no_zero(s[5..7])); i += 1 } else if rest.starts_with("D") { out.push(no_zero(s[8..10])); i += 1 } else {
+            let len = std.text.decode_char(pattern, i).len
+            out.push(pattern[i..i + len])
+            i += len
+        }
+    }
+    out
+}
+
+priv fn kebab(s: str) -> str {
+    let out: str = ""
+    for c in js_lower(s).chars() {
+        if js_space(c) || c == '_' || c == '-' { if !out.is_empty() && !out.ends_with("-") { out.push("-") } } else { out.push(std.text.from_scalar(c)) }
+    }
+    if out.ends_with("-") { own(out[0..out.len() - 1]) } else { out }
+}
+
+priv fn joined(v: Value) -> str {
+    match v { .Text(s) => own(s), .List(all) => std.text.join(all, ", ") }
+}
+
+/// A place in a template that does not work, with the place itself.
+priv fn wrong(place: str, why: str) -> Failure { Failure { message: "Template: {{${place}}} – $why" } }
+
+/// Does something with a text, or with each entry of a list.
+priv fn each(v: Value, f: |str| -> str) -> Value {
+    match v {
+        .Text(s) => if s.is_empty() { Value.Text("") } else { Value.Text(f(s)) }
+        .List(all) => { let out: Vec<str> = []; for s in all { out.push(f(s)) }; Value.List(out) }
+    }
+}
+
+const R_DATAVIEW: Rx = rx(r"(```|~~~)[ \t]*dataviewjs")
+
+priv fn Fields.read(f: Fields, name: str, place: str, tags: Vec<str>) -> Value needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    match name {
+        "title" => Value.Text(one_line(f.title))
+        "url" => Value.Text(one_line(f.url))
+        "domain" => Value.Text(domain_of(f.url))
+        "site" => Value.Text(one_line(f.site))
+        "author" => Value.List(authors(f.author))
+        "published" => Value.Text(one_line(f.published))
+        "description" => Value.Text(one_line(f.description))
+        "image" => Value.Text(one_line(f.image))
+        "language" => Value.Text(one_line(f.language))
+        "tags" => Value.List(tags.clone())
+        // A plugin of Obsidian runs such code. As plain code it can still be read.
+        "content" => Value.Text(R_DATAVIEW.replace_all(f.content, "$1js"))
+        "words" => Value.Text("${count_words(f.content)}")
+        "date" => Value.Text(std.time.format_date(std.time.local(std.sys.Clock.wall())?.date))
+        "time" => { let t: str = "${std.time.local(std.sys.Clock.wall())?.time}"; Value.Text(own(t[0..5])) }
+        _ => fail wrong(place, "there is no \"$name\"")
+    }
+}
+
+/// One place: a name, then any number of filters like |upper or |replace:"a":"b".
+priv fn Fields.place(f: Fields, place: str, tags: Vec<str>) -> Value needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    let parts = split_free(place, '|')
+    let v = f.read(js_trim(parts[0]), place, tags)?
+    for part in parts.slice(1, parts.len()) {
+        let args = split_free(part, ':')
+        let name = js_trim(args[0])
+        let arg = if args.len() > 1 { unquoted(args[1]) } else { "" }
+        let arg2 = if args.len() > 2 { unquoted(args[2]) } else { "" }
+        v = match name {
+            "lower" => each(v, { s => js_lower(s) })
+            "upper" => each(v, { s => std.text.upper(s) })
+            "kebab" => each(v, { s => kebab(s) })
+            "wikilink" => each(v, { s => "[[$s]]" })
+            "date" => { if arg.is_empty() { fail wrong(place, "date needs a pattern, like date:\"YYYY-MM\"") }; each(v, { s => show_date(s, arg) }) }
+            "replace" => { if arg.is_empty() { fail wrong(place, "replace needs what to look for, like replace:\"a\":\"b\"") }; each(v, { s => s.replace(arg, arg2) }) }
+            "first" => match v { .List(all) => Value.Text(if all.is_empty() { "" } else { all[0].clone() }), .Text(s) => Value.Text(s) }
+            "join" => match v { .List(all) => Value.Text(std.text.join(all, if args.len() > 1 { arg } else { ", " })), .Text(s) => Value.Text(s) }
+            _ => fail wrong(place, "there is no filter \"$name\"")
+        }
+    }
+    v
+}
+
+/// Fills all places in a text. In a list of properties like [a, {{site}}] each becomes quoted.
+priv fn Fields.fill(f: Fields, text: str, tags: Vec<str>, quote: bool = false) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    let out: str = ""
+    let at: u64 = 0
+    loop {
+        let from = text.find_from("{{", at) catch { NotFound => { out.push(text[at..]); return out } }
+        let to = text.find_from("}}", from) catch { NotFound => { out.push(text[at..]); return out } }
+        out.push(text[at..from])
+        let v = f.place(text[from + 2..to], tags)?
+        if quote {
+            let all: Vec<str> = match v { .Text(s) => [s], .List(l) => l }
+            let shown: Vec<str> = []
+            for s in all { shown.push(std.json.encode(s)) }
+            // In ["{{site}}"] the quotation marks are already there.
+            let marked = out.ends_with("\"") && text[to + 2..].starts_with("\"")
+            if marked { out = own(out[0..out.len() - 1]) }
+            out.push(std.text.join(shown, ", "))
+            if marked { to += 1 }
+        } else { out.push(joined(v)) }
+        at = to + 2
+    }
+}
+
+/// A JSON string is also a valid double-quoted YAML string. Days stay plain, so that Obsidian sees dates.
+priv fn yaml(s: str, plain_day: bool) -> str { if plain_day && R_ISO_DAY.test(s) { own(s) } else { std.json.encode(s) } }
+
+/// Places whose value is a day by meaning, not by chance like a title.
+const R_DAY_PLACE: Rx = rx(r"^(?:date|published)$")
+
+/// Fills one line of the properties, so that nothing on a page can break them.
+priv fn Fields.property(f: Fields, line: str, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    let at = 0
+    // Where the value starts: after "- " or after "name:".
+    let start = trim_from(line)
+    // A colon in a place is not the end of a name. A line without a name belongs to a longer text above it, which only a line break could end.
+    if line[start..].starts_with("- ") { at = start + 2 } else { at = (line[0..line.find("{{") ?? line.len()].find(":") catch { NotFound => return "${line[0..start]}${one_line(f.fill(line[start..], tags)?)}" }) + 1 }
+    let head: str = own(line[0..at])
+    let value: str = own(js_trim(line[at..]))
+    if value.starts_with("[") && !value.starts_with("[[") { return "$head ${f.fill(value, tags, true)?}".replace("-  ", "- ") }
+    let item = head.ends_with("- ")
+    let gap = if item { "" } else { " " }
+    let bare = unquoted(value)
+    if bare.starts_with("{{") && (bare.find("}}") ?? 0) == bare.len() - 2 {
+        let place: str = own(bare[2..bare.len() - 2])
+        match f.place(place, tags)? {
+            .List(all) => {
+                if item { let out: Vec<str> = []; for s in all { out.push("$head${std.json.encode(s)}") }; return std.text.join(out, "\n") }
+                let out: str = head
+                for s in all { out.push("\n  - ${std.json.encode(s)}") }
+                return out
+            }
+            .Text(s) => return if s.is_empty() { if item { "" } else { head } } else { "$head$gap${yaml(s, R_DAY_PLACE.test(js_trim(place)))}" }
+        }
+    }
+    let s = f.fill(bare, tags)?
+    if s.is_empty() { head } else { "$head$gap${std.json.encode(s)}" }
+}
+
+priv fn tidy_ends(template: str) -> str {
+    let t = template.replace("\r\n", "\n")
+    if t.starts_with("\u{feff}") { t = own(t[3..]) }
+    let first = t.find("\n") ?? 0
+    if first > 3 && js_trim(t[0..first]) == "---" { "---${t[first..]}" } else { t }
+}
+
+/// The whole note.
+fn Fields.render(f: Fields, template: str, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    // What some editors add, and what would hide the properties.
+    let template = tidy_ends(template)
+    // An editor ends a file with a line break, a note has none.
+    let t: view str = if template.ends_with("\n") { template[0..template.len() - 1] } else { template }
+    if !t.starts_with("---\n") { return f.fill(t, tags)? }
+    let end = t.find_from("\n---", 3) catch { NotFound => return f.fill(t, tags)? }
+    let out: str = "---\n"
+    if end > 3 {
+        let properties: str = own(t[4..end])
+        for line in properties.split("\n") {
+            if !line.contains("{{") { out.push(line); out.push("\n"); continue }
+            let done = f.property(line, tags)?
+            if !done.is_empty() { out.push(done); out.push("\n") }
+        }
+    }
+    out.push("---")
+    out.push(f.fill(t[end + 4..], tags)?)
+    out
+}
+
+/// The name of the note.
+fn Fields.name(f: Fields, pattern: str, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } { f.fill(pattern, tags)? }

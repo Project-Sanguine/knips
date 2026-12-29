@@ -1,0 +1,14 @@
+namespace knips
+
+const DIV: u16 = known("div")
+const SOME: Names = names("a div yy".replace(" yy", " wbr"))
+
+test "names are found and unknown ones are 0" {
+    assert name_id("div") == DIV
+    assert name_id("nonsense") == 0
+    assert SOME.has(DIV)
+    assert SOME.has(name_id("wbr"))
+    assert !SOME.has(name_id("span"))
+    assert !SOME.has(0)
+    assert !SOME.has(60000)
+}

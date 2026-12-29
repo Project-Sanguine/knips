@@ -1,0 +1,21 @@
+{
+	"name": "knips",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"engines": {
+		"node": ">=24.2"
+	},
+	"scripts": {
+		"build": "node tools/bundle.mjs",
+		"test": "mkdir -p build && cd host && blood test && blood build -o ../build/knips-host && cd .. && tools/reader.sh build/reader.wasm && node --test 'test/*.test.js' && node tools/compare.mjs --strict test/pages && node tools/compare.mjs --strict --reader test/pages"
+	},
+	"devDependencies": {
+		"defuddle": "0.19.13",
+		"esbuild": "0.28.2",
+		"linkedom": "0.18.15",
+		"mathml-to-latex": "1.8.0",
+		"turndown": "7.2.5",
+		"yaml": "2.9.1"
+	}
+}

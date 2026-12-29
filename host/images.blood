@@ -1,0 +1,845 @@
+/// Finds the real picture behind placeholders and builds clean figures. Port of elements/images.ts and
+/// of the image steps in defuddle.ts from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const IMAGE_TAGS: Names = names("img video picture source")
+
+const R_LATEX: Rx = rx(r"\\[a-zA-Z]{2,}")
+const R_BASE64: Rx = rx(r"^data:image\/([^;]+);base64,")
+const R_IMAGE_URL: Rx = rx(r"\.(jpg|jpeg|png|webp|gif|avif)(\?.*)?$", "i")
+
+// --- Addresses of images ---
+
+/// Whether an inline image is too small to be anything but a placeholder.
+fn is_placeholder(src: str) -> bool {
+    let .Some(f) = R_BASE64.find(src) else { return false }
+    f.group(src, 1) != "svg+xml" && js_len(src) - f.to < 133
+}
+
+priv fn is_svg_data(src: str) -> bool { src.starts_with("data:image/svg+xml") }
+
+/// Whether an address could run a script or hold a whole document.
+fn is_dangerous(url: str, inline_image: bool = true) -> bool {
+    if url.is_empty() { return false }
+    // Nearly all addresses are settled by their first letter.
+    let first = std.text.ascii_lower(url.byte(0))
+    if first > ' ' && first < 128 && first != 'j' && first != 'b' && first != 'd' { return false }
+    let head: str = ""
+    for c in url.chars() {
+        if c > 0x1f && !js_space(c) { head.push(std.text.from_scalar(if c >= 'A' && c <= 'Z' { c + 32 } else { c })) }
+        if head.len() >= 11 { break }
+    }
+    if head.starts_with("javascript:") || head.starts_with("blob:") { return true }
+    head.starts_with("data:") && !(inline_image && head.starts_with("data:image/"))
+}
+
+priv fn is_image_url(src: str) -> bool {
+    if src.starts_with("data:") || is_blank(src) { return false }
+    src.contains("image") || src.contains("img") || src.contains("photo") || R_IMAGE_URL.test(src)
+}
+
+/// One picture of a srcset: where its address lies and the size that follows.
+@derive(Copy)
+pub struct Choice {
+    pub from: u64
+    pub to: u64
+    pub size_from: u64
+    pub size_to: u64
+    pub unit: u8
+}
+
+const R_SIZE: Rx = rx(r"\s+(\d+(?:\.\d+)?)[wx]")
+const R_SIZE_W: Rx = rx(r"\s+(\d+(?:\.\d+)?)w")
+
+/// The entries of a srcset, ended by their sizes because addresses can hold commas. The same matches
+/// as /(.+?)\s+(\d+(?:\.\d+)?)[wx]/g, whose dot stops at line ends.
+fn choices(s: str, width_only: bool = false) -> Vec<Choice> {
+    let v: Vec<Choice> = []
+    let b: [u8] = s
+    let from: u64 = 0
+    while from < b.len() {
+        let hit = if width_only { R_SIZE_W.find(s, next_char(s, from)) } else { R_SIZE.find(s, next_char(s, from)) }
+        let .Some(f) = hit else { break }
+        let stop = f.from
+        let line = from
+        let i = from
+        while i < stop {
+            let c = std.text.decode_char(s, i)
+            i += c.len
+            if c.c == 10 || c.c == 13 || c.c == 0x2028 || c.c == 0x2029 { line = i }
+        }
+        if line > from { from = line; continue }
+        let end = f.to
+        let part: view str = s[from..stop]
+        let a = from + trim_from(part)
+        let z = from + trim_to(part, a - from)
+        if !v.is_empty() {
+            let rest: view str = s[a..z]
+            if R_COMMA.find(rest) is .Some(comma) { a += comma.to }
+        }
+        v.push(Choice { from: a, to: z, size_from: f.caps[2].to_u64(), size_to: f.caps[3].to_u64(), unit: b[end - 1] })
+        from = end
+    }
+    v
+}
+
+fn largest_choice(srcset: str) -> str {
+    let s = js_trim(srcset)
+    if s.is_empty() { return "" }
+    let best: str = ""
+    let top: f64 = -1.0
+    for c in choices(s) {
+        let url: view str = s[c.from..c.to]
+        if url.is_empty() || is_svg_data(url) { continue }
+        let size = leading_number(s[c.size_from..c.size_to])
+        if size > top { top = size; best = own(url) }
+    }
+    if !best.is_empty() { return best }
+    let i: u64 = 0
+    while i < s.len() && !js_space(scalar(s, i)) { i = next_char(s, i) }
+    let first: view str = s[0..i]
+    if is_svg_data(first) { "" } else { own(first) }
+}
+
+const R_SET_WIDTH: Rx = rx(r"\s(\d+)w")
+const R_SET_DPR: Rx = rx(r"dpr=(\d+(?:\.\d+)?)")
+
+priv fn Dom.best_source(d: Dom, list: Vec<u32>) -> u32 {
+    if list.is_empty() { return NONE }
+    if list.len() == 1 { return list[0] }
+    for n in list { if !d.has(n, A_MEDIA) { return n } }
+    let best = list[0]
+    let top: f64 = 0.0
+    for n in list {
+        let set = d.attr(n, A_SRCSET)
+        if R_SET_WIDTH.find(set) is .Some(f) {
+            let dpr: f64 = if R_SET_DPR.find(set) is .Some(g) { leading_number(g.group(set, 1)) } else { 1.0 }
+            let size = leading_number(f.group(set, 1)) * dpr
+            if size > top { top = size; best = n }
+        }
+    }
+    best
+}
+
+// --- Images hidden in noscript ---
+
+const Q_SET: Query = query("img[srcset], source[srcset]")
+const IMAGE_WORDS: Vec<str> = "image img picture photo media".split(" ")
+
+/// Lazy loading shows a tiny placeholder and keeps the real image in noscript.
+fn Dom.show_noscript_images(mut d: Dom) fails { Refuse } {
+    let body = d.body()
+    if body == NONE { return }
+    // The original renames srcSet, which puts the attribute last; tables show the order.
+    for n in d.all(body, Q_SET) {
+        let set = own(d.attr(n, A_SRCSET))
+        d.remove_attr(n, A_SRCSET)
+        d.set_attr(n, A_SRCSET, set)
+    }
+    for n in d.tagged(body, T_NOSCRIPT) {
+        let html = d.text_of(n)
+        if !html.contains("<img") { continue }
+        let parent = d.parent_el(n)
+        if parent == NONE { continue }
+        let waiting: Vec<u32> = []
+        for k in d.kid_els(parent) { if d.tag(k) == T_IMG && d.attr(k, A_SRC).starts_with("data:") { waiting.push(k) } }
+        let figure = d.up_to(n, T_FIGURE)
+        let lazy = figure != NONE
+        if !lazy {
+            for k in d.kid_els(parent) { if k != n && std.text.lower(d.class(k)).contains("lazy") { lazy = true; break } }
+        }
+        if !lazy { lazy = holds_any(std.text.lower(d.class(parent)), IMAGE_WORDS) }
+        if waiting.is_empty() && !lazy { continue }
+        let attrs = first_img(html)?
+        let src = value_of(attrs, "src")
+        if src.is_empty() || src.starts_with("data:") { continue }
+        let alt = value_of(attrs, "alt")
+        let matched = false
+        if !alt.is_empty() {
+            for k in waiting {
+                if d.attr(k, A_ALT) != alt { continue }
+                d.set_attr(k, A_SRC, src)
+                let set = value_of(attrs, "srcset")
+                if !set.is_empty() { d.set_attr(k, A_SRCSET, set) }
+                matched = true
+                break
+            }
+        }
+        if matched || !lazy { continue }
+        let real = false
+        for k in d.tagged(if figure == NONE { parent } else { figure }, T_IMG) {
+            let s = d.attr(k, A_SRC)
+            if !s.is_empty() && !s.starts_with("data:") { real = true; break }
+        }
+        if real { continue }
+        let img = d.new_el(T_IMG)
+        for a in attrs {
+            let name = d.intern(a.0)
+            if !d.has(img, name) { d.set_attr(img, name, a.1) }
+        }
+        d.insert(parent, n, img)
+    }
+}
+
+priv fn value_of(attrs: Vec<(str, str)>, name: str) -> str {
+    for a in attrs { if a.0 == name { return own(a.1) } }
+    ""
+}
+
+const ODD_TAGS: Vec<str> = "script style iframe noembed noframes textarea title xmp plaintext select svg math template".split(" ")
+
+/// The attributes of the first img in HTML that no browser has cleaned up.
+fn first_img(html: str) -> Vec<(str, str)> fails { Refuse } {
+    let b: [u8] = html
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] != '<' { i += 1; continue }
+        if html.matches_at(i, "<!--") {
+            let stop = html.find_from("-->", i + 4) catch { _ => fail Refuse { why: "comment before a hidden image" } }
+            let note: view str = html[i + 4..stop]
+            if html[i + 4..].starts_with(">") || html[i + 4..].starts_with("->") || note.contains("--!>") { fail Refuse { why: "comment before a hidden image" } }
+            i = stop + 3
+            continue
+        }
+        let j = i + 1
+        while j < b.len() && !is_space(b[j]) && b[j] != '>' && b[j] != '/' { j += 1 }
+        let tag = std.text.lower(html[i + 1..j])
+        for t in ODD_TAGS { if t == tag { fail Refuse { why: "hidden image inside ${tag}" } } }
+        let attrs: Vec<(str, str)> = []
+        loop {
+            while j < b.len() && (is_space(b[j]) || b[j] == '/') { j += 1 }
+            if j >= b.len() || b[j] == '>' { break }
+            let from = j
+            j += 1
+            while j < b.len() && !is_space(b[j]) && b[j] != '>' && b[j] != '/' && b[j] != '=' { j += 1 }
+            let name = std.text.lower(html[from..j])
+            let k = j
+            while k < b.len() && is_space(b[k]) { k += 1 }
+            if k >= b.len() || b[k] != '=' { attrs.push((name, "")); continue() }
+            k += 1
+            while k < b.len() && is_space(b[k]) { k += 1 }
+            let start = k
+            if k < b.len() && (b[k] == '"' || b[k] == '\'') {
+                let stop = std.bytes.find_byte(b, k + 1, b.len(), b[k])
+                if stop >= b.len() { fail Refuse { why: "hidden image is cut off" } }
+                start = k + 1
+                k = stop
+                j = stop + 1
+            } else {
+                while k < b.len() && !is_space(b[k]) && b[k] != '>' { k += 1 }
+                j = k
+            }
+            attrs.push((name, attr_text(html[start..k])?))
+            continue()
+        }
+        if tag == "img" { return attrs }
+        i = j
+    }
+    fail Refuse { why: "no hidden image" }
+}
+
+const SIGN_NAMES: Vec<str> = "amp & quot \" lt < gt > apos ' nbsp \u{a0} auml ä ouml ö uuml ü Auml Ä Ouml Ö Uuml Ü szlig ß eacute é egrave è ecirc ê agrave à aacute á acirc â ccedil ç ocirc ô oacute ó iacute í uacute ú ntilde ñ aring å oslash ø aelig æ ndash – mdash — lsquo ‘ rsquo ’ sbquo ‚ ldquo “ rdquo ” bdquo „ laquo « raquo » hellip … middot · bull • copy © reg ® trade ™ deg ° euro € pound £ sect § times ×".split(" ")
+
+/// The sign of &#39; or &#x27; from its # on; moves j to the end of the number.
+priv fn numbered_sign(s: str, mut j: u64) -> str {
+    let b: [u8] = s
+    j += 1
+    let base: u32 = 10
+    if j < b.len() && (b[j] == 'x' || b[j] == 'X') { base = 16; j += 1 }
+    let v: u32 = 0
+    while j < b.len() && v < 0x110000 {
+        let c = std.text.ascii_lower(b[j])
+        let digit: u32 = if std.text.is_ascii_digit(c) { (c - '0').to_u32() } else if base == 16 && c >= 'a' && c <= 'f' { (c - 'a' + 10).to_u32() } else { break }
+        v = v * base + digit
+        j += 1
+    }
+    // Control signs and the numbers from 128 on have rules of their own.
+    if v < 0x20 || (v >= 0x7f && v < 0xa0) || (v >= 0xd800 && v < 0xe000) || v >= 0x110000 { return "" }
+    std.text.from_scalar(v)
+}
+
+/// Decodes the entities in an attribute; unusual ones are refused.
+fn attr_text(s: str) -> str fails { Refuse } {
+    if !s.contains("&") { return own(s) }
+    let b: [u8] = s
+    let out: str = ""
+    let done: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] != '&' { i += 1; continue }
+        let j = i + 1
+        while j < b.len() && std.text.is_ascii_alnum(b[j]) { j += 1 }
+        let word: view str = s[i + 1..j]
+        let ended = j < b.len() && b[j] == ';'
+        // Without a semicolon only what could not be part of an address is an entity.
+        if word.is_empty() && (j >= b.len() || b[j] != '#') || (!ended && !word.is_empty() && j < b.len() && b[j] == '=') { i = j; continue }
+        let by: str = ""
+        if word.is_empty() {
+            by = numbered_sign(s, mut j)
+            ended = j < b.len() && b[j] == ';'
+        } else { for k in 0..SIGN_NAMES.len() / 2 { if SIGN_NAMES[2 * k] == word { by = own(SIGN_NAMES[2 * k + 1]); break } } }
+        if by.is_empty() || !ended { fail Refuse { why: "unusual entity in a hidden image" } }
+        let part: view str = s[done..i]
+        out.push(part)
+        out.push(by)
+        i = j + 1
+        done = i
+    }
+    let part: view str = s[done..]
+    out.push(part)
+    out
+}
+
+// --- Rules for the article ---
+
+const Q_LAZY: Query = query("img[data-src], img[data-original], img[data-lazy-src], img[data-srcset], img[data-lazy-srcset], img[data-image-loader]")
+const Q_UNI_IMAGE: Query = query("uni-image-full-width")
+const Q_RICH_TEXT: Query = query(".rich-text p")
+const Q_SPAN_IMAGE: Query = query("span:has(img)")
+const Q_FIGURE_LIKE: Query = query("figure, p:has([class*=\"caption\"])")
+const Q_ANY_IMAGE: Query = query("img, video, picture, source")
+const Q_PICTURE_IMG: Query = query("picture, img")
+const Q_CAPTION_LIKE: Query = query("[class*=\"caption\"], [class*=\"description\"], [class*=\"alt\"], [class*=\"title\"], [class*=\"credit\"], [class*=\"text\"], [aria-label], [title]")
+const Q_WORD_TAGS: Query = query("em, strong, span, i, b, small, cite")
+const WORD_TAGS: Names = names("em strong span i b small cite")
+const CAPTION_WORDS: Vec<str> = "caption credit text description".split(" ")
+const Q_CAPTION_IMAGE: Query = query("img, picture, video, figure")
+const R_FILE_NAME: Rx = rx(r"^[\w\-\.\/\\]+\.(jpg|jpeg|png|gif|webp|svg)$", "i")
+const R_ONLY_NUMBER: Rx = rx(r"^\d+$")
+const R_ONLY_DATE: Rx = rx(r"^\d{4}-\d{2}-\d{2}$")
+
+fn Dom.tidy_images(mut d: Dom, main: u32) fails { Refuse } {
+    for n in d.tagged(main, T_PICTURE) { d.tidy_picture(n) }
+    for n in d.all(main, Q_UNI_IMAGE) { d.show_uni_image(n) }
+    for n in d.all(main, Q_LAZY) { d.show_lazy(n) }
+    for n in d.all(main, Q_SPAN_IMAGE) {
+        let by = d.span_figure(n)?
+        d.replace(n, by)
+    }
+    for n in d.all(main, Q_FIGURE_LIKE) {
+        if !d.any(n, Q_ANY_IMAGE) || d.any(n, Q_FIGURE) { continue }
+        let images = d.main_images(n)
+        if images.is_empty() { continue }
+        let caption = d.find_caption(n)
+        if caption == NONE || !d.is_caption(caption) { continue }
+        let kept: Vec<u32> = []
+        for i in images { kept.push(d.keep_link(i, i, n)) }
+        let by = d.new_figure(kept, caption)?
+        d.replace(n, by)
+    }
+}
+
+priv fn Dom.tidy_picture(mut d: Dom, n: u32) {
+    let sources = d.tagged(n, T_SOURCE)
+    let img = d.first_of(n, Q_IMG)
+    let best = d.best_source(sources)
+    let set: str = if best == NONE { "" } else { own(d.attr(best, A_SRCSET)) }
+    if img == NONE {
+        if !set.is_empty() {
+            let fresh = d.new_el(T_IMG)
+            d.set_attr(fresh, A_SRCSET, set)
+            let url = largest_choice(set)
+            if is_image_url(url) { d.set_attr(fresh, A_SRC, url) }
+            d.clear(n)
+            d.append(n, fresh)
+        }
+        return
+    }
+    let url = largest_choice(set)
+    if !set.is_empty() { d.set_attr(img, A_SRCSET, set) }
+    if is_image_url(url) { d.set_attr(img, A_SRC, url) } else if !is_image_url(d.attr(img, A_SRC)) {
+        let other = largest_choice(own(d.attr(img, A_SRCSET)))
+        if is_image_url(other) { d.set_attr(img, A_SRC, other) }
+    }
+    for s in sources { d.remove(s) }
+}
+
+priv fn Dom.first_safe(d: Dom, n: u32, list: Vec<u16>) -> str {
+    for a in list {
+        let v = js_trim(d.attr(n, a))
+        if !v.is_empty() && !is_dangerous(v) { return own(v) }
+    }
+    ""
+}
+
+priv fn Dom.show_lazy(mut d: Dom, n: u32) {
+    let src = d.first_safe(n, [A_DATA_SRC, A_DATA_ORIGINAL, A_DATA_LAZY_SRC])
+    if !src.is_empty() { d.set_attr(n, A_SRC, src) }
+    let set = d.first_safe(n, [A_DATA_SRCSET, A_DATA_LAZY_SRCSET])
+    if !set.is_empty() { d.set_attr(n, A_SRCSET, set) }
+    let now = own(d.attr(n, A_SRC))
+    let loader = d.first_safe(n, [A_DATA_IMAGE_LOADER])
+    if !loader.is_empty() && (now.is_empty() || is_placeholder(now) || is_svg_data(now)) { d.set_attr(n, A_SRC, loader) }
+    for a in [A_DATA_SRC, A_DATA_ORIGINAL, A_DATA_LAZY_SRC, A_DATA_SRCSET, A_DATA_LAZY_SRCSET, A_DATA_IMAGE_LOADER, A_DATA_LL_STATUS, A_LOADING] { d.remove_attr(n, a) }
+    if d.has(n, A_CLASS) {
+        let kept: Vec<str> = []
+        for t in tokens(d.class(n)) { if t != "lazy" && t != "lazyload" { kept.push(own(t)) } }
+        d.set_attr(n, A_CLASS, std.text.join(kept, " "))
+    }
+}
+
+/// The images of a container; a picture counts as one and placeholders do not count.
+priv fn Dom.main_images(d: Dom, n: u32) -> Vec<u32> {
+    let v: Vec<u32> = []
+    for k in d.all(n, Q_PICTURE_IMG) {
+        if d.tag(k) == T_PICTURE { v.push(k); continue }
+        let src = d.attr(k, A_SRC)
+        if d.up_to(k, T_PICTURE) == NONE && !is_svg_data(src) && !is_placeholder(src) { v.push(k) }
+    }
+    if v.is_empty() {
+        for t in [T_VIDEO, T_SOURCE, T_IMG] {
+            for k in d.tagged(n, t) { v.push(k); return v }
+        }
+    }
+    v
+}
+
+/// The figure or image that takes the place of a span around images; the span itself if it stays.
+priv fn Dom.span_figure(mut d: Dom, n: u32) -> u32 fails { Refuse } {
+    for k in d.kid_els(n) { if BLOCK_LEVEL.has(d.tag(k)) { return n } }
+    let images = d.main_images(n)
+    if images.is_empty() { return n }
+    let caption = d.find_caption(n)
+    let done: Vec<u32> = []
+    for i in images {
+        let copy = d.copy_image(i)
+        done.push(d.keep_link(i, copy, n))
+    }
+    if caption != NONE && d.is_caption(caption) {
+        let figure = d.new_figure(done, caption)?
+        d.remove(caption)
+        return figure
+    }
+    if done.len() == 1 { done[0] } else { n }
+}
+
+priv fn Dom.copy_image(mut d: Dom, n: u32) -> u32 {
+    let img = n
+    if d.tag(n) == T_PICTURE {
+        img = d.first_of(n, Q_IMG)
+        if img == NONE { return d.duplicate(n, true) }
+    }
+    if d.tag(img) == T_SOURCE { return d.image_of_source(img) }
+    d.duplicate(img, true)
+}
+
+/// Copies all attributes but the addresses of the image.
+priv fn Dom.copy_attrs(mut d: Dom, from: u32, to: u32) {
+    let i = d.at(from).attr
+    while i != NONE {
+        let a = d.attrs[i.to_u64()]
+        i = a.next
+        if a.name != A_SRC && a.name != A_SRCSET { d.set_attr(to, a.name, own(d.attr(from, a.name))) }
+    }
+}
+
+/// An image made from a <source>, with the attributes of the image beside it.
+priv fn Dom.image_of_source(mut d: Dom, n: u32) -> u32 {
+    let img = d.new_el(T_IMG)
+    let set = own(d.attr(n, A_SRCSET))
+    if !set.is_empty() {
+        d.set_attr(img, A_SRCSET, set)
+        let url = largest_choice(set)
+        if is_image_url(url) { d.set_attr(img, A_SRC, url) }
+    }
+    let p = d.parent_el(n)
+    if p == NONE { return img }
+    let beside = NONE
+    let from = A_SRC
+    for k in d.tagged(p, T_IMG) {
+        let src = d.attr(k, A_SRC)
+        if !src.is_empty() && !is_placeholder(src) && !is_svg_data(src) { beside = k; break }
+    }
+    if beside == NONE {
+        from = A_DATA_SRC
+        for k in d.tagged(p, T_IMG) { if d.has(k, A_DATA_SRC) { beside = k; break } }
+    }
+    if beside == NONE { return img }
+    d.copy_attrs(beside, img)
+    let src = own(d.attr(beside, from))
+    if !is_image_url(d.attr(img, A_SRC)) && is_image_url(src) { d.set_attr(img, A_SRC, src) }
+    img
+}
+
+@derive(std.Json)
+priv struct UniImage { desktop: str }
+
+/// Google's blogs keep the address of the big image in a piece of JSON.
+priv fn Dom.show_uni_image(mut d: Dom, n: u32) {
+    if d.parent(n) == NONE { return }
+    let figure = d.new_el(T_FIGURE)
+    let old = d.first_of(n, Q_IMG)
+    let src: str = if old == NONE { "" } else { own(d.attr(old, A_SRC)) }
+    if old != NONE && !d.attr(old, A_DATA_LOADING).is_empty() {
+        let big = try { std.json.decode<UniImage>(d.attr(old, A_DATA_LOADING))?.desktop } catch { std.json.Bad { .. } => "" }
+        if is_image_url(big) { src = big }
+    }
+    if is_image_url(src) {
+        let img = d.new_el(T_IMG)
+        d.set_attr(img, A_SRC, src)
+        let alt = own(if d.attr(old, A_ALT).is_empty() { d.attr(n, A_ALT_TEXT) } else { d.attr(old, A_ALT) })
+        if !alt.is_empty() { d.set_attr(img, A_ALT, alt) }
+        d.append(figure, img)
+        let from = d.first_of(n, Q_FIGCAPTION)
+        let text = if from == NONE { "" } else { d.trimmed(from) }
+        if js_len(text) > 5 {
+            let caption = d.new_el(T_FIGCAPTION)
+            let rich = d.first_of(from, Q_RICH_TEXT)
+            if rich != NONE { d.move_kids(rich, caption) } else { d.set_text(caption, text) }
+            d.append(figure, caption)
+        }
+    }
+    d.replace(n, figure)
+}
+
+/// Wraps the image in a copy of the link it had inside the container.
+priv fn Dom.keep_link(mut d: Dom, original: u32, image: u32, container: u32) -> u32 {
+    let link = d.up_to(original, T_A)
+    if link == NONE || link == container || !d.contains(container, link) { return image }
+    let copy = d.duplicate(link, false)
+    let inner = d.duplicate(image, true)
+    d.append(copy, inner)
+    copy
+}
+
+priv fn Dom.new_figure(mut d: Dom, images: Vec<u32>, caption: u32) -> u32 fails { Refuse } {
+    let figure = d.new_el(T_FIGURE)
+    for i in images {
+        let copy = d.duplicate(i, true)
+        d.append(figure, copy)
+    }
+    let c = d.new_el(T_FIGCAPTION)
+    d.caption_content(caption, c)?
+    d.append(figure, c)
+    figure
+}
+
+priv fn Dom.find_caption(mut d: Dom, n: u32) -> u32 {
+    let own_caption = d.first_of(n, Q_FIGCAPTION)
+    if own_caption != NONE { return own_caption }
+    for k in d.all(n, Q_CAPTION_LIKE) { if !IMAGE_TAGS.has(d.tag(k)) && d.has_text(k) { return k } }
+    let img = d.first_of(n, Q_IMG)
+    if img != NONE {
+        let alt = own(d.attr(img, A_ALT))
+        if !is_blank(alt) {
+            let div = d.new_el(T_DIV)
+            d.set_text(div, alt)
+            return div
+        }
+    }
+    let p = d.parent_el(n)
+    if p != NONE {
+        for k in d.kid_els(p) { if k != n && holds_any(d.class(k), CAPTION_WORDS) && d.has_text(k) { return k } }
+    }
+    let images = d.tagged(n, T_IMG)
+    for i in images {
+        let k = d.next_el(i)
+        while k != NONE {
+            if WORD_TAGS.has(d.tag(k)) && d.has_text(k) { return k }
+            k = d.next_el(k)
+        }
+    }
+    for i in images {
+        let q = d.parent_el(i)
+        if q == NONE { continue }
+        for k in d.all(q, Q_WORD_TAGS) { if d.has_text(k) { return k } }
+    }
+    NONE
+}
+
+priv fn Dom.is_caption(d: Dom, n: u32) -> bool {
+    let whole = d.text_of(n)
+    let t = js_trim(whole)
+    !(js_len(t) < 10 || t.starts_with("http://") || t.starts_with("https://") || R_FILE_NAME.test(t) || R_ONLY_NUMBER.test(t) || R_ONLY_DATE.test(t))
+}
+
+/// Gives a copy of the caption's content to c, or only its text if it repeats itself or holds images.
+priv fn Dom.caption_content(mut d: Dom, caption: u32, c: u32) fails { Refuse } {
+    let parts: Vec<str> = []
+    let long: Vec<str> = []
+    let repeats = false
+    let k = d.first(caption)
+    while k != NONE {
+        if d.is_text(k) {
+            let t = own(js_trim(d.data(k)))
+            if long.contains(t) { repeats = true } else if !t.is_empty() {
+                if js_len(t) >= 10 { long.push(own(t)) }
+                parts.push(t)
+            }
+        }
+        k = d.step(caption, k)
+    }
+    if repeats || d.any(caption, Q_CAPTION_IMAGE) {
+        if !parts.is_empty() {
+            let text = std.text.join(parts, " ")
+            // The scripts read this text as HTML.
+            if text.contains("<") || R_ENTITY_LIKE.test(text) { fail Refuse { why: "caption that reads like HTML" } }
+            d.set_text(c, text)
+            return
+        }
+        for x in d.kids(caption) { let y = d.duplicate(x, true); d.append(c, y) }
+        return
+    }
+    let again = d.reparse(d.kids(caption))?
+    d.append(c, again)
+    let first = d.first(c)
+    if d.is_text(first) {
+        let s = own(d.data(first))
+        let rest: view str = s[trim_from(s)..]
+        if rest.is_empty() { d.remove(first) } else if rest.len() < s.len() { d.set_data(first, own(rest)) }
+    }
+    let last = d.last(c)
+    if d.is_text(last) {
+        let s = own(d.data(last))
+        let rest: view str = s[0..trim_to(s, 0)]
+        if rest.is_empty() { d.remove(last) } else if rest.len() < s.len() { d.set_data(last, own(rest)) }
+    }
+}
+
+const R_ENTITY_LIKE: Rx = rx(r"&[#a-zA-Z]")
+
+// --- Addresses ---
+
+const Q_HREF: Query = query("[href]")
+const Q_SRC: Query = query("[src]")
+const Q_SRCSET: Query = query("[srcset]")
+const Q_POSTER: Query = query("[poster]")
+const R_QUOTES_BEFORE: Rx = rx(r#"^\\?["']+"#)
+const R_QUOTES_AFTER: Rx = rx(r#"\\?["']+$"#)
+
+priv fn full_url(url: str, base: str) -> str {
+    let s = own(js_trim(url))
+    if s.contains("\"") || s.contains("'") { s = R_QUOTES_AFTER.replace_first(R_QUOTES_BEFORE.replace_first(s, ""), "") }
+    if s.starts_with("#") { return s }
+    try { std.url.resolve(base, s)?.href() } catch { std.Malformed => if s.is_empty() { own(url) } else { s } }
+}
+
+/// Makes every address complete, seen from the page's own.
+fn Dom.full_urls(mut d: Dom, main: u32, base: str) {
+    for (q, a) in [(Q_HREF, A_HREF), (Q_SRC, A_SRC)] {
+        for n in d.all(main, q) {
+            let v = own(d.attr(n, a))
+            if !v.is_empty() { d.set_attr(n, a, full_url(v, base)) }
+        }
+    }
+    for n in d.all(main, Q_SRCSET) {
+        let set = own(d.attr(n, A_SRCSET))
+        if set.is_empty() { continue }
+        let out: Vec<str> = []
+        for c in choices(set) {
+            let size: view str = set[c.size_from..c.size_to]
+            let unit = if c.unit == 'w' { "w" } else { "x" }
+            out.push("${full_url(set[c.from..c.to], base)} ${size}${unit}")
+        }
+        if out.is_empty() {
+            for part in set.split(",") {
+                let words = squash_split(part)
+                if words.len() > 0 && !words[0].is_empty() { words[0] = full_url(words[0], base) }
+                out.push(std.text.join(words, " "))
+            }
+        }
+        d.set_attr(n, A_SRCSET, std.text.join(out, ", "))
+    }
+    for n in d.all(main, Q_POSTER) {
+        let v = own(d.attr(n, A_POSTER))
+        if !v.is_empty() { d.set_attr(n, A_POSTER, full_url(v, base)) }
+    }
+}
+
+priv fn squash_split(s: str) -> Vec<str> {
+    let v: Vec<str> = []
+    for w in squash(s).split(" ") { v.push(own(w)) }
+    v
+}
+
+// --- The same image twice ---
+
+const R_SIZE_WORD: Rx = rx(r"^(?:large|medium|small|thumb|thumbnail|full|original|scaled|\d+x\d+|\d+x|[wh]\d+|\d+[wh])$")
+const R_NAME_GAP: Rx = rx(r"[-_.@]+")
+const R_EXTENSION: Rx = rx(r"\.[a-z0-9]+$")
+
+/// The file name without extension and size words: portrait-large.webp gives portrait.
+priv fn image_stem(src: str) -> str {
+    let path = own(src)
+    try {
+        let url = std.url.resolve("https://example.invalid", src)?
+        path = url_path(url.href())
+        let query = url_query(url.href())
+        if !query.is_empty() {
+            let inner = try { std.url.query_param(query, "url")? } catch { std.NotFound => "", std.Malformed => "" }
+            if !inner.is_empty() { path = url_path(std.url.resolve(url.href(), inner)?.href()) }
+        }
+    } catch { std.Malformed => {} }
+    let parts = path.split("/")
+    let name = R_EXTENSION.replace_first(std.text.lower(parts[parts.len() - 1]), "")
+    let kept: Vec<str> = []
+    for w in R_NAME_GAP.split(name) { if !w.is_empty() && !R_SIZE_WORD.test(w) { kept.push(own(w)) } }
+    std.text.join(kept, "-")
+}
+
+/// The path of a complete address.
+priv fn url_path(href: str) -> str {
+    let b: [u8] = href
+    let i = std.bytes.find(b, 0, b.len(), "://")
+    i = if i < b.len() { std.bytes.find_byte(b, i + 3, b.len(), '/') } else { std.bytes.find_byte(b, 0, b.len(), ':') + 1 }
+    let end = i
+    while end < b.len() && b[end] != '?' && b[end] != '#' { end += 1 }
+    if i >= b.len() { "" } else { own(href[i..end]) }
+}
+
+priv fn url_query(href: str) -> str {
+    let b: [u8] = href
+    let hash = std.bytes.find_byte(b, 0, b.len(), '#')
+    let mark = std.bytes.find_byte(b, 0, hash, '?')
+    if mark >= hash { "" } else { own(href[mark + 1..hash]) }
+}
+
+priv struct Group {
+    key: str
+    list: Vec<u32>
+}
+
+/// Keeps the best copy where a page holds an image twice.
+fn Dom.drop_double_images(mut d: Dom, main: u32) {
+    for figure in d.tagged(main, T_FIGURE) {
+        let images = d.tagged(figure, T_IMG)
+        if images.len() < 2 { continue }
+        let labeled: Vec<Group> = []
+        let bare: Vec<Group> = []
+        for n in images {
+            let src = own(d.attr(n, A_SRC))
+            if src.is_empty() { src = largest_choice(d.attr(n, A_SRCSET)) }
+            if src.is_empty() || src.starts_with("data:") { continue }
+            let alt = own(js_trim(d.attr(n, A_ALT)))
+            let stem = image_stem(src)
+            if alt.is_empty() { add_to(mut bare, stem, n) } else { add_to(mut labeled, "${alt}\n${stem}", n) }
+        }
+        for g in bare {
+            let home: Option<u64> = .None
+            for i in 0..labeled.len() { if labeled[i].key.ends_with("\n${g.key}") { home = .Some(i); break } }
+            if home is .Some(i) { for n in g.list { labeled[i].list.push(n) } } else {
+                // set() replaces a group of the same key.
+                let old: Option<u64> = .None
+                for i in 0..labeled.len() { if labeled[i].key == g.key { old = .Some(i) } }
+                if old is .Some(i) { labeled[i].list = g.list.clone() } else { labeled.push(Group { key: own(g.key), list: g.list.clone() }) }
+            }
+        }
+        for g in labeled {
+            if g.list.len() < 2 { continue }
+            let first = g.list[0]
+            if !is_blank(d.attr(first, A_ALT)) {
+                let same_src = true
+                for n in g.list { if d.attr(n, A_SRC) != d.attr(first, A_SRC) || d.has(n, A_SRC) != d.has(first, A_SRC) { same_src = false } }
+                if same_src { continue }
+            }
+            d.keep_best(g.list)
+        }
+    }
+    let images = d.tagged(main, T_IMG)
+    let i: u64 = 0
+    while i + 1 < images.len() {
+        let a = images[i]
+        let b = images[i + 1]
+        i += 1
+        if d.parent_el(a) == NONE || d.parent_el(b) == NONE || d.up_to(a, T_FIGURE) != NONE || d.up_to(b, T_FIGURE) != NONE { continue }
+        let alt = js_trim(d.attr(a, A_ALT))
+        let src = d.attr(a, A_SRC)
+        let other = d.attr(b, A_SRC)
+        if alt.is_empty() || src.is_empty() || src.starts_with("data:") || js_trim(d.attr(b, A_ALT)) != alt { continue }
+        if other.is_empty() || other.starts_with("data:") || other == src { continue }
+        let apart = false
+        let k = d.step(0, a)
+        while k != NONE && k != b {
+            if d.is_text(k) && !is_blank(d.data(k)) { apart = true; break }
+            k = d.step(0, k)
+        }
+        if !apart { d.keep_best([a, b]) }
+    }
+    // A large copy next to its linked preview.
+    for n in d.tagged(main, T_IMG) {
+        let p = d.parent_el(n)
+        if p == NONE || d.up_to(n, T_A) != NONE || d.up_to(n, T_FIGURE) != NONE { continue }
+        let src = d.attr(n, A_SRC)
+        if src.is_empty() || src.starts_with("data:") { continue }
+        let key = short_url(src)
+        for k in d.kid_els(p) {
+            if d.tag(k) == T_A && d.has(k, A_HREF) && d.any(k, Q_IMG) && short_url(d.attr(k, A_HREF)) == key { d.remove(n); break }
+        }
+    }
+}
+
+priv fn add_to(mut list: Vec<Group>, move key: str, n: u32) {
+    for i in 0..list.len() { if list[i].key == key { list[i].list.push(n); return } }
+    list.push(Group { key, list: [n] })
+}
+
+/// An address without protocol and query.
+priv fn short_url(url: str) -> str {
+    let from: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { 0 }
+    let b: [u8] = url
+    own(url[from..std.bytes.find_byte(b, from, b.len(), '?')])
+}
+
+priv fn Dom.keep_best(mut d: Dom, list: Vec<u32>) {
+    let best = list[0]
+    for i in 1..list.len() {
+        let n = list[i]
+        let win = if d.better_image(best, n) { n } else { best }
+        let lose = if win == best { n } else { best }
+        for a in [A_ALT, A_SRC] {
+            let v = own(js_trim(d.attr(lose, a)))
+            if !v.is_empty() && is_blank(d.attr(win, a)) { d.set_attr(win, a, v) }
+        }
+        d.remove(lose)
+        best = win
+    }
+}
+
+/// Whether b is better than a.
+priv fn Dom.better_image(d: Dom, a: u32, b: u32) -> bool {
+    let x = d.image_tier(a)
+    let y = d.image_tier(b)
+    if x != y { return y > x }
+    number_in(R_URL_WIDTH, d.attr(b, A_SRC)) > number_in(R_URL_WIDTH, d.attr(a, A_SRC))
+}
+
+priv fn Dom.image_tier(d: Dom, n: u32) -> u64 {
+    if !d.attr(n, A_SRCSET).is_empty() { 2 } else if d.up_to(n, T_PICTURE) != NONE { 1 } else { 0 }
+}
+
+/// Removes the image the note already has as its cover, and returns the address of its widest version.
+fn Dom.drop_cover(mut d: Dom, main: u32, cover: str) -> str {
+    if cover.is_empty() { return "" }
+    let key = short_url(cover)
+    for n in d.tagged(main, T_IMG) {
+        let src = d.attr(n, A_SRC)
+        if src.is_empty() || src.starts_with("data:") || short_url(src) != key { continue }
+        let best = d.widest(n)
+        let figure = d.up_to(n, T_FIGURE)
+        if figure == NONE || !d.any(figure, Q_FIGCAPTION) { d.remove(n) }
+        return best
+    }
+    ""
+}
+
+const R_WIDE: Rx = rx(r"(.+?)\s+(\d+(?:\.\d+)?)w")
+const R_SIZE_MARK: Rx = rx(r",w_\d+")
+const R_CROP_MARK: Rx = rx(r",c_\w+")
+
+/// The address of the widest version of a picture.
+priv fn Dom.widest(d: Dom, img: u32) -> str {
+    let set = d.attr(img, A_SRCSET)
+    if set.is_empty() { return own(d.attr(img, A_SRC)) }
+    let best: str = ""
+    let top: f64 = 0.0
+    let at: u64 = 0
+    while R_WIDE.find(set, at) is .Some(f) {
+        let url: view str = js_trim(f.group(set, 1))
+        if at > 0 && url.starts_with(",") { url = js_trim(url[1..]) }
+        let width = leading_number(f.group(set, 2))
+        if !url.is_empty() && width > top { top = width; best = own(url) }
+        at = f.to
+    }
+    if best.is_empty() { best = own(d.attr(img, A_SRC)) }
+    R_CROP_MARK.replace_all(R_SIZE_MARK.replace_all(best, ""), "")
+}

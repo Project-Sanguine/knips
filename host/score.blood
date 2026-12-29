@@ -1,0 +1,277 @@
+/// Tells articles from navigation by counting. Port of removals/scoring.ts and of the search for the
+/// main content from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const Q_CODE_TABLE_FIGURE: Query = query("pre, table, figure, picture")
+const Q_PRE: Query = query("pre")
+const Q_CELL: Query = query("td, th")
+const Q_DEFUDDLE: Query = query("[data-defuddle]")
+
+const CONTENT_WORDS: Vec<str> = "admonition article content entry image img font figure figcaption pre main post story table".split(" ")
+const CLUTTER_CLASSES: Vec<str> = "advert ad- ads banner cookie copyright footer header homepage menu nav newsletter popular privacy recommended related rights share sidebar social sponsored subscribe terms trending widget".split(" ")
+const NAVIGATION: str = r"advertisement|all\s+rights\s+reserved|banner|cookie|comments|copyright|follow\s+me|follow\s+us|footer|header|homepage|login|menu|more\s+articles|more\s+like\s+this|most\s+read|nav|navigation|newsletter|popular|privacy|recommended|register|related|responses|share|sidebar|sign\s+in|sign\s+up|signup|social|sponsored|subscribe|terms|trending"
+const R_NAVIGATION: Rx = rx(NAVIGATION, "i")
+const NAVIGATION_WORDS: Vec<Rx> = whole_words(NAVIGATION)
+const R_PROFILE: Rx = rx(r"\b(linkedin\.com\/(in|company)\/|twitter\.com\/(?!intent\b)\w|x\.com\/(?!intent\b)\w|facebook\.com\/(?!share\b)\w|instagram\.com\/\w|threads\.net\/\w|mastodon\.\w)", "i")
+const R_DAY: Rx = rx(r"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)", "i")
+const R_BYLINE: Rx = rx(r"\bBy\s+[A-Z]")
+const R_FULL_DATE: Rx = rx(r"\b(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+\d{4})\b", "i")
+const R_AUTHOR: Rx = rx(r"\b(?:by|written by|author:)\s+[A-Za-z\s]+\b", "i")
+
+priv fn whole_words(list: str) -> Vec<Rx> {
+    let v: Vec<Rx> = []
+    for w in list.split("|") { v.push(rx("\\b${w}\\b")) }
+    v
+}
+
+/// What the rules ask about a part of the page again and again, gathered in one walk.
+@derive(Copy)
+pub struct Tally {
+    pub words: u64
+    /// Length of the text and of the text in links, in UTF-16 units.
+    pub len: u64
+    pub link_len: u64
+    pub links: u64
+    pub commas: u64
+    pub paragraphs: u64
+    pub images: u64
+    pub tables: u64
+    pub lists: u64
+    pub items: u64
+}
+
+priv fn Dom.tally(d: Dom, n: u32) -> Tally {
+    let t = Tally { words: 0, len: 0, link_len: 0, links: 0, commas: 0, paragraphs: 0, images: 0, tables: 0, lists: 0, items: 0 }
+    let w = WordCount { n: 0, in_word: false }
+    // Ends of the links around the current node: text in nested links counts once for each.
+    let ends: Vec<u32> = []
+    let k = d.first(n)
+    while k != NONE {
+        while ends.len() > 0 && ends[ends.len() - 1] == k { ends.truncate(ends.len() - 1) }
+        let x = d.at(k)
+        if x.kind == .Text {
+            let s = d.data(k)
+            w.add(s)
+            let size = js_len(s)
+            t.len += size
+            t.link_len += size * ends.len()
+            let b: [u8] = s
+            for c in b { if c == ',' { t.commas += 1 } }
+        } else if x.kind == .Element {
+            if x.tag == T_A {
+                t.links += 1
+                if x.first != NONE { ends.push(d.after(n, k)) }
+            } else if x.tag == T_P { t.paragraphs += 1 } else if x.tag == T_IMG { t.images += 1 } else if x.tag == T_TABLE { t.tables += 1 } else if x.tag == T_LI { t.items += 1 } else if LISTS.has(x.tag) { t.lists += 1 }
+        }
+        k = d.step(n, k)
+    }
+    t.words = w.n
+    t
+}
+
+/// How much an element looks like the main content.
+priv fn Dom.score(d: Dom, n: u32) -> f64 {
+    let t = d.tally(n)
+    let cut = if d.tag(n) == T_BODY { d.cut } else { Cut {} }
+    t.words += cut.words
+    t.commas += cut.commas
+    t.len += cut.len
+    let score: f64 = (t.words + t.paragraphs * 10 + t.commas).to_f64()
+    score -= t.images.to_f64() / (if t.words == 0 { 1 } else { t.words }).to_f64() * 3.0
+    let style = d.attr(n, A_STYLE)
+    if style.contains("float: right") || style.contains("text-align: right") || d.attr(n, A_ALIGN) == "right" { score += 5.0 }
+    let text = d.text_of(n)
+    if cut.date || R_FULL_DATE.test(text) { score += 10.0 }
+    if cut.author || R_AUTHOR.test(text) { score += 10.0 }
+    let class = std.text.lower(d.class(n))
+    if class.contains("content") || class.contains("article") || class.contains("post") { score += 15.0 }
+    if d.any(n, Q_NOTE_REF) { score += 10.0 }
+    if d.any(n, Q_NOTE_LIST) { score += 10.0 }
+    score -= (t.tables * 5).to_f64()
+    if d.tag(n) == T_TD {
+        let table = d.up_to(n, T_TABLE)
+        if table != NONE && d.layout_table(table) {
+            let cells = d.tagged(table, T_TD)
+            let i: u64 = 0
+            while cells[i] != n { i += 1 }
+            if i > 0 && i + 1 < cells.len() { score += 10.0 }
+        }
+    }
+    let density = t.link_len.to_f64() / (if t.len == 0 { 1 } else { t.len }).to_f64()
+    score * (1.0 - (if density < 0.5 { density } else { 0.5 }))
+}
+
+priv fn Dom.layout_table(d: Dom, table: u32) -> bool {
+    if parse_int(d.attr(table, A_WIDTH)) is .Some(w) { if w > 400 { return true } }
+    let class = std.text.lower(d.class(table))
+    d.attr(table, A_ALIGN) == "center" || class.contains("content") || class.contains("article")
+}
+
+// --- Finding the main content ---
+
+@derive(Copy)
+priv struct Candidate {
+    node: u32
+    score: f64
+    entry: u64
+}
+
+fn Dom.find_main(d: Dom) -> u32 {
+    let hits = d.all(0, Q_ENTRY)
+    let found: Vec<Candidate> = []
+    // An element can match several entries but its content scores the same each time.
+    let scores: Vec<f64> = []
+    for n in hits { scores.push(d.score(n)) }
+    for e in 0..ENTRIES.len() {
+        for i in 0..hits.len() {
+            if d.matches(hits[i], ENTRIES[e]) { insert_best(mut found, Candidate { node: hits[i], score: ((ENTRIES.len() - e) * 40).to_f64() + scores[i], entry: e }) }
+        }
+    }
+    if found.is_empty() {
+        let best: u32 = NONE
+        let top: f64 = 0.0
+        for n in d.all(0, Q_BLOCK) {
+            let s = d.score(n)
+            if s > top { top = s; best = n }
+        }
+        return best
+    }
+    if found.len() == 1 && d.tag(found[0].node) == T_BODY {
+        let cell = d.find_layout_cell()
+        if cell != NONE { return cell }
+    }
+    let top = found[0]
+    let best = top
+    for i in 1..found.len() {
+        let c = found[i]
+        if c.entry >= best.entry || !d.contains(best.node, c.node) || d.words(c.node) <= 50 { continue }
+        // Several of the same kind inside: a list of articles, so the parent is the content.
+        let same_kind: u64 = 0
+        for x in found { if x.entry == c.entry && d.contains(top.node, x.node) { same_kind += 1 } }
+        if same_kind == 1 { best = c }
+    }
+    best.node
+}
+
+/// Keeps the list sorted by score, equal ones in the order they came.
+priv fn insert_best(mut list: Vec<Candidate>, c: Candidate) {
+    list.push(c)
+    let i = list.len() - 1
+    while i > 0 && list[i - 1].score < c.score { list[i] = list[i - 1]; i -= 1 }
+    list[i] = c
+}
+
+/// The cell with the content on old pages that are laid out with tables.
+priv fn Dom.find_layout_cell(d: Dom) -> u32 {
+    let old_style = false
+    for table in d.tagged(0, T_TABLE) {
+        if d.layout_table(table) { old_style = true; break }
+        for row in d.tagged(table, T_TR) {
+            let cells: u64 = 0
+            let sized = false
+            for c in d.kid_els(row) { if d.tag(c) == T_TD { cells += 1; if !d.attr(c, A_WIDTH).is_empty() { sized = true } } }
+            if cells >= 2 && sized { old_style = true; break }
+        }
+        if old_style { break }
+    }
+    if !old_style { return NONE }
+    let best: u32 = NONE
+    let top: f64 = 0.0
+    for n in d.tagged(0, T_TD) {
+        let s = d.score(n)
+        if s > top { top = s; best = n }
+    }
+    if top <= 50.0 || d.words(best) * 2 < d.words(d.body()) + d.cut.words { return NONE }
+    best
+}
+
+// --- Removing what is not content ---
+
+fn Dom.remove_low_scores(mut d: Dom, main: u32) {
+    let gone: Vec<u32> = []
+    let whole = d.holders(Q_CODE_TABLE_FIGURE)
+    let above_main: Vec<bool> = Vec.filled(d.nodes.len(), false)
+    let k = main
+    while k != NONE { above_main[k.to_u64()] = true; k = d.parent(k) }
+    for n in d.all(0, Q_BLOCK) {
+        if above_main[n.to_u64()] || d.up_to(n, T_PRE) != NONE || d.within(n, Q_DEFUDDLE) || d.within(n, Q_CELL) { continue }
+        if d.named_like_content(n) || whole[n.to_u64()] { continue }
+        let t = d.tally(n)
+        let text = d.text_of(n)
+        if d.reads_like_content(n, t, text) { continue }
+        if d.clutter_score(n, t, text) < 0 { gone.push(n) }
+    }
+    for n in gone { d.remove(n) }
+}
+
+priv fn Dom.named_like_content(d: Dom, n: u32) -> bool {
+    let role = d.attr(n, A_ROLE)
+    if role == "article" || role == "main" || role == "contentinfo" { return true }
+    holds_any(std.text.lower(d.class(n)), CONTENT_WORDS) || holds_any(std.text.lower(d.attr(n, A_ID)), CONTENT_WORDS)
+}
+
+priv fn Dom.reads_like_content(d: Dom, n: u32, t: Tally, text: str) -> bool {
+    let headings = d.all(n, Q_HEADING)
+    if !headings.is_empty() {
+        let first = d.text_of(headings[0])
+        let title = js_trim(first)
+        if !title.is_empty() && title == js_trim(text) {
+            let low = std.text.lower(title)
+            if !R_NAVIGATION.test(low) && !R_TOC.test(low) { return true }
+        }
+    }
+    if t.words < 1000 {
+        let navigation = false
+        let titled = false
+        for h in headings {
+            let whole = std.text.lower(d.text_of(h))
+            let s = js_trim(whole)
+            if R_NAVIGATION.test(s) { navigation = true } else if !s.is_empty() && d.tag(h) == T_H1 { titled = true }
+        }
+        if navigation && !titled {
+            if t.words < 200 { return false }
+            if t.links.to_f64() / t.words.to_f64() > 0.2 { return false }
+        }
+    }
+    if d.card_grid(n, t) { return false }
+    if t.words < 80 && d.links_profile(n) { return false }
+    let blocks = t.paragraphs + t.items
+    if (t.words > 50 && blocks > 1) || t.words > 100 || (t.words > 30 && blocks > 0) { return true }
+    t.words >= 10 && (text.contains(".") || text.contains("?") || text.contains("!")) && t.links.to_f64() / t.words.to_f64() < 0.1
+}
+
+priv fn Dom.links_profile(d: Dom, n: u32) -> bool {
+    for a in d.tagged(n, T_A) { if R_PROFILE.test(std.text.lower(d.attr(a, A_HREF))) { return true } }
+    false
+}
+
+priv fn Dom.clutter_score(d: Dom, n: u32, t: Tally, text: str) -> i64 {
+    if d.matches(n, Q_NOTE_LIST) || d.any(n, Q_NOTE_LIST) || d.within(n, Q_NOTE_LIST) { return 0 }
+    if t.words < 3 { return 0 }
+    let score = t.commas.to_i64()
+    let low = std.text.lower(text)
+    for r in NAVIGATION_WORDS { if r.test(low) { score -= 10 } }
+    if t.links.to_f64() / t.words.to_f64() > 0.5 { score -= 15 }
+    if t.links > 1 && t.words < 80 && t.len > 0 && t.link_len.to_f64() / t.len.to_f64() > 0.8 { score -= 15 }
+    if t.lists > 0 && t.links > t.lists * 3 { score -= 10 }
+    if t.words < 80 && d.links_profile(n) { score -= 15 }
+    if t.words < 15 && R_BYLINE.test(text) && R_DAY.test(text) { score -= 10 }
+    if d.card_grid(n, t) { score -= 15 }
+    let class = std.text.lower(d.class(n))
+    let id = std.text.lower(d.attr(n, A_ID))
+    for w in CLUTTER_CLASSES { if class.contains(w) || id.contains(w) { score -= 8 } }
+    score
+}
+
+/// Many headings and pictures with little text between them: teasers for other articles.
+priv fn Dom.card_grid(d: Dom, n: u32, t: Tally) -> bool {
+    if t.words < 3 || t.words >= 500 || t.images < 2 { return false }
+    let headings: u64 = 0
+    let words: u64 = 0
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Element && HEADINGS_2_4.has(d.tag(k)) { headings += 1; words += d.words(k) }
+        k = d.step(n, k)
+    }
+    headings >= 3 && (t.words.to_f64() - words.to_f64()) / headings.to_f64() < 20.0
+}

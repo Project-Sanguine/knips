@@ -1,0 +1,593 @@
+/// Small regular expressions that follow JavaScript's rules, compiled when the program is built.
+/// The rules were written with JavaScript patterns; running the same patterns with the same
+/// backtracking order keeps the results the same. Not for patterns from outside.
+namespace knips
+
+@derive(Copy, Eq)
+pub enum Op {
+    Match
+    Char
+    Fold
+    Set
+    Dot
+    Begin
+    End
+    Word
+    /// Tries the next instruction first, then the one at a.
+    Split
+    /// Tries the one at a first, then the next.
+    SplitLast
+    Jump
+    Save
+    /// Runs the a instructions after it without moving on; c is 1 if they must not match.
+    Look
+    /// The same for the characters just before; c counts them too, times two.
+    LookBack
+    /// Leaves a loop whose last round matched nothing.
+    Mark
+    Moved
+}
+
+@derive(Copy)
+pub struct Inst {
+    pub op: Op
+    pub a: i32
+    pub c: u32
+}
+
+pub struct CharSet {
+    pub low: u64
+    pub high: u64
+    /// Pairs from, to beyond ASCII.
+    pub ranges: Vec<(u32, u32)>
+    /// \s and \S beyond ASCII: 1 adds white space, 2 adds everything else.
+    pub space: u8
+    pub negated: bool
+}
+
+pub struct Rx {
+    pub code: Vec<Inst>
+    pub sets: Vec<CharSet>
+    pub groups: u32
+    pub marks: u32
+    /// Bytes a match can start with; empty when it can match nothing.
+    pub first: Vec<bool>
+    pub at_start: bool
+    /// Matches only start at the edge of a word.
+    pub at_word: bool
+    pub lines: bool
+}
+
+priv struct Reader {
+    s: str
+    at: u64
+    fold: bool
+    lines: bool
+    sets: Vec<CharSet>
+    groups: u32
+    marks: u32
+}
+
+fn rx(pattern: str, flags: str = "") -> Rx {
+    let r = Reader { s: own(pattern), at: 0, fold: flags.contains("i"), lines: flags.contains("m"), sets: [], groups: 0, marks: 0 }
+    let code = r.either()
+    assert r.at == pattern.len()
+    code.push(Inst { op: .Match, a: 0, c: 0 })
+    let first: Vec<bool> = Vec.filled(256, false)
+    let seen: Vec<bool> = Vec.filled(code.len(), false)
+    let open = first_bytes(code, r.sets, 0, mut first, mut seen)
+    let at_start = !r.lines && code[0].op == .Begin
+    Rx { code, sets: r.sets, groups: r.groups, marks: r.marks, first: if open { [] } else { first }, at_start, at_word: code[0].op == .Word, lines: r.lines }
+}
+
+/// Collects what a match can start with; true if it can also match nothing.
+priv fn first_bytes(code: Vec<Inst>, sets: Vec<CharSet>, pc: u64, mut first: Vec<bool>, mut seen: Vec<bool>) -> bool {
+    let i = pc
+    loop {
+        if seen[i] { return false }
+        seen[i] = true
+        let x = code[i]
+        match x.op {
+            .Match => return true
+            .Char | .Fold => {
+                let t: str = std.text.from_scalar(x.c)
+                first[t.byte(0).to_u64()] = true
+                if x.op == .Fold { first[std.text.ascii_upper(t.byte(0)).to_u64()] = true }
+                return false
+            }
+            .Set => {
+                for c in 0u32..128 { if in_set(sets[x.a.to_u64()], c) { first[c.to_u64()] = true } }
+                for b in 194u64..245 { first[b] = true }
+                return false
+            }
+            .Dot => {
+                for b in 0u64..256 { first[b] = true }
+                return false
+            }
+            .Split | .SplitLast => {
+                if first_bytes(code, sets, jump(i, x.a), mut first, mut seen) { return true }
+                i += 1
+            }
+            .Jump => { i = jump(i, x.a) }
+            .Look | .LookBack => { i = jump(i, x.a) + 1 }
+            _ => { i += 1 }
+        }
+        continue()
+    }
+}
+
+@inline
+priv fn jump(pc: u64, by: i32) -> u64 { (pc.to_i64() + by.to_i64()).to_u64() }
+
+priv fn Reader.peek(r: Reader) -> u8 { if r.at < r.s.len() { r.s.byte(r.at) } else { 0 } }
+
+priv fn Reader.either(mut r: Reader) -> Vec<Inst> {
+    let left = r.sequence()
+    if r.peek() != '|' { return left }
+    r.at += 1
+    let right = r.either()
+    let out: Vec<Inst> = [Inst { op: .Split, a: (left.len() + 2).to_i32(), c: 0 }]
+    out.append_copy(left)
+    out.push(Inst { op: .Jump, a: (right.len() + 1).to_i32(), c: 0 })
+    out.append_copy(right)
+    out
+}
+
+priv fn Reader.sequence(mut r: Reader) -> Vec<Inst> {
+    let out: Vec<Inst> = []
+    while r.at < r.s.len() && r.peek() != '|' && r.peek() != ')' {
+        let atom = r.atom()
+        let least: u64 = 1
+        let most: u64 = 1
+        match r.peek() {
+            '*' => { least = 0; most = 0; r.at += 1 }
+            '+' => { most = 0; r.at += 1 }
+            '?' => { least = 0; r.at += 1 }
+            '{' => {
+                r.at += 1
+                least = r.number()
+                most = least
+                if r.peek() == ',' {
+                    r.at += 1
+                    most = if r.peek() == '}' { 0 } else { r.number() }
+                }
+                assert r.peek() == '}'
+                r.at += 1
+            }
+            _ => {}
+        }
+        let lazy = (least != 1 || most != 1) && r.peek() == '?'
+        if lazy { r.at += 1 }
+        for _ in 0..least { out.append_copy(atom) }
+        let split: Op = if lazy { .SplitLast } else { .Split }
+        if most == 0 {
+            // A loop: leave it when a round matched nothing.
+            let single = atom.len() == 1
+            let size = if single { atom.len() } else { atom.len() + 2 }
+            out.push(Inst { op: split, a: (size + 2).to_i32(), c: 0 })
+            if !single { out.push(Inst { op: .Mark, a: r.marks.to_i32(), c: 0 }) }
+            out.append_copy(atom)
+            if !single {
+                out.push(Inst { op: .Moved, a: r.marks.to_i32(), c: 0 })
+                r.marks += 1
+            }
+            out.push(Inst { op: .Jump, a: -(size + 1).to_i32(), c: 0 })
+        } else {
+            let more = most - least
+            for k in 0..more {
+                out.push(Inst { op: split, a: ((more - k) * (atom.len() + 1)).to_i32(), c: 0 })
+                out.append_copy(atom)
+            }
+        }
+    }
+    out
+}
+
+priv fn Reader.number(mut r: Reader) -> u64 {
+    let n: u64 = 0
+    while std.text.is_ascii_digit(r.peek()) { n = n * 10 + (r.peek() - '0').to_u64(); r.at += 1 }
+    n
+}
+
+priv fn Reader.char_code(mut r: Reader) -> u32 {
+    let c = scalar(r.s, r.at)
+    r.at += std.text.decode_char(r.s, r.at).len
+    c
+}
+
+priv fn Reader.hex(mut r: Reader) -> u32 {
+    let n: u32 = 0
+    for _ in 0..4 {
+        let c = std.text.ascii_lower(r.peek())
+        n = n * 16 + (if c >= 'a' { c - 'a' + 10 } else { c - '0' }).to_u32()
+        r.at += 1
+    }
+    n
+}
+
+priv fn Reader.literal(mut r: Reader, c: u32) -> Vec<Inst> {
+    if !r.fold { return [Inst { op: .Char, a: 0, c }] }
+    if c < 128 {
+        let low = std.text.ascii_lower(c.to_u8())
+        if std.text.is_ascii_alpha(low) { return [Inst { op: .Fold, a: 0, c: low.to_u32() }] }
+        return [Inst { op: .Char, a: 0, c }]
+    }
+    let one: str = std.text.from_scalar(c)
+    let a = scalar(std.text.lower(one), 0)
+    let b = scalar(std.text.upper(one), 0)
+    r.sets.push(CharSet { low: 0, high: 0, ranges: [(a, a), (b, b), (c, c)], space: 0, negated: false })
+    [Inst { op: .Set, a: (r.sets.len() - 1).to_i32(), c: 0 }]
+}
+
+priv fn Reader.set_of(mut r: Reader, s: CharSet) -> Vec<Inst> {
+    r.sets.push(CharSet { low: s.low, high: s.high, ranges: s.ranges.clone(), space: s.space, negated: s.negated })
+    [Inst { op: .Set, a: (r.sets.len() - 1).to_i32(), c: 0 }]
+}
+
+priv fn CharSet.add(mut s: CharSet, from: u32, to: u32) {
+    for c in from..=to {
+        if c >= 128 { break }
+        if c < 64 { s.low |= 1u64 << c.to_u64() } else { s.high |= 1u64 << (c - 64).to_u64() }
+    }
+    if to >= 128 { s.ranges.push((if from > 128 { from } else { 128 }, to)) }
+}
+
+/// Adds \d, \w, \s or their opposites; false for any other letter.
+priv fn CharSet.add_class(mut s: CharSet, letter: u8) -> bool {
+    let plain = std.text.ascii_lower(letter)
+    if plain != 'd' && plain != 'w' && plain != 's' { return false }
+    for c in 0u32..128 {
+        let b = c.to_u8()
+        let hit = match plain {
+            'd' => std.text.is_ascii_digit(b)
+            'w' => std.text.is_ascii_alnum(b) || b == '_'
+            _ => js_space(c)
+        }
+        if hit == (letter == plain) { s.add(c, c) }
+    }
+    if letter == 's' { s.space |= 1 }
+    if letter == 'S' { s.space |= 2 }
+    if letter == 'D' || letter == 'W' { s.ranges.push((128, 0x10ffff)) }
+    true
+}
+
+priv fn Reader.escape(mut r: Reader) -> u32 {
+    let c = r.peek()
+    r.at += 1
+    match c {
+        'n' => 10
+        't' => 9
+        'r' => 13
+        'u' => r.hex()
+        _ => {
+            assert !std.text.is_ascii_alnum(c)
+            c.to_u32()
+        }
+    }
+}
+
+priv fn Reader.atom(mut r: Reader) -> Vec<Inst> {
+    let c = r.peek()
+    match c {
+        '^' => { r.at += 1; [Inst { op: .Begin, a: 0, c: 0 }] }
+        '$' => { r.at += 1; [Inst { op: .End, a: 0, c: 0 }] }
+        '.' => { r.at += 1; [Inst { op: .Dot, a: 0, c: 0 }] }
+        '(' => {
+            r.at += 1
+            let look: u32 = if r.s.matches_at(r.at, "?=") { 1 } else if r.s.matches_at(r.at, "?!") { 2 } else { 0 }
+            if look > 0 {
+                r.at += 2
+                let inner = r.either()
+                assert r.peek() == ')'
+                r.at += 1
+                let out: Vec<Inst> = [Inst { op: .Look, a: (inner.len() + 1).to_i32(), c: look - 1 }]
+                out.append_copy(inner)
+                out.push(Inst { op: .Match, a: 0, c: 0 })
+                return out
+            }
+            if r.s.matches_at(r.at, "?<!") || r.s.matches_at(r.at, "?<=") {
+                let not: u32 = if r.s.byte(r.at + 2) == '!' { 1 } else { 0 }
+                r.at += 3
+                let inner = r.sequence()
+                assert r.peek() == ')'
+                r.at += 1
+                // Only patterns of a fixed length: every instruction reads one character.
+                for x in inner { assert x.op == .Char || x.op == .Fold || x.op == .Set }
+                let out: Vec<Inst> = [Inst { op: .LookBack, a: (inner.len() + 1).to_i32(), c: inner.len().to_u32() * 2 + not }]
+                out.append_copy(inner)
+                out.push(Inst { op: .Match, a: 0, c: 0 })
+                return out
+            }
+            if r.s.matches_at(r.at, "?:") {
+                r.at += 2
+                let inner = r.either()
+                assert r.peek() == ')'
+                r.at += 1
+                return inner
+            }
+            assert r.peek() != '?'
+            r.groups += 1
+            let g = r.groups
+            let inner = r.either()
+            assert r.peek() == ')'
+            r.at += 1
+            let out: Vec<Inst> = [Inst { op: .Save, a: 0, c: g * 2 }]
+            out.append_copy(inner)
+            out.push(Inst { op: .Save, a: 0, c: g * 2 + 1 })
+            out
+        }
+        '[' => {
+            r.at += 1
+            let s = CharSet { low: 0, high: 0, ranges: [], space: 0, negated: false }
+            if r.peek() == '^' { s.negated = true; r.at += 1 }
+            while r.peek() != ']' {
+                let from: u32 = 0
+                if r.peek() == '\\' {
+                    r.at += 1
+                    if s.add_class(r.peek()) { r.at += 1; continue }
+                    from = if r.peek() == 'b' { r.at += 1; 8 } else { r.escape() }
+                } else { from = r.char_code() }
+                let to = from
+                if r.peek() == '-' && r.s.byte(r.at + 1) != ']' {
+                    r.at += 1
+                    to = if r.peek() == '\\' { r.at += 1; r.escape() } else { r.char_code() }
+                }
+                s.add(from, to)
+            }
+            r.at += 1
+            if r.fold {
+                for low in 97u32..123 {
+                    if in_plain(s, low) || in_plain(s, low - 32) { s.add(low, low); s.add(low - 32, low - 32) }
+                }
+            }
+            if r.fold {
+                for x in s.ranges.clone() {
+                    if x.1 - x.0 > 600 { continue }
+                    for c in x.0..=x.1 {
+                        let one: str = std.text.from_scalar(c)
+                        let a = scalar(std.text.lower(one), 0)
+                        let b = scalar(std.text.upper(one), 0)
+                        if a != c { s.ranges.push((a, a)) }
+                        if b != c && b >= 128 { s.ranges.push((b, b)) }
+                    }
+                }
+            }
+            r.set_of(s)
+        }
+        '\\' => {
+            r.at += 1
+            let e = r.peek()
+            if e == 'b' { r.at += 1; return [Inst { op: .Word, a: 0, c: 0 }] }
+            let s = CharSet { low: 0, high: 0, ranges: [], space: 0, negated: false }
+            if s.add_class(e) { r.at += 1; return r.set_of(s) }
+            let code = r.escape()
+            r.literal(code)
+        }
+        _ => {
+            assert c != '*' && c != '+' && c != '?'
+            let code = r.char_code()
+            r.literal(code)
+        }
+    }
+}
+
+@inline
+priv fn in_plain(s: CharSet, c: u32) -> bool {
+    if c < 64 { (s.low >> c.to_u64()) & 1 == 1 } else { (s.high >> (c - 64).to_u64()) & 1 == 1 }
+}
+
+priv fn in_set(s: CharSet, c: u32) -> bool {
+    if c < 128 { return in_plain(s, c) != s.negated }
+    let hit = (s.space & 1 == 1 && js_space(c)) || (s.space & 2 == 2 && !js_space(c))
+    if !hit { for r in s.ranges { if c >= r.0 && c <= r.1 { hit = true; break } } }
+    hit != s.negated
+}
+
+@derive(Copy)
+priv struct Frame {
+    pc: u32
+    /// Position to go back to, or for undo frames the old value.
+    at: u32
+    /// Slot to restore, NONE for a real choice.
+    slot: u32
+}
+
+/// Where a match lies; caps holds start and end of the match and of each group, NONE if unused.
+pub struct Found {
+    pub from: u64
+    pub to: u64
+    pub caps: Vec<u32>
+}
+
+fn Found.has(f: Found, group: u64) -> bool { f.caps[group * 2 + 1] != NONE }
+
+/// The text of a group, empty if it took no part.
+fn Found.group(f: Found, s: str, group: u64) -> view str from { s } {
+    if f.caps[group * 2 + 1] == NONE { return s[0..0] }
+    s[f.caps[group * 2].to_u64()..f.caps[group * 2 + 1].to_u64()]
+}
+
+priv fn word_at(d: [u8], i: u64) -> bool { i < d.len() && (std.text.is_ascii_alnum(d[i]) || d[i] == '_') }
+
+priv fn Rx.run(r: Rx, s: str, start_pc: u64, start: u64, mut caps: Vec<u32>, mut stack: Vec<Frame>) -> Option<u64> {
+    let d: [u8] = s
+    let floor = stack.len()
+    let pc = start_pc
+    let at = start
+    loop {
+        let x = r.code[pc]
+        let ok = match x.op {
+            .Match => { stack.truncate(floor); return .Some(at) }
+            .Char => {
+                if x.c < 128 {
+                    if at < d.len() && d[at].to_u32() == x.c { at += 1; true } else { false }
+                } else if at < d.len() && d[at] >= 128 && scalar(s, at) == x.c { at += std.text.decode_char(s, at).len; true } else { false }
+            }
+            .Fold => if at < d.len() && std.text.ascii_lower(d[at]).to_u32() == x.c { at += 1; true } else { false }
+            .Set => {
+                if at >= d.len() { false } else if d[at] < 128 {
+                    if in_set(r.sets[x.a.to_u64()], d[at].to_u32()) { at += 1; true } else { false }
+                } else {
+                    let c = std.text.decode_char(s, at)
+                    if in_set(r.sets[x.a.to_u64()], c.c) { at += c.len; true } else { false }
+                }
+            }
+            .Dot => {
+                if at >= d.len() || d[at] == '\n' || d[at] == '\r' { false } else if d[at] < 128 { at += 1; true } else {
+                    let c = std.text.decode_char(s, at)
+                    if c.c == 0x2028 || c.c == 0x2029 { false } else { at += c.len; true }
+                }
+            }
+            .Begin => at == 0 || (r.lines && after_line_end(d, at))
+            .End => at == d.len() || (r.lines && line_end(d, at))
+            .Word => (at > 0 && word_at(d, at - 1)) != word_at(d, at)
+            .Split => { stack.push(Frame { pc: jump(pc, x.a).to_u32(), at: at.to_u32(), slot: NONE }); true }
+            .SplitLast => {
+                stack.push(Frame { pc: (pc + 1).to_u32(), at: at.to_u32(), slot: NONE })
+                pc = jump(pc, x.a)
+                continue()
+            }
+            .Jump => { pc = jump(pc, x.a); continue() }
+            .Save => {
+                stack.push(Frame { pc: 0, at: caps[x.c.to_u64()], slot: x.c })
+                caps[x.c.to_u64()] = at.to_u32()
+                true
+            }
+            .Mark => {
+                let slot = (r.groups + 1) * 2 + x.a.to_u32()
+                stack.push(Frame { pc: 0, at: caps[slot.to_u64()], slot })
+                caps[slot.to_u64()] = at.to_u32()
+                true
+            }
+            .Moved => caps[((r.groups + 1) * 2 + x.a.to_u32()).to_u64()] != at.to_u32()
+            .Look => {
+                let hit = r.run(s, pc + 1, at, mut caps, mut stack).is_some()
+                if hit == (x.c == 0) { pc = jump(pc, x.a); true } else { false }
+            }
+            .LookBack => {
+                let back = at
+                let left = x.c / 2
+                while left > 0 && back > 0 {
+                    back -= 1
+                    while back > 0 && d[back] & 0xc0 == 0x80 { back -= 1 }
+                    left -= 1
+                }
+                let hit = left == 0 && r.run(s, pc + 1, back, mut caps, mut stack).is_some()
+                if hit == (x.c & 1 == 0) { pc = jump(pc, x.a); true } else { false }
+            }
+        }
+        if ok { pc += 1; continue() }
+        // Go back to the last choice.
+        let found = false
+        while stack.len() > floor {
+            let f = stack[stack.len() - 1]
+            stack.truncate(stack.len() - 1)
+            if f.slot != NONE { caps[f.slot.to_u64()] = f.at; continue }
+            pc = f.pc.to_u64()
+            at = f.at.to_u64()
+            found = true
+            break
+        }
+        if !found { return .None }
+        continue()
+    }
+}
+
+/// Line ends for JavaScript are also U+2028 and U+2029.
+fn line_end(d: [u8], i: u64) -> bool {
+    d[i] == '\n' || d[i] == '\r' || (d[i] == 0xe2 && i + 2 < d.len() && d[i + 1] == 0x80 && (d[i + 2] == 0xa8 || d[i + 2] == 0xa9))
+}
+
+fn after_line_end(d: [u8], i: u64) -> bool {
+    d[i - 1] == '\n' || d[i - 1] == '\r' || (i >= 3 && line_end(d, i - 3) && d[i - 3] == 0xe2)
+}
+
+/// The first place at or after from where a match can start, or one behind the end.
+priv fn Rx.start(r: Rx, d: [u8], from: u64) -> u64 {
+    let i = from
+    while i <= d.len() && !(r.at_start && i > 0) {
+        let fits = r.first.is_empty() || (i < d.len() && r.first[d[i].to_u64()])
+        if fits && (!r.at_word || (i > 0 && word_at(d, i - 1)) != word_at(d, i)) { return i }
+        i += 1
+    }
+    d.len() + 1
+}
+
+/// The first match at or after from.
+fn Rx.find(r: Rx, s: str, from: u64 = 0) -> Option<Found> {
+    let d: [u8] = s
+    let i = r.start(d, from)
+    // Most texts have no place to start at, so memory comes only now.
+    if i > d.len() { return .None }
+    let caps: Vec<u32> = Vec.filled(((r.groups + 1) * 2 + r.marks).to_u64(), NONE)
+    let stack: Vec<Frame> = []
+    while i <= d.len() {
+        if r.run(s, 0, i, mut caps, mut stack) is .Some(to) {
+            caps[0] = i.to_u32()
+            caps[1] = to.to_u32()
+            return .Some(Found { from: i, to, caps })
+        }
+        i += 1
+        while i < d.len() && d[i] & 0xc0 == 0x80 { i += 1 }
+        i = r.start(d, i)
+    }
+    .None
+}
+
+fn Rx.test(r: Rx, s: str) -> bool { r.find(s).is_some() }
+
+/// Replaces every match; in the replacement, $1 to $9 stand for groups.
+fn Rx.replace_all(r: Rx, s: str, by: str) -> str { r.replace_up_to(s, by, std.u64.MAX) }
+
+fn Rx.replace_first(r: Rx, s: str, by: str) -> str { r.replace_up_to(s, by, 1) }
+
+priv fn Rx.replace_up_to(r: Rx, s: str, by: str, limit: u64) -> str {
+    let out: str = ""
+    let done: u64 = 0
+    let at: u64 = 0
+    let count: u64 = 0
+    while count < limit && at <= s.len() {
+        let .Some(f) = r.find(s, at) else { break }
+        let part: view str = s[done..f.from]
+        out.push(part)
+        let i: u64 = 0
+        while i < by.len() {
+            if by.byte(i) == '$' && i + 1 < by.len() && by.byte(i + 1) >= '1' && by.byte(i + 1) <= '9' {
+                out.push(f.group(s, (by.byte(i + 1) - '0').to_u64()))
+                i += 2
+                continue
+            }
+            let size = std.text.decode_char(by, i).len
+            let c: view str = by[i..i + size]
+            out.push(c)
+            i += size
+        }
+        done = f.to
+        at = if f.to == f.from { next_char(s, f.to) } else { f.to }
+        count += 1
+    }
+    let part: view str = s[done..]
+    out.push(part)
+    out
+}
+
+fn next_char(s: str, at: u64) -> u64 { if at < s.len() { at + std.text.decode_char(s, at).len } else { at + 1 } }
+
+/// The parts between matches, as split() gives them for patterns without groups.
+fn Rx.split(r: Rx, s: str) -> Vec<str> {
+    let v: Vec<str> = []
+    let done: u64 = 0
+    let at: u64 = 0
+    while r.find(s, at) is .Some(f) {
+        if f.to == f.from {
+            at = next_char(s, at)
+            if at >= s.len() { break }
+            continue
+        }
+        v.push(own(s[done..f.from]))
+        done = f.to
+        at = f.to
+    }
+    v.push(own(s[done..]))
+    v
+}

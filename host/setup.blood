@@ -1,0 +1,122 @@
+/// What the setup page of the extension needs: whether all is ready, and a folder for the notes.
+namespace knips
+
+const FIRST_SETTINGS: str = """
+# Settings of knips. A change counts from the next click. All of them are explained in
+# https://github.com/Project-Sanguine/knips/blob/main/docs/SETTINGS.md
+
+# Notes go to this folder. It has to exist.
+folder = ~
+
+# Rules for single websites start with their name in brackets, for example:
+# [cooking.example.com]
+# folder = ~/Documents/Recipes
+# template = recipe
+# name = {{title}} ({{site}})
+# tags = food
+"""
+
+@derive(std.Json)
+priv struct Vault { path: str = "" }
+
+@derive(std.Json)
+priv struct Obsidian { vaults: Map<str, Vault> = Map.new() }
+
+fn status(home: str) -> Reply needs { std.sys.Fs, std.sys.Clock } {
+    let vaults = vaults_of(home)
+    try {
+        let folder = choose(read_settings(home)?, "")?.folder
+        // Follows a link, as saving does.
+        let entries = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => fail Failure { message: "There is no folder $folder" } }
+        sweep(folder, entries)
+        Reply { ok: true, message: "", path: folder, version: own(VERSION), vaults }
+    } catch {
+        Failure { message, .. } => Reply { ok: false, message: own(message), path: "", version: own(VERSION), vaults }
+    }
+}
+
+/// The vaults Obsidian lists in its own settings, as a normal program or from Flatpak.
+priv fn vaults_of(home: str) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = []
+    for place in [".config/obsidian", ".var/app/md.obsidian.Obsidian/config/obsidian"] {
+        let list = try { std.json.decode<Obsidian>(std.sys.Fs.read_text("$home/$place/obsidian.json")?)? } catch {
+            std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => continue
+        }
+        for id in list.vaults.keys_view() {
+            if list.vaults.lookup(id) is .Some(v) && v.path.starts_with("/") && !found.contains(v.path) { found.push(v.path.clone()) }
+        }
+    }
+    found
+}
+
+/// Makes this the folder for all websites and returns it. Everything else in the settings stays.
+fn set_folder(wish: str, home: str) -> str needs { std.sys.Fs } fails { Failure } {
+    let wanted = js_trim(wish)
+    if wanted.contains("\n") || wanted.contains("\r") { fail Failure { message: "The name of a folder has only one line" } }
+    let line = "folder = $wanted"
+    let folder = read_rules(line, home)?[0].folder.clone()
+    // Only the last folder is new: a typing mistake further up should not make a whole path.
+    try { std.sys.Fs.create_dir(folder)? } catch {
+        std.sys.IoError { kind: .Exists, .. } => {}
+        std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "There is no folder ${folder[0..folder.rfind("/") ?? 0]}" }
+        std.sys.IoError { kind, .. } => fail Failure { message: "Could not make $folder: $kind" }
+    }
+    let _ = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => fail Failure { message: "This is no folder: $folder" } }
+    let place = "$home/.config/knips"
+    let text = try { std.sys.Fs.read_text("$place/config")? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => own(FIRST_SETTINGS)
+        std.sys.IoError { .. } | std.Malformed { .. } => fail Failure { message: "The settings are unreadable: $place/config" }
+    }
+    try {
+        std.sys.Fs.make_dir_all("$place/templates")?
+        // The file can be a link into a folder with all settings of the user.
+        std.sys.Fs.write(std.sys.Fs.resolve("$place/config") ?? "$place/config", std.bytes.of_str(with_folder(text, line)))?
+        if !std.sys.Fs.exists("$place/templates/default.md")? { std.sys.Fs.write("$place/templates/default.md", std.bytes.of_str(DEFAULT_TEMPLATE))? }
+    } catch {
+        std.sys.IoError { kind, path, .. } => fail Failure { message: "Could not write $path: $kind" }
+    }
+    folder
+}
+
+/// Replaces the folder for all websites, which stands above the first [section].
+priv fn with_folder(text: str, line: str) -> str {
+    let out: Vec<str> = []
+    let done = false
+    for raw in text.lines() {
+        let l = js_trim(raw)
+        if !done && l.starts_with("[") { out.push(own(line)); out.push(""); done = true }
+        if !done && l.starts_with("folder") && js_trim(l[6..]).starts_with("=") { out.push(own(line)); done = true } else { out.push(own(raw)) }
+    }
+    if !done { out.push(own(line)) }
+    "${std.text.join(out, "\n")}\n"
+}
+
+/// A web page could bring commands for Templater along. Those of the user's own template stay.
+fn Fields.break_commands(mut f: Fields) {
+    f.title = f.title.replace("<%", "<\\%")
+    f.url = f.url.replace("<%", "<\\%")
+    // These signs are left out of names later, which must not make a command of what is around them.
+    for sign in ["[", "]", "|", "#", "^"] { f.author = f.author.replace(sign, "") }
+    f.author = f.author.replace("<%", "<\\%")
+    f.published = f.published.replace("<%", "<\\%")
+    f.description = f.description.replace("<%", "<\\%")
+    f.site = f.site.replace("<%", "<\\%")
+    f.image = f.image.replace("<%", "<\\%")
+    f.language = f.language.replace("<%", "<\\%")
+    f.content = f.content.replace("<%", "<\\%")
+}
+
+/// Whether a plugin of this vault runs commands like <% … %> in every new note. In other vaults
+/// the text stays as it is. A link can lead into a vault or out of it, so both ways count.
+fn runs_commands(folder: str) -> bool needs { std.sys.Fs } { vault_runs(folder) || vault_runs(std.sys.Fs.resolve(folder) ?? "") }
+
+priv fn vault_runs(folder: str) -> bool needs { std.sys.Fs } {
+    let at: str = own(folder)
+    loop {
+        let text = std.sys.Fs.read_text("$at/.obsidian/plugins/templater-obsidian/data.json") ?? ""
+        if !text.is_empty() { return text.replace(" ", "").contains("\"trigger_on_file_creation\":true") }
+        let up = at.rfind("/") catch { NotFound => return false }
+        at = own(at[0..up])
+        continue()
+    }
+}

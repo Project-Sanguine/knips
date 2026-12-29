@@ -1,0 +1,44 @@
+# A tag like v1.9.0 builds the packages and puts them into a draft. A person publishes it.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+        with:
+          working-directory: host
+          cache: 'false'
+      # The page reader for the stores is linked with wasm-ld, which may only be there with a version in its name.
+      - run: command -v wasm-ld || sudo ln -s "$(ls /usr/bin/wasm-ld-* | sort -V | tail -1)" /usr/local/bin/wasm-ld
+      - run: npm ci
+      - run: tools/release.sh
+      - name: The tag names the version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./extension/manifest.json').version")"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "knips $GITHUB_REF_NAME" --notes "See CHANGELOG.md." dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,1208 @@
+/// Finds the footnotes of a page, however its site writes them, and turns them into one list at the
+/// end with links in both directions. Port of elements/footnotes.ts from defuddle
+/// (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+priv struct Footnote {
+    num: u64
+    /// The element that holds the text.
+    content: u32
+    id: str
+    /// Names of the places in the text that point here.
+    refs: Vec<str>
+}
+
+/// Collected footnotes, always ordered by number, one for each.
+priv struct Notes {
+    list: Vec<Footnote>
+    ids: Set<str>
+    /// The next free number while collecting.
+    count: u64
+}
+
+/// What to take out of the page at the end, and the references made so far.
+priv struct NoteWork {
+    gone: Vec<u32>
+    made: Set<u32>
+}
+
+const NOTE_LISTS: Names = names("ul ol blockquote")
+const NOTE_WRAPS: Names = names("p div li")
+const NOTE_MARKS: Names = names("span sup")
+
+const R_NOTE_TITLE: Rx = rx(r"^(foot\s*notes?|end\s*notes?|notes?|references?)$", "i")
+const R_NOTE_BACK: Rx = rx(r"^[\^\u21A9\u21A5\u2191\u21B5\u2934\u2935\u23CE]+$")
+const R_NOTE_MARK: Rx = rx(r"^\[?\(?(\d{1,4})\)?\]?$")
+const R_NOTE_CARET: Rx = rx(r"^[\s\^,.;]*$")
+const R_CITE_ANY: Rx = rx(r"(?:cite_note|cite_ref)-(.+)")
+const R_BIB: Rx = rx(r"bib\.bib(\d+)")
+const R_WIKIDOT: Rx = rx(r"^footnote-(\d+)$")
+const R_WIKIDOT_REF: Rx = rx(r"^footnoteref-(\d+)$")
+const R_WORD_REF: Rx = rx(r"^_ftnref(\d+)$")
+const R_GDOC: Rx = rx(r"^ftnt(\d+)$")
+const R_NOTE_NUMBER: Rx = rx(r"^\d+[.)]*\s*$")
+const R_NOTE_NUMBERED: Rx = rx(r"^\d+\.\s*")
+
+const Q_NOTE_BOX: Query = query("div[class*=\"footnote\" i], section[class*=\"footnote\" i], aside[class*=\"footnote\" i], div[id*=\"footnote\" i], section[id*=\"footnote\" i], aside[id*=\"footnote\" i]")
+const Q_IMG_BR: Query = query("img, br")
+const Q_FRAGMENT_LINK: Query = query("a[href*=\"#\"]")
+const Q_ANCHOR: Query = query("a[id], a[name]")
+const Q_ANCHOR_ID: Query = query("a[id]")
+const Q_ANCHOR_NAME: Query = query("a[name]")
+
+const Q_WD_FOOTER: Query = query("div.footnotes-footer")
+const Q_WD_NOTE: Query = query("div.footnote-footer")
+const Q_DEF: Query = query("div.footnote-definition")
+const Q_DEFS: Query = query("div.footnote-definitions")
+const Q_DEF_LABEL: Query = query("sup.footnote-definition-label")
+const Q_DEF_SUP: Query = query("sup[id]")
+const Q_DEF_BODY: Query = query(".footnote-body")
+const Q_EASY: Query = query("ol.easy-footnotes-wrapper")
+const Q_EASY_ITEM: Query = query("li.easy-footnote-single")
+const Q_EASY_ID: Query = query("span[id^=\"easy-footnote-bottom-\"]")
+const Q_EASY_TOP: Query = query("a.easy-footnote-to-top")
+const Q_EASY_ADJUST: Query = query("span.easy-footnote-margin-adjust")
+const Q_TEXI: Query = query("div.footnotes-segment")
+const Q_TEXI_HEAD: Query = query("h5.footnote-body-heading")
+const Q_SUBSTACK: Query = query("div.footnote[data-component-name=\"FootnoteToDOM\"]")
+const Q_SUBSTACK_NUMBER: Query = query("a.footnote-number")
+const Q_SUBSTACK_CONTENT: Query = query(".footnote-content")
+const Q_NOTE_ITEM: Query = query("li, div[role=\"listitem\"]")
+const Q_CITATIONS: Query = query(".citations")
+const Q_CITATION_CONTENT: Query = query(".citation-content")
+
+const Q_TYPED_NOTE: Query = query("p[data-type=\"footnote\"][id]")
+const Q_NOTE_HOLDER: Query = query("div, section, aside, footer, ol, ul")
+const Q_NOTE_PART: Query = query("li, p, div")
+const Q_WORD_BACK: Query = query("a[href*=\"#_ftnref\"]")
+const Q_WORD_BACK_LOOSE: Query = query("a[href*=\"_ftnref\"]")
+const Q_GDOC: Query = query("p[id^=\"ftnt\"]")
+const Q_GDOC_BACK: Query = query("a[href*=\"#ftnt_ref\"]")
+const Q_CLASS_NOTE: Query = query("p.footnote")
+const Q_P_DIV: Query = query("p, div")
+
+const Q_SIDENOTE_BOX: Query = query("span.footnote-container, span.sidenote-container, span.inline-footnote")
+const Q_SIDENOTE_TEXT: Query = query("span.footnote, span.sidenote, span.footnoteContent")
+const Q_FOOTREF: Query = query("label.footref")
+const Q_FOOTDEF: Query = query(".footdef")
+const Q_SIDENOTE: Query = query("span.sidenote")
+const Q_HIDDEN_NOTE: Query = query("span[data-definition]")
+const Q_ASIDE_ID: Query = query("aside[id]")
+const Q_COLUMN: Query = query(".sidenotes-column")
+const Q_COLUMN_NOTE: Query = query(".sidenote[id]")
+const Q_COLUMN_ID: Query = query(".sidenote__id")
+const Q_ASIDE_LIST: Query = query("aside > ol[start]")
+const Q_LTX_NOTE: Query = query("span.ltx_note.ltx_role_footnote")
+const Q_LTX_CONTENT: Query = query(".ltx_note_content")
+const Q_LTX_LABEL: Query = query(".ltx_note_mark, .ltx_tag_note")
+const Q_LTX_MARK: Query = query(".ltx_note_mark")
+
+/// The ways a reference names its footnote; the first that fits an element counts.
+/// ref_target goes by these numbers.
+const Q_BY_SITE: Vec<Query> = [
+    query("sup.footnoteref"), // 0
+    query("a[id^=\"ref-link\"]"), // 1
+    query("a[role=\"doc-biblioref\"]"), // 2
+    query("a.footnote-anchor, span.footnote-hovercard-target a"), // 3
+    query("sup.reference"), // 4
+    query("sup[id^=\"fnref:\"], span[id^=\"fnref:\"]"), // 5
+    query("sup[id^=\"fnr\"]"), // 6
+    query("sup.footnote-reference"), // 7
+    query("span.footnote-reference"), // 8
+    query("span.footnote-link"), // 9
+    query("a.citation"), // 10
+    query("a[id^=\"fnref\"]"), // 11
+    query("a[data-type=\"noteref\"]"), // 12
+]
+const Q_WIKIDOT_LINK: Query = query("a[id^=\"footnoteref-\"]")
+const Q_CITE: Query = query("cite.ltx_cite")
+const Q_MADE_REF: Query = query("[id^=\"fnref:\"]")
+const Q_RAISED: Query = query("sup, span.footnote-ref")
+
+/// Footnotes outside of the article come into it, if they are under a heading that says so.
+fn Dom.adopt_notes(mut d: Dom, main: u32) {
+    let body = d.body()
+    if body == NONE || main == body { return }
+    for n in d.all(body, Q_NOTE_BOX) {
+        if d.contains(main, n) || d.contains(n, main) { continue }
+        if d.has_note_title(n) { d.append(main, n) }
+    }
+}
+
+priv fn Dom.has_note_title(d: Dom, n: u32) -> bool {
+    let h = d.first_of(n, Q_HEADING)
+    h != NONE && d.is_note_title(h)
+}
+
+priv fn Dom.is_note_title(d: Dom, n: u32) -> bool {
+    let s = d.text_of(n)
+    R_NOTE_TITLE.test(js_trim(s))
+}
+
+fn Dom.tidy_notes(mut d: Dom, main: u32) fails { Refuse } {
+    let w = NoteWork { gone: [], made: Set.new() }
+    let side = d.inline_sidenotes(main, mut w)?
+    let notes = d.hidden_notes(main, side.next_number(), mut w)?
+    let found = d.collect_notes(main, mut w)?
+    notes.merge(found, side)?
+    let column = d.column_notes(main)?
+    notes.merge(column, side)?
+    let asides = d.aside_notes(main)?
+    notes.merge(asides, side)?
+    d.link_notes(main, mut notes, mut w)
+
+    // Both kinds in one list; on the same number the ordinary footnote counts.
+    for n in side.list { if notes.at(n.num) is .None { notes.put(Footnote { num: n.num, content: n.content, id: own(n.id), refs: n.refs.clone() })? } }
+    d.latexml_notes(main, mut notes, mut w)?
+    let list = d.new_el(T_OL)
+    for n in notes.list { let li = d.note_item(n); d.append(list, li) }
+    d.remove_all(main, Q_NOTE_LIST)
+    for n in w.gone { d.remove(n) }
+    d.drop_edge_dividers(main)
+    if d.first(list) == NONE { return }
+    let box = d.new_el(T_DIV)
+    d.set_attr(box, A_ID, "footnotes")
+    d.append(box, list)
+    d.append(main, box)
+}
+
+// --- The collection ---
+
+priv fn no_notes() -> Notes { Notes { list: [], ids: Set.new(), count: 1 } }
+
+priv fn Notes.at(s: Notes, num: u64) -> Option<u64> {
+    let i = s.list.len()
+    while i > 0 {
+        i -= 1
+        if s.list[i].num == num { return .Some(i) }
+        if s.list[i].num < num { return .None }
+    }
+    .None
+}
+
+/// Adds a note at the place of its number; one with the same number goes.
+priv fn Notes.put(mut s: Notes, move n: Footnote) fails { Refuse } {
+    if n.num > 999_999_999 { fail Refuse { why: "footnote with a huge number" } }
+    if s.at(n.num) is .Some(i) { s.list[i] = n; return }
+    s.list.push(n)
+    let i = s.list.len() - 1
+    while i > 0 && s.list[i - 1].num > s.list[i].num { s.list.swap(i - 1, i); i -= 1 }
+}
+
+priv fn Notes.next_number(s: Notes) -> u64 {
+    if s.list.is_empty() { 1 } else { s.list[s.list.len() - 1].num + 1 }
+}
+
+/// Takes a footnote in unless its name is empty or known.
+priv fn Notes.add(mut s: Notes, id: str, content: u32, num: Option<u64>) fails { Refuse } {
+    if id.is_empty() || s.ids.contains(id) { return }
+    s.ids.insert(own(id))
+    let key = num ?? s.count
+    s.put(Footnote { num: key, content, id: own(id), refs: [] })?
+    if key >= s.count { s.count = key + 1 }
+}
+
+/// Every way of collecting counts from 1, so a note whose number is taken goes to the end. One with
+/// a known name is the same note again.
+priv fn Notes.merge(mut s: Notes, from: Notes, reserved: Notes) fails { Refuse } {
+    let ids: Set<str> = Set.new()
+    for n in s.list { ids.insert(js_lower(n.id)) }
+    for n in from.list {
+        let id = js_lower(n.id)
+        if ids.contains(id) { continue }
+        let num = n.num
+        if s.at(num).is_some() || reserved.at(num).is_some() { num = std.num.max(s.next_number(), reserved.next_number()) }
+        s.put(Footnote { num, content: n.content, id: own(n.id), refs: n.refs.clone() })?
+        ids.insert(id)
+    }
+}
+
+// --- Small helpers ---
+
+/// The part of a link after the last #, or all of it without one.
+priv fn Dom.fragment_of(d: Dom, n: u32) -> str {
+    if n == NONE { return "" }
+    js_lower(after_last(d.attr(n, A_HREF), '#'))
+}
+
+priv fn after_last(s: str, sign: u8) -> view str {
+    let i = s.len()
+    while i > 0 && s.byte(i - 1) != sign { i -= 1 }
+    s[i..]
+}
+
+priv fn without(s: str, part: str) -> str {
+    let at = s.find(part) catch { _ => return own(s) }
+    "${s[0..at]}${s[at + part.len()..]}"
+}
+
+priv fn Dom.trim_start(mut d: Dom, n: u32) {
+    let k = d.first(n)
+    if !d.is_text(k) { return }
+    let s = own(d.data(k))
+    let from = trim_from(s)
+    if from > 0 { d.set_data(k, own(s[from..])) }
+}
+
+/// A new <div> around a copy of the element.
+priv fn Dom.boxed(mut d: Dom, n: u32) -> u32 {
+    let box = d.new_el(T_DIV)
+    d.append(box, n)
+    box
+}
+
+/// The number of a text that is nothing else; 0 for all other texts.
+priv fn note_number(s: str) -> u64 fails { Refuse } {
+    if !is_note_number(s) { return 0 }
+    if s.len() > 9 { fail Refuse { why: "footnote with a huge number" } }
+    digits(s)
+}
+
+fn is_note_number(s: str) -> bool { !s.is_empty() && !s.starts_with("0") && all_digits(s) }
+
+priv fn Dom.is_backlink(d: Dom, n: u32) -> bool {
+    if d.tag(n) != T_A { return false }
+    if d.has_class(n, "footnote-backref") || d.attr(n, A_HREF).starts_with("#cite_ref-") { return true }
+    let s = d.trimmed(n)
+    if s.contains("\u{fe0e}") || s.contains("\u{fe0f}") { s = s.replace("\u{fe0e}", "").replace("\u{fe0f}", "") }
+    R_NOTE_BACK.test(s)
+}
+
+priv fn Dom.remove_backlinks(mut d: Dom, n: u32) {
+    for a in d.tagged(n, T_A) {
+        if !d.is_backlink(a) { continue }
+        let p = d.parent_el(a)
+        d.remove(if p != NONE && d.tag(p) == T_SUP && d.count_els(p) == 1 { p } else { a })
+    }
+    while d.is_text(d.first(n)) {
+        let s = d.data(d.first(n))
+        if !s.contains("^") || !R_NOTE_CARET.test(s) { break }
+        d.remove(d.first(n))
+    }
+    while d.is_text(d.last(n)) && is_blank(d.data(d.last(n))) { d.remove(d.last(n)) }
+}
+
+/// <b><sup>1</sup> text</b>
+priv fn Dom.is_bold_mark(d: Dom, n: u32) -> bool {
+    let f = d.first(n)
+    (d.tag(n) == T_B || d.tag(n) == T_STRONG) && d.is_el(f) && d.tag(f) == T_SUP
+}
+
+/// The number a paragraph starts with, if it is raised or bold; otherwise 0.
+priv fn Dom.leading_number(d: Dom, n: u32) -> u64 fails { Refuse } {
+    let f = d.first(n)
+    if !d.is_el(f) { return 0 }
+    if d.is_bold_mark(f) { f = d.first(f) }
+    if d.tag(f) != T_SUP && d.tag(f) != T_STRONG { return 0 }
+    note_number(d.trimmed(f))?
+}
+
+/// A copy of the paragraph without its number.
+priv fn Dom.without_mark(mut d: Dom, n: u32) -> u32 {
+    let c = d.duplicate(n, true)
+    let mark = d.first_el(c)
+    if mark != NONE {
+        if d.is_bold_mark(mark) {
+            d.remove(d.first_el(mark))
+            d.trim_start(mark)
+        } else {
+            d.remove(mark)
+            d.trim_start(c)
+        }
+    }
+    d.boxed(c)
+}
+
+/// The name of the first anchor in an element.
+priv fn Dom.anchor_name(d: Dom, n: u32) -> str {
+    let a = d.first_of(n, Q_ANCHOR)
+    if a == NONE { return "" }
+    js_lower(if d.attr(a, A_ID).is_empty() { d.attr(a, A_NAME) } else { d.attr(a, A_ID) })
+}
+
+// --- Footnotes in lists ---
+
+priv fn Dom.collect_notes(mut d: Dom, main: u32, mut w: NoteWork) -> Notes fails { Refuse } {
+    let s = no_notes()
+    for list in d.all(main, Q_NOTE_LIST) { d.collect_list(main, list, mut s, mut w)? }
+    if s.count == 1 { d.typed_notes(main, mut s, mut w)? }
+    if s.count == 1 { d.linked_notes(main, mut s, mut w)? }
+    if s.count == 1 { d.word_notes(main, mut s, mut w)? }
+    if s.count == 1 { d.gdoc_notes(main, mut s, mut w)? }
+    if s.count == 1 { d.section_notes(main, mut s, mut w)? }
+    if s.count == 1 { d.loose_notes(main, mut s, mut w)? }
+    if s.count == 1 {
+        for p in d.all(main, Q_CLASS_NOTE) {
+            let num = d.leading_number(p)?
+            if num == 0 { continue }
+            let content = d.without_mark(p)
+            s.add("$num", content, .None)?
+            w.gone.push(p)
+        }
+    }
+    if s.count == 1 { d.broken_notes(main, mut s, mut w)? }
+    s
+}
+
+priv fn Dom.collect_list(mut d: Dom, main: u32, list: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    if d.matches(list, Q_WD_FOOTER) {
+        for n in d.all(list, Q_WD_NOTE) {
+            let id = if R_WIKIDOT.find(d.attr(n, A_ID)) is .Some(f) { own(f.group(d.attr(n, A_ID), 1)) } else { continue }
+            if s.ids.contains(id) { continue }
+            let c = d.duplicate(n, true)
+            d.remove_first(c, Q_LINK)
+            d.trim_wikidot(c)
+            let box = d.new_el(T_DIV)
+            let inner = d.reparse(d.kids(c))?
+            d.append(box, inner)
+            s.add(id, box, .None)?
+        }
+        return
+    }
+    let p = d.parent_el(list)
+    let in_defs = p != NONE && d.matches(p, Q_DEFS)
+    if d.matches(list, Q_DEF) && !in_defs {
+        let c = d.duplicate(list, true)
+        d.remove_first(c, Q_DEF_LABEL)
+        s.add(js_lower(d.attr(list, A_ID)), c, .None)?
+        return
+    }
+    if d.matches(list, Q_DEFS) {
+        for n in d.all(list, Q_DEF) {
+            let mark = d.first_of(n, Q_DEF_SUP)
+            let text = d.first_of(n, Q_DEF_BODY)
+            if mark == NONE || text == NONE { continue }
+            let c = d.duplicate(text, true)
+            s.add(js_lower(d.attr(mark, A_ID)), c, .None)?
+        }
+        if p != NONE && p != main && d.has_class(p, "footnotes") { w.gone.push(p) }
+        return
+    }
+    if d.matches(list, Q_EASY) {
+        for n in d.all(list, Q_EASY_ITEM) {
+            let mark = d.first_of(n, Q_EASY_ID)
+            if mark == NONE { continue }
+            let c = d.duplicate(n, true)
+            d.remove_first(c, Q_EASY_ID)
+            d.remove_first(c, Q_EASY_TOP)
+            s.add(js_lower(d.attr(mark, A_ID)), c, .None)?
+        }
+        for n in d.all(main, Q_EASY_ADJUST) { w.gone.push(n) }
+        return
+    }
+    if d.matches(list, Q_TEXI) {
+        for h in d.all(list, Q_TEXI_HEAD) {
+            let a = d.first_of(h, Q_ANCHOR_ID)
+            let id = if a == NONE { "" } else { js_lower(d.attr(a, A_ID)) }
+            if id.is_empty() { continue }
+            let box = d.new_el(T_DIV)
+            let k = d.next_el(h)
+            while k != NONE && !d.matches(k, Q_TEXI_HEAD) {
+                if d.has_text(k) || d.any(k, Q_IMG_BR) { let c = d.duplicate(k, true); d.append(box, c) }
+                k = d.next_el(k)
+            }
+            s.add(id, box, .None)?
+        }
+        w.gone.push(list)
+        return
+    }
+    if d.matches(list, Q_SUBSTACK) {
+        let a = d.first_of(list, Q_SUBSTACK_NUMBER)
+        let content = d.first_of(list, Q_SUBSTACK_CONTENT)
+        if a != NONE && content != NONE { s.add(js_lower(without(d.attr(a, A_ID), "footnote-")), content, .None)? }
+        return
+    }
+    for li in d.all(list, Q_NOTE_ITEM) {
+        let c = d.first_of(li, Q_CITATIONS)
+        if c != NONE && js_lower(d.attr(c, A_ID)).starts_with("r") {
+            let text = d.first_of(c, Q_CITATION_CONTENT)
+            s.add(js_lower(d.attr(c, A_ID)), if text != NONE { text } else { li }, .None)?
+        } else { s.add(d.item_name(li), li, .None)? }
+    }
+}
+
+priv fn Dom.item_name(d: Dom, li: u32) -> str {
+    let id = js_lower(d.attr(li, A_ID))
+    for start in ["bib.bib", "fn:", "fn"] { if id.starts_with(start) { return own(id[start.len()..]) } }
+    if d.has(li, A_DATA_COUNTER) {
+        let v = d.attr(li, A_DATA_COUNTER)
+        let to = if v.ends_with(".") { v.len() - 1 } else { v.len() }
+        return js_lower(v[0..to])
+    }
+    let last = after_last(id, '/')
+    if R_CITE_NOTE.find(last) is .Some(f) { return own(f.group(last, 1)) }
+    id
+}
+
+/// Takes the ". " after the number away, and the blanks around the text.
+priv fn Dom.trim_wikidot(mut d: Dom, n: u32) {
+    d.join_texts(n)
+    if d.is_text(d.first(n)) {
+        let s = own(d.data(d.first(n)))
+        let i = plain_from(s)
+        if i < s.len() && s.byte(i) == '.' { let rest: view str = s[i + 1..]; i += 1 + plain_from(rest) }
+        if i == s.len() { d.remove(d.first(n)) } else { d.set_data(d.first(n), own(s[i..])) }
+    }
+    if d.is_text(d.last(n)) {
+        let s = own(d.data(d.last(n)))
+        let to = plain_to(s)
+        if to == 0 { d.remove(d.last(n)) } else { d.set_data(d.last(n), own(s[0..to])) }
+    }
+}
+
+/// Where the text starts. Protected blanks count as text, because in HTML they are entities.
+priv fn plain_from(s: str) -> u64 {
+    let to = trim_from(s)
+    let i: u64 = 0
+    while i < to {
+        let c = std.text.decode_char(s, i)
+        if c.c == 0xa0 { return i }
+        i += c.len
+    }
+    to
+}
+
+/// Where it ends, in the same way.
+priv fn plain_to(s: str) -> u64 {
+    let to: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        i += c.len
+        if c.c == 0xa0 || !js_space(c.c) { to = i }
+    }
+    to
+}
+
+// --- Footnotes without a list ---
+
+/// O'Reilly's books: <p data-type="footnote" id="…"><sup><a href="#…">1</a></sup> text</p>
+priv fn Dom.typed_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    for n in d.all(main, Q_TYPED_NOTE) {
+        let id = js_lower(d.attr(n, A_ID))
+        if id.is_empty() { continue }
+        let c = d.duplicate(n, true)
+        let mark = d.first_el(c)
+        if mark != NONE && d.tag(mark) == T_SUP && d.any(mark, Q_FRAGMENT_LINK) {
+            d.remove(mark)
+            d.trim_start(c)
+        }
+        let box = d.boxed(c)
+        s.add(id, box, .None)?
+        w.gone.push(n)
+    }
+}
+
+@derive(Copy)
+priv struct NotePart { n: u32, target: u64 }
+
+/// Links that are only a number, and the places they lead to in one part of the page.
+priv fn Dom.linked_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    let targets: Vec<str> = []
+    let known_targets: Map<str, u64> = Map.new()
+    let links: Vec<NotePart> = []
+    for a in d.all(main, Q_FRAGMENT_LINK) {
+        if !R_NOTE_MARK.test(d.trimmed(a)) { continue }
+        let f = d.fragment_of(a)
+        if f.is_empty() { continue }
+        if !known_targets.contains(f) { known_targets.insert(own(f), targets.len()); targets.push(own(f)) }
+        links.push(NotePart { n: a, target: known_targets.get_cloned(f) ?? 0 })
+    }
+    if targets.len() < 2 { return }
+
+    let parts: Vec<NotePart> = []
+    for n in d.all(main, Q_NOTE_PART) {
+        let id = if d.attr(n, A_ID).is_empty() { d.anchor_name(n) } else { js_lower(d.attr(n, A_ID)) }
+        if known_targets.get_cloned(id) is .Some(t) { parts.push(NotePart { n, target: t }) }
+    }
+    if parts.is_empty() { return }
+    let best = NONE
+    let most: u64 = 2
+    for box in d.all(main, Q_NOTE_HOLDER) {
+        let c = d.parts_in(box, parts).len()
+        if c >= most { most = c; best = box }
+    }
+    if best == NONE { return }
+
+    // Three quarters of the links from outside must lead here; otherwise they are references to
+    // formulas or theorems.
+    let order = d.parts_in(best, parts)
+    let outside: u64 = 0
+    let fitting: u64 = 0
+    for t in 0..targets.len() {
+        let back = false
+        for l in links { if l.target == t && d.contains(best, l.n) { back = true; break } }
+        if back { continue }
+        outside += 1
+        for p in order { if p.target == t { fitting += 1; break } }
+    }
+    if fitting >= std.num.max(2, (outside * 3 + 3) / 4) { w.gone.push(best) }
+
+    for p in order {
+        let id = own(targets[p.target])
+        if s.ids.contains(id) { continue }
+        let c = d.duplicate(p.n, true)
+        for a in d.all(c, Q_ANCHOR_ID) {
+            if d.attr(a, A_ID) != id { continue }
+            let t = d.trimmed(a)
+            if t.is_empty() || R_NOTE_NUMBER.test(t) { d.remove(a) }
+            break
+        }
+        let a = d.first_of(c, Q_ANCHOR_NAME)
+        if a != NONE && js_lower(d.attr(a, A_NAME)) == id { d.remove(a) }
+        if d.is_text(d.first(c)) {
+            let t = R_NOTE_NUMBERED.replace_first(d.data(d.first(c)), "")
+            d.set_data(d.first(c), own(t[trim_from(t)..]))
+        }
+        let box = d.new_el(T_DIV)
+        if d.tag(c) == T_LI { d.move_kids(c, box) } else { d.append(box, c) }
+        let k = d.next_el(p.n)
+        while k != NONE && d.attr(k, A_ID).is_empty() {
+            if known_targets.contains(d.anchor_name(k)) { break }
+            let more = d.duplicate(k, true)
+            d.append(box, more)
+            k = d.next_el(k)
+        }
+        s.add(id, box, .None)?
+    }
+}
+
+/// The parts inside a container, the first for each target.
+priv fn Dom.parts_in(d: Dom, box: u32, parts: Vec<NotePart>) -> Vec<NotePart> {
+    let v: Vec<NotePart> = []
+    for p in parts {
+        if p.n == box || !d.contains(box, p.n) { continue }
+        let seen = false
+        for q in v { if q.target == p.target { seen = true; break } }
+        if !seen { v.push(p) }
+    }
+    v
+}
+
+@derive(Copy)
+priv struct NumberedNote { num: u64, n: u32 }
+
+priv fn by_number(mut v: Vec<NumberedNote>) { v.sort_by { a, b => a.num.cmp(b.num) } }
+
+/// Word: the text of a footnote links back to #_ftnref1.
+priv fn Dom.word_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    let links = d.all(main, Q_WORD_BACK)
+    if links.len() < 2 { return }
+    let pairs: Vec<NumberedNote> = []
+    for a in links {
+        let id = d.fragment_of(a)
+        if R_WORD_REF.find(id) is .Some(f) { pairs.push(NumberedNote { num: digits(f.group(id, 1)), n: a }) }
+    }
+    by_number(mut pairs)
+    for p in pairs {
+        let id = "_ftn${p.num}"
+        if s.ids.contains(id) { continue }
+        let box = d.parent_el(p.n)
+        while box != NONE && box != main && !NOTE_WRAPS.has(d.tag(box)) { box = d.parent_el(box) }
+        if box == NONE || box == main { continue }
+        let c = d.duplicate(box, true)
+        let a = d.first_of(c, Q_WORD_BACK_LOOSE)
+        if a != NONE { let up = d.up_to(a, T_SUP); d.remove(if up != NONE { up } else { a }) }
+        let content = d.boxed(c)
+        s.add(id, content, .Some(p.num))?
+        w.gone.push(box)
+    }
+}
+
+/// Google Docs: <p id="ftnt1"><a href="#ftnt_ref1">[1]</a> text</p>
+priv fn Dom.gdoc_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    let pairs: Vec<NumberedNote> = []
+    for p in d.all(main, Q_GDOC) {
+        let id = d.attr(p, A_ID)
+        if R_GDOC.find(id) is .Some(f) { pairs.push(NumberedNote { num: digits(f.group(id, 1)), n: p }) }
+    }
+    if pairs.len() < 2 { return }
+    by_number(mut pairs)
+    for p in pairs {
+        let id = "ftnt${p.num}"
+        if s.ids.contains(id) { continue }
+        let c = d.duplicate(p.n, true)
+        d.remove_first(c, Q_GDOC_BACK)
+        let content = d.boxed(c)
+        s.add(id, content, .Some(p.num))?
+        w.gone.push(p.n)
+        let up = d.parent_el(p.n)
+        if up != NONE && up != main && d.tag(up) == T_DIV && d.count_els(up) == 1 { w.gone.push(up) }
+    }
+    let first = pairs[0].n
+    let up = d.parent_el(first)
+    let before = d.prev_el(if up != NONE && up != main && d.tag(up) == T_DIV { up } else { first })
+    if before != NONE && HEADINGS.has(d.tag(before)) && d.is_note_title(before) { w.gone.push(before) }
+}
+
+/// A section with "footnote" in its class and a heading such as "Notes".
+priv fn Dom.section_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    for box in d.all(main, Q_NOTE_BOX) {
+        if !d.has_note_title(box) { continue }
+        if !d.section_paragraphs(box, mut s, mut w)? && !d.section_list(box, mut s)? { continue }
+        w.gone.push(box)
+        return
+    }
+}
+
+priv fn Dom.section_paragraphs(mut d: Dom, box: u32, mut s: Notes, mut w: NoteWork) -> bool fails { Refuse } {
+    let list: Vec<NumberedNote> = []
+    let numbered: Set<u32> = Set.new()
+    for p in d.tagged(box, T_P) {
+        let num = d.leading_number(p)?
+        if num > 0 { list.push(NumberedNote { num, n: p }); numbered.insert(p) }
+    }
+    for p in list {
+        let content = d.without_mark(p.n)
+        let k = d.next_el(p.n)
+        while k != NONE && !numbered.contains(k) {
+            if d.has_text(k) { let c = d.duplicate(k, true); d.append(content, c) }
+            w.gone.push(k)
+            k = d.next_el(k)
+        }
+        s.add("${p.num}", content, .None)?
+        w.gone.push(p.n)
+    }
+    !list.is_empty()
+}
+
+priv fn Dom.section_list(mut d: Dom, box: u32, mut s: Notes) -> bool fails { Refuse } {
+    let ol = d.tagged(box, T_OL)
+    if ol.is_empty() { return false }
+    let i: u64 = 0
+    for li in d.kid_els(ol[0]) {
+        if d.tag(li) != T_LI { continue }
+        i += 1
+        let id = js_lower(d.attr(li, A_ID))
+        let c = d.duplicate(li, true)
+        s.add(if id.is_empty() { "$i" } else { id }, c, .None)?
+    }
+    i > 0
+}
+
+/// Numbered paragraphs at the end, with the same numbers raised in the text.
+priv fn Dom.loose_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    let gone: Vec<u32> = []
+    let list = d.loose_paragraphs(main, mut gone)?
+    if list.is_empty() { return }
+    for i in 0..list.len() {
+        let content = d.without_mark(list[i].n)
+        let next = if i + 1 < list.len() { list[i + 1].n } else { NONE }
+        let k = d.next_el(list[i].n)
+        while k != NONE && k != next && gone.contains(k) {
+            let c = d.duplicate(k, true)
+            d.append(content, c)
+            k = d.next_el(k)
+        }
+        s.add("${list[i].num}", content, .None)?
+    }
+    for n in gone { w.gone.push(n) }
+}
+
+priv fn Dom.loose_paragraphs(d: Dom, main: u32, mut gone: Vec<u32>) -> Vec<NumberedNote> fails { Refuse } {
+    let all = d.tagged(main, T_P)
+    if !d.any(main, Q_SUP) { return [] }
+    let box = if all.is_empty() { main } else { d.parent_el(all[all.len() - 1]) }
+    let kids = d.kid_els(if box == NONE { main } else { box })
+
+    // After the last line.
+    let i = kids.len()
+    while i > 0 && d.tag(kids[i - 1]) != T_HR { i -= 1 }
+    if i > 0 {
+        let v: Vec<NumberedNote> = []
+        for k in kids[i..] { let num = d.leading_number(k)?; if num > 0 { v.push(NumberedNote { num, n: k }) } }
+        if v.len() >= 2 && d.are_cited(main, v)? {
+            for k in kids[i - 1..] { gone.push(k) }
+            return v
+        }
+    }
+
+    // The last paragraphs, perhaps with lists and quotes between them.
+    let v: Vec<NumberedNote> = []
+    let from = kids.len()
+    i = kids.len()
+    while i > 0 {
+        i -= 1
+        if NOTE_LISTS.has(d.tag(kids[i])) { continue }
+        if d.tag(kids[i]) != T_P { break }
+        let num = d.leading_number(kids[i])?
+        if num == 0 { break }
+        v.push(NumberedNote { num, n: kids[i] })
+        from = i
+    }
+    if v.len() >= 2 && d.are_cited(main, v)? {
+        let order: Vec<NumberedNote> = []
+        for k in 0..v.len() { order.push(v[v.len() - 1 - k]) }
+        let before = d.prev_el(order[0].n)
+        if before != NONE && HEADINGS.has(d.tag(before)) && d.is_note_title(before) { gone.push(before) }
+        for k in kids[from..] { gone.push(k) }
+        return order
+    }
+
+    // Anywhere in the second half.
+    v = []
+    for p in all[all.len() / 2..] { let num = d.leading_number(p)?; if num > 0 { v.push(NumberedNote { num, n: p }) } }
+    if v.len() < 2 || !d.are_cited(main, v)? { return [] }
+    for p in v { gone.push(p.n) }
+    v
+}
+
+/// Whether at least two of the numbers also stand raised elsewhere in the text.
+priv fn Dom.are_cited(d: Dom, main: u32, list: Vec<NumberedNote>) -> bool fails { Refuse } {
+    let first: u64 = 0
+    for n in d.tagged(main, T_SUP) {
+        let inside = false
+        for p in list { if d.contains(p.n, n) { inside = true; break } }
+        if inside || d.any(n, Q_LINK) { continue }
+        let num = note_number(d.trimmed(n))?
+        if num == 0 || num == first { continue }
+        for p in list {
+            if p.num != num { continue }
+            if first > 0 { return true }
+            first = num
+            break
+        }
+    }
+    false
+}
+
+/// Several footnotes in one block, separated by line breaks, each starting with a named anchor.
+priv fn Dom.broken_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    let targets: Set<str> = Set.new()
+    for a in d.all(main, Q_ANCHOR_LINK) {
+        if !R_NOTE_MARK.test(d.trimmed(a)) { continue }
+        let f = d.fragment_of(a)
+        if !f.is_empty() { targets.insert(f) }
+    }
+    if targets.len() < 2 { return }
+    for block in d.all(main, Q_P_DIV) {
+        if !d.any(block, Q_BR) { continue }
+        let ids: Vec<str> = []
+        let texts: Vec<Vec<u32>> = []
+        let run: Vec<u32> = []
+        let kids = d.kids(block)
+        for i in 0..kids.len() + 1 {
+            if i < kids.len() && !(d.is_el(kids[i]) && d.tag(kids[i]) == T_BR) { run.push(kids[i]); continue }
+            let a = d.leading_anchor(run)
+            if a != NONE {
+                let id = js_lower(if d.attr(a, A_NAME).is_empty() { d.attr(a, A_ID) } else { d.attr(a, A_NAME) })
+                if targets.contains(id) {
+                    let rest: Vec<u32> = []
+                    for k in run { if k != a { rest.push(k) } }
+                    ids.push(id)
+                    texts.push(rest)
+                }
+            }
+            run = []
+        }
+        if ids.len() < 2 { continue }
+        for i in 0..ids.len() {
+            let box = d.new_el(T_DIV)
+            for k in texts[i] { let c = d.duplicate(k, true); d.append(box, c) }
+            d.remove_backlinks(box)
+            d.trim_start(box)
+            s.add(ids[i], box, .None)?
+        }
+        w.gone.push(block)
+        let before = d.prev_el(block)
+        if before != NONE && d.tag(before) == T_HR { w.gone.push(before) }
+        return
+    }
+}
+
+priv fn Dom.leading_anchor(d: Dom, nodes: Vec<u32>) -> u32 {
+    for n in nodes {
+        if d.is_text(n) { if is_blank(d.data(n)) { continue } else { return NONE } }
+        if !d.is_el(n) { continue }
+        if d.tag(n) != T_A || !(d.has(n, A_NAME) || !d.attr(n, A_ID).is_empty()) { return NONE }
+        return n
+    }
+    NONE
+}
+
+// --- Footnotes beside the text ---
+
+/// A new reference to a footnote.
+priv fn Dom.note_ref(mut d: Dom, num: u64, id: str, mut w: NoteWork) -> u32 {
+    let sup = d.new_el(T_SUP)
+    d.set_attr(sup, A_ID, id)
+    let a = d.new_el(T_A)
+    d.set_attr(a, A_HREF, "#fn:$num")
+    d.set_text(a, "$num")
+    d.append(sup, a)
+    w.made.insert(sup)
+    sup
+}
+
+priv fn ref_name(num: u64, count: u64) -> str { if count > 0 { "fnref:$num-${count + 1}" } else { "fnref:$num" } }
+
+priv fn Dom.is_toggle(d: Dom, n: u32) -> bool { n != NONE && d.tag(n) == T_INPUT && d.has_class(n, "footref-toggle") }
+
+/// Notes that stand in the text where they belong.
+priv fn Dom.inline_sidenotes(mut d: Dom, main: u32, mut w: NoteWork) -> Notes fails { Refuse } {
+    let s = no_notes()
+    let boxes = d.all(main, Q_SIDENOTE_BOX)
+    if !boxes.is_empty() {
+        for box in boxes {
+            let text = d.first_of(box, Q_SIDENOTE_TEXT)
+            if text == NONE { continue }
+            let num = s.count
+            let c = d.duplicate(text, true)
+            s.add("$num", c, .None)?
+            s.list[num - 1].refs.push(ref_name(num, 0))
+            let r = d.note_ref(num, ref_name(num, 0), mut w)
+            d.replace(box, r)
+        }
+        return s
+    }
+    let labels = d.all(main, Q_FOOTREF)
+    if labels.is_empty() {
+        // The same text is in the list of footnotes.
+        d.remove_all(main, Q_SIDENOTE)
+        return s
+    }
+    for label in labels {
+        let note = d.next_el(label)
+        if d.is_toggle(note) { note = d.next_el(note) }
+        if note == NONE || d.tag(note) != T_SPAN || !d.has_class(note, "sidenote") { continue }
+        let num = s.count
+        let c = d.duplicate(note, true)
+        let mark = d.first_of(c, Q_SUP)
+        if mark != NONE && d.first(c) == mark { d.remove(mark) }
+        s.add("$num", c, .None)?
+        s.list[num - 1].refs.push(ref_name(num, 0))
+        let r = d.note_ref(num, ref_name(num, 0), mut w)
+        if d.is_toggle(d.next_el(label)) { d.remove(d.next_el(label)) }
+        d.remove(note)
+        d.replace(label, r)
+    }
+    for n in d.tagged(main, T_FOOTER) { if d.any(n, Q_FOOTDEF) { d.remove(n) } }
+    s
+}
+
+/// <span data-definition="x">*</span> … <aside id="x">text</aside>
+priv fn Dom.hidden_notes(mut d: Dom, main: u32, first: u64, mut w: NoteWork) -> Notes fails { Refuse } {
+    let s = no_notes()
+    let marks = d.all(main, Q_HIDDEN_NOTE)
+    if marks.is_empty() { return s }
+    let asides: Map<str, u32> = Map.new()
+    for n in d.all(main, Q_ASIDE_ID) { asides.insert(own(d.attr(n, A_ID)), n) }
+    let num = first
+    for n in marks {
+        let id = own(d.attr(n, A_DATA_DEFINITION))
+        if id.is_empty() { continue }
+        let .Some(aside) = asides.get_cloned(id) else { continue }
+        let box = d.new_el(T_DIV)
+        d.move_kids(aside, box)
+        d.remove(aside)
+        s.put(Footnote { num, content: box, id: js_lower(id), refs: [ref_name(num, 0)] })?
+        let r = d.note_ref(num, ref_name(num, 0), mut w)
+        d.replace(n, r)
+        num += 1
+    }
+    s
+}
+
+/// Notes in a column of their own, which may lie outside of the article.
+priv fn Dom.column_notes(mut d: Dom, main: u32) -> Notes fails { Refuse } {
+    let s = no_notes()
+    let columns = d.all(main, Q_COLUMN)
+    let up = d.parent_el(main)
+    for _ in 0..3 {
+        if up == NONE || !columns.is_empty() { break }
+        for k in d.kid_els(up) { if d.matches(k, Q_COLUMN) { columns.push(k) } }
+        up = d.parent_el(up)
+    }
+    let count: u64 = 1
+    for column in columns {
+        for n in d.all(column, Q_COLUMN_NOTE) {
+            let id = js_lower(d.attr(n, A_ID))
+            if id.is_empty() { continue }
+            let num = count
+            let mark = d.first_of(n, Q_COLUMN_ID)
+            if mark != NONE {
+                let only_digits: str = ""
+                let t = d.text_of(mark)
+                for i in 0..t.len() { if std.text.is_ascii_digit(t.byte(i)) { only_digits.push(t[i..i + 1]) } }
+                if !only_digits.is_empty() { num = digits(only_digits) }
+            }
+            let box = d.new_el(T_DIV)
+            for k in d.kids(n) {
+                if d.is_el(k) && (d.has_class(k, "sidenote__id") || d.has_class(k, "sidenote__label") || d.has_class(k, "sn-backref")) { continue }
+                let c = d.duplicate(k, true)
+                d.append(box, c)
+            }
+            d.remove_backlinks(box)
+            s.put(Footnote { num, content: box, id, refs: [] })?
+            count += 1
+        }
+        d.remove(column)
+    }
+    s
+}
+
+/// <aside><ol start="3"><li>text</li></ol></aside>
+priv fn Dom.aside_notes(mut d: Dom, main: u32) -> Notes fails { Refuse } {
+    let s = no_notes()
+    for ol in d.all(main, Q_ASIDE_LIST) {
+        let num = parse_int(d.attr(ol, A_START)) ?? 0
+        if num < 1 { continue }
+        let items = d.all(ol, Q_LI)
+        if items.is_empty() { continue }
+        let box = d.new_el(T_DIV)
+        for li in items {
+            let c = d.duplicate(li, true)
+            if items.len() == 1 { d.move_kids(c, box); continue }
+            let p = d.new_el(T_P)
+            d.move_kids(c, p)
+            d.append(box, p)
+        }
+        s.put(Footnote { num: num.to_u64(), content: box, id: "$num", refs: [] })?
+        d.remove(d.parent_el(ol))
+    }
+    s
+}
+
+/// LaTeXML hides the text of each footnote next to its number.
+priv fn Dom.latexml_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) fails { Refuse } {
+    let seen: Map<str, u64> = Map.new()
+    for n in d.all(main, Q_LTX_NOTE) {
+        let text = d.first_of(n, Q_LTX_CONTENT)
+        if text == NONE { continue }
+        let c = d.duplicate(text, true)
+        d.remove_all(c, Q_LTX_LABEL)
+        d.trim_start(c)
+        let mark = d.first_of(n, Q_LTX_MARK)
+        // The same mark with the same text is the same footnote once more.
+        let key = "${if mark == NONE { "" } else { d.trimmed(mark) }}\n${d.trimmed(c)}"
+        let num = seen.get_cloned(key) ?? s.next_number()
+        if !seen.contains(key) {
+            seen.insert(key, num)
+            s.put(Footnote { num, content: c, id: "", refs: [] })?
+        }
+        let i = s.at(num) ?? 0
+        let id = ref_name(num, s.list[i].refs.len())
+        s.list[i].refs.push(own(id))
+        let r = d.note_ref(num, id, mut w)
+        d.replace(n, r)
+    }
+}
+
+// --- References ---
+
+/// Which footnote a reference means, by the habits of each site.
+priv fn Dom.ref_target(d: Dom, n: u32) -> str {
+    let id = d.attr(n, A_ID)
+    for i in 0..Q_BY_SITE.len() {
+        if !d.matches(n, Q_BY_SITE[i]) { continue }
+        let s = match i {
+            0 => {
+                let a = d.first_of(n, Q_WIKIDOT_LINK)
+                let name = if a == NONE { "" } else { own(d.attr(a, A_ID)) }
+                if R_WIKIDOT_REF.find(name) is .Some(f) { own(f.group(name, 1)) } else { "" }
+            }
+            1 | 10 => d.trimmed(n)
+            2 => {
+                let href = d.attr(n, A_HREF)
+                if !d.attr(n, A_DATA_XML_RID).is_empty() { own(d.attr(n, A_DATA_XML_RID)) } else if href.starts_with("#core-R") { own(href[6..]) } else { "" }
+            }
+            3 => without(id, "footnote-anchor-")
+            4 => {
+                let last: str = ""
+                for a in d.tagged(n, T_A) {
+                    let part = after_last(d.attr(a, A_HREF), '/')
+                    if R_CITE_ANY.find(part) is .Some(f) { last = own(f.group(part, 1)) }
+                }
+                last
+            }
+            5 => without(id, "fnref:")
+            6 => without(id, "fnr")
+            7 => d.fragment_of(d.first_of(n, Q_ANCHOR_LINK))
+            8 => if !d.attr(n, A_DATA_FOOTNOTE_ID).is_empty() { own(d.attr(n, A_DATA_FOOTNOTE_ID)) } else if id.starts_with("fnref") { without(id, "fnref") } else { "" }
+            9 => own(d.attr(n, A_DATA_FOOTNOTE_ID))
+            11 => without(id, "fnref")
+            _ => d.fragment_of(n)
+        }
+        if !s.is_empty() { return js_lower(s) }
+        break
+    }
+    let href = d.attr(n, A_HREF)
+    let from: u64 = if href.starts_with("#") { 1 } else { 0 }
+    js_lower(href[from..])
+}
+
+/// The outermost <sup> or <span> that holds nothing but this reference.
+priv fn Dom.ref_box(d: Dom, n: u32) -> u32 {
+    let k = n
+    loop {
+        let p = d.parent_el(k)
+        if p == NONE || !NOTE_MARKS.has(d.tag(p)) { return k }
+        if d.tag(p) == T_SPAN {
+            for c in d.kids(p) {
+                if c == k { continue }
+                if (d.is_text(c) && !is_blank(d.data(c))) || (d.is_el(c) && d.tag(c) != T_SUP) { return k }
+            }
+        }
+        k = p
+    }
+}
+
+/// Puts the reference in the place of its box; text directly in the box stays.
+priv fn Dom.replace_box(mut d: Dom, box: u32, r: u32) {
+    let text: str = ""
+    let elements = false
+    for k in d.kids(box) { if d.is_text(k) { text.push(d.data(k)) } else if d.is_el(k) { elements = true } }
+    if elements && !is_blank(text) {
+        let t = d.new_text(own(js_trim(text)))
+        let p = d.parent(box)
+        if p != NONE { d.insert(p, box, t) }
+    }
+    d.replace(box, r)
+}
+
+@derive(Copy)
+priv struct RaisedRef { box: u32, note: u64, order: u64 }
+
+/// Turns the references in the text into links to the collected footnotes.
+priv fn Dom.link_notes(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) {
+    let by_id: Map<str, u64> = Map.new()
+    for i in 0..s.list.len() { by_id.insert(js_lower(s.list[i].id), i) }
+    let raised: Vec<RaisedRef> = []
+    if !s.list.is_empty() {
+        for n in d.all(main, Q_NOTE_REF) {
+            if d.parent(n) == NONE { continue }
+            let sup = d.up_to(n, T_SUP)
+            if (sup != NONE && w.made.contains(sup)) || !d.has_text(n) { continue }
+            if d.matches(n, Q_CITE) { d.link_citation(n, by_id, mut s, mut w); continue }
+            let id = d.ref_target(n)
+            if id.is_empty() { continue }
+            let .Some(i) = by_id.get_cloned(id) else { continue }
+            let box = d.ref_box(n)
+            let is_sup = d.tag(box) == T_SUP
+            if is_sup {
+                // The raised part and the link in it are one reference.
+                let known_ref = false
+                for r in raised { if r.box == box && r.note == i { known_ref = true; break } }
+                if known_ref { continue }
+            }
+            let order = s.list[i].refs.len()
+            s.list[i].refs.push(ref_name(s.list[i].num, order))
+            if is_sup { raised.push(RaisedRef { box, note: i, order }) } else {
+                let r = d.note_ref(s.list[i].num, ref_name(s.list[i].num, order), mut w)
+                d.replace_box(box, r)
+            }
+        }
+        d.link_rest(main, mut s, mut w)
+    }
+    for i in 0..raised.len() {
+        let done = false
+        for k in 0..i { if raised[k].box == raised[i].box { done = true; break } }
+        if done { continue }
+        let f = d.new_fragment()
+        for k in i..raised.len() {
+            let x = raised[k]
+            if x.box != raised[i].box { continue }
+            let r = d.note_ref(s.list[x.note].num, ref_name(s.list[x.note].num, x.order), mut w)
+            d.append(f, r)
+        }
+        d.replace(raised[i].box, f)
+    }
+}
+
+/// arXiv: one element with several numbers, such as [35, 2, 5].
+priv fn Dom.link_citation(mut d: Dom, n: u32, by_id: Map<str, u64>, mut s: Notes, mut w: NoteWork) {
+    let f = d.new_fragment()
+    for a in d.tagged(n, T_A) {
+        let part = own(after_last(d.attr(a, A_HREF), '/'))
+        let id = if R_BIB.find(part) is .Some(m) { own(m.group(part, 1)) } else { continue }
+        let .Some(i) = by_id.get_cloned(id) else { continue }
+        let name = ref_name(s.list[i].num, s.list[i].refs.len())
+        s.list[i].refs.push(own(name))
+        if d.first(f) != NONE { let gap = d.new_text(" "); d.append(f, gap) }
+        let r = d.note_ref(s.list[i].num, name, mut w)
+        d.append(f, r)
+    }
+    if d.first(f) != NONE { d.replace(d.ref_box(n), f) }
+}
+
+/// Footnotes nobody points to yet: links with a number, then raised numbers without a link.
+priv fn Dom.link_rest(mut d: Dom, main: u32, mut s: Notes, mut w: NoteWork) {
+    let by_id: Map<str, u64> = Map.new()
+    let by_num: Map<str, u64> = Map.new()
+    for i in 0..s.list.len() {
+        if !s.list[i].refs.is_empty() { continue }
+        by_id.insert(own(s.list[i].id), i)
+        by_num.insert("${s.list[i].num}", i)
+    }
+    if by_num.len() == 0 { return }
+    for a in d.all(main, Q_FRAGMENT_LINK) {
+        if d.parent(a) == NONE { continue }
+        let .Some(i) = by_id.get_cloned(d.fragment_of(a)) else { continue }
+        if !R_NOTE_MARK.test(d.trimmed(a)) || d.within(a, Q_MADE_REF) || d.within(a, Q_FOOTNOTES) { continue }
+        let inside = false
+        for g in w.gone { if d.contains(g, a) { inside = true; break } }
+        if !inside { d.point_to(a, i, mut s, mut w) }
+    }
+    for n in d.all(main, Q_RAISED) {
+        if d.parent(n) == NONE || d.attr(n, A_ID).starts_with("fnref:") || d.within(n, Q_FOOTNOTES) { continue }
+        let t = d.trimmed(n)
+        let num = if R_NOTE_MARK.find(t) is .Some(f) { own(f.group(t, 1)) } else { continue }
+        let i = by_num.get_cloned(num) ?? by_id.get_cloned(num) ?? s.list.len()
+        if i == s.list.len() { continue }
+        if s.list[i].refs.is_empty() { d.point_to(n, i, mut s, mut w) }
+    }
+}
+
+priv fn Dom.point_to(mut d: Dom, n: u32, i: u64, mut s: Notes, mut w: NoteWork) {
+    let name = ref_name(s.list[i].num, s.list[i].refs.len())
+    s.list[i].refs.push(own(name))
+    let box = d.ref_box(n)
+    let r = d.note_ref(s.list[i].num, name, mut w)
+    d.replace_box(box, r)
+}
+
+// --- The new list ---
+
+priv fn Dom.note_item(mut d: Dom, note: Footnote) -> u32 {
+    let li = d.new_el(T_LI)
+    d.set_attr(li, A_CLASS, "footnote")
+    d.set_attr(li, A_ID, "fn:${note.num}")
+    let kids = d.kid_els(note.content)
+    let paragraphs = false
+    let blocks = false
+    for k in kids { if d.tag(k) == T_P { paragraphs = true } else if BLOCK_LEVEL.has(d.tag(k)) { blocks = true } }
+    if !paragraphs && !blocks {
+        let p = d.new_el(T_P)
+        d.move_kids(note.content, p)
+        d.remove_backlinks(p)
+        d.append(li, p)
+        kids = []
+    }
+    for k in kids {
+        if d.is_backlink(k) { continue }
+        let c = NONE
+        if paragraphs && d.tag(k) == T_P {
+            if !d.has_text(k) && !d.any(k, Q_IMG_BR) { continue }
+            c = d.new_el(T_P)
+            d.move_kids(k, c)
+        } else { c = d.duplicate(k, true) }
+        d.remove_backlinks(c)
+        d.append(li, c)
+    }
+    // The links back go into the last paragraph.
+    let end = li
+    for p in d.tagged(li, T_P) {
+        let k = d.next_el(p)
+        while k != NONE && d.tag(k) != T_P { k = d.next_el(k) }
+        if k == NONE { end = p; break }
+    }
+    for i in 0..note.refs.len() {
+        let a = d.new_el(T_A)
+        d.set_attr(a, A_HREF, "#${note.refs[i]}")
+        d.set_attr(a, A_TITLE, "return to article")
+        d.set_attr(a, A_CLASS, "footnote-backref")
+        d.set_text(a, if i + 1 < note.refs.len() { "↩ " } else { "↩" })
+        d.append(end, a)
+    }
+    li
+}

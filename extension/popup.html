@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>knips</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="popup.css">
+<div id="note">
+	<label for="name">Name</label>
+	<input id="name" spellcheck="false" disabled>
+	<label for="text">Note</label>
+	<textarea id="text" spellcheck="false" disabled></textarea>
+</div>
+<footer>
+	<img id="knips" class="knips" src="art/cut.png" alt="">
+	<div id="state" role="status">
+		<p id="head">snip snip …</p>
+		<p id="status">Reading the page …</p>
+	</div>
+	<button id="setup" class="main" hidden>Set up knips</button>
+	<button id="save" class="main" disabled>Save</button>
+</footer>
+<script type="module" src="popup.js"></script>
+</html>

@@ -1,0 +1,355 @@
+/// Turns the code blocks of all the highlighters into plain <pre><code> with their language.
+/// Port of elements/code.ts and the code parts of standardize.ts from defuddle
+/// (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const Q_BR: Query = query("br")
+const Q_CODE_BLOCK: Query = query("pre, div[class*=\"prismjs\"], .syntaxhighlighter, .highlight, .highlight-source, .wp-block-syntaxhighlighter-code, .wp-block-code, div[class*=\"language-\"], .code-block[data-lang], code.hl.block")
+const Q_CODE_BUTTON: Query = query("button, [class*=\"codeblock-button\"]")
+// "token" marks a coloured piece of the code itself, like a header of HTTP. tools/bundle.mjs corrects Defuddle the same way.
+const Q_CODE_BAR: Query = query("[class*=\"header\"]:not(.token), [class*=\"toolbar\"], [class*=\"titlebar\"], [class*=\"title-bar\"]")
+const Q_CODE_LINE: Query = query("[data-line], .line")
+const Q_LINE_OR_PRE: Query = query("[data-line], .line, pre")
+const Q_CODE_NAMED: Query = query("code[data-lang], code[class*=\"language-\"]")
+const Q_CODE_MIRROR: Query = query(".cm-content")
+const Q_WP_TABLE: Query = query(".syntaxhighlighter table .code .container")
+const Q_WP_LINE: Query = query(".code .line")
+const Q_WP_BLOCK: Query = query(".syntaxhighlighter, .wp-block-syntaxhighlighter-code")
+const Q_NOT_CODE: Query = query(".hover-info, .hover-container, span.lnt, span.lineno, .react-syntax-highlighter-line-number, .rouge-gutter")
+const Q_LINE_LIKE: Query = query("div[class*=\"line\"], span[class*=\"line\"]:not(.token), .ec-line, [data-line-number], [data-line]")
+const Q_LINE_CODE: Query = query(".code:not(.token), .content:not(.token), [class*=\"code-\"], [class*=\"content-\"]")
+const Q_LINE_NUMBER: Query = query(".line-number, .gutter, [class*=\"line-number\"], [class*=\"gutter\"]")
+const Q_CODE_PRE: Query = query("code[data-lang], code[class*=\"language-\"], .line, [data-line]")
+const Q_SPAN_CLASS: Query = query("span[class]")
+const Q_VERSO: Query = query("code.hl.block")
+const Q_VERSO_MARK: Query = query("code.hl.block, pre.hl.lean.lean-output")
+const Q_NOT_BAR: Query = query("pre, code, img, svg, table, h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, hr")
+const Q_IN_CALLOUT: Query = query("[data-callout]")
+const BARS: Names = names("div span")
+const R_PRE_STYLE: Rx = rx(r"white-space\s*:\s*pre")
+const R_LANGUAGE: Vec<Rx> = [rx(r"^language-(\w+)$"), rx(r"^lang-(\w+)$"), rx(r"^(\w+)-code$"), rx(r"^code-(\w+)$"), rx(r"^syntax-(\w+)$"), rx(r"^code-snippet__(\w+)$"), rx(r"^highlight-(\w+)$"), rx(r"^(\w+)-snippet$"), rx(r"(?:^|\s)(?:language|lang|brush|syntax)-(\w+)(?:\s|$)", "i")]
+const LANGUAGES: Vec<str> = "abap actionscript ada adoc agda antlr4 applescript arduino armasm asciidoc aspnet atom bash batch c clojure cmake cobol coffeescript cpp c++ crystal csharp cs dart django dockerfile dotnet elixir elm erlang fortran fsharp gdscript gitignore glsl golang gradle graphql groovy haskell hs haxe hlsl html idris java javascript js jsx jsdoc json jsonp julia kotlin latex lean lean4 lisp elisp livescript lua makefile markdown md markup masm mathml matlab mongodb mysql nasm nginx nim nix objc ocaml pascal perl php postgresql powershell prolog puppet python regex rss ruby rb rust scala scheme shell sh solidity sparql sql ssml svg swift tcl terraform tex toml typescript ts tsx unrealscript verilog vhdl webassembly wasm xml yaml yml zig".split(" ")
+const R_VERSO_CLASS: Rx = rx(r"(?:^|\s)language-([a-z0-9_+-]+)(?:\s|$)", "i")
+
+/// Code that is a block only by its style or line breaks gets a <pre>.
+fn Dom.wrap_code(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_CODE) {
+        if d.up_to(n, T_PRE) != NONE { continue }
+        if !R_PRE_STYLE.test(d.attr(n, A_STYLE)) && !d.is_broken_code(n) { continue }
+        let pre = d.new_el(T_PRE)
+        d.replace(n, pre)
+        d.append(pre, n)
+    }
+}
+
+/// Line breaks mean code lines only when the code stands alone.
+priv fn Dom.is_broken_code(d: Dom, n: u32) -> bool {
+    if !d.any(n, Q_BR) || d.within(n, Q_CELL) { return false }
+    let p = d.parent_el(n)
+    if p == NONE { return false }
+    let a = d.text_of(p)
+    let b = d.text_of(n)
+    js_trim(a) == js_trim(b)
+}
+
+fn Dom.tidy_code(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_CODE_BLOCK) {
+        // Parts of a block that is done already are no longer in the page.
+        if !d.contains(main, n) { continue }
+        d.remove_all(n, Q_CODE_BUTTON)
+        d.remove_code_bars(n)
+        let language = d.code_language(n)
+        let editor = d.first_of(n, Q_CODE_MIRROR)
+        if language.is_empty() && editor != NONE {
+            for k in d.tagged(n, T_DIV) {
+                if d.contains(k, editor) { continue }
+                let s = d.text_of(k)
+                let w = js_lower(js_trim(s))
+                if LANGUAGES.contains(w) { language = w; break }
+            }
+        }
+        let verso = d.matches(n, Q_VERSO)
+        let text = clean_code(d.code_text(n, editor), verso)
+        d.remove_code_neighbors(n)
+        let pre = d.new_el(T_PRE)
+        if d.matches(n, Q_VERSO_MARK) { d.set_attr(pre, A_DATA_VERSO_CODE, "true") }
+        let code = d.new_el(T_CODE)
+        if !language.is_empty() {
+            d.set_attr(code, A_DATA_LANG, language)
+            d.set_attr(code, A_CLASS, "language-$language")
+        }
+        d.set_text(code, text)
+        d.append(pre, code)
+        d.replace(n, pre)
+    }
+}
+
+/// Bars with a file name or the language above the code.
+priv fn Dom.remove_code_bars(mut d: Dom, n: u32) {
+    for k in d.all(n, Q_CODE_BAR) {
+        if !BARS.has(d.tag(k)) { continue }
+        let line = d.closest(k, Q_CODE_LINE)
+        if line != NONE && d.contains(n, line) { continue }
+        if d.any(k, Q_LINE_OR_PRE) { continue }
+        if d.words(k) <= 5 { d.remove(k) }
+    }
+}
+
+/// The same outside the block, up to three wrappers around it.
+priv fn Dom.remove_code_neighbors(mut d: Dom, n: u32) {
+    let k = n
+    for _ in 0..3 {
+        let box = d.parent_el(k)
+        if box == NONE || d.tag(box) == T_BODY || d.count_els(box) > 5 || d.within(box, Q_IN_CALLOUT) { return }
+        for s in d.kid_els(box) {
+            if s == k || !BARS.has(d.tag(s)) { continue }
+            if d.words(s) <= 5 && !d.any(s, Q_NOT_BAR) { d.remove(s) }
+        }
+        k = box
+    }
+}
+
+priv fn Dom.code_language(d: Dom, n: u32) -> str {
+    let k = n
+    while k != NONE {
+        let s = d.own_language(k)
+        if !s.is_empty() { return s }
+        if k == n {
+            let c = d.first_of(k, Q_CODE_NAMED)
+            if c == NONE { c = d.first_of(k, Q_CODE) }
+            if c != NONE {
+                s = d.own_language(c)
+                if !s.is_empty() { return s }
+            }
+        }
+        k = d.parent_el(k)
+    }
+    ""
+}
+
+priv fn Dom.own_language(d: Dom, n: u32) -> str {
+    for a in [A_DATA_LANG, A_DATA_LANGUAGE, A_LANGUAGE] { if !d.attr(n, a).is_empty() { return js_lower(d.attr(n, a)) } }
+    let list: Vec<str> = []
+    let highlighter = false
+    let first: str = ""
+    for w in d.classes(n) {
+        if w == "syntaxhighlighter" { highlighter = true } else if w != "nogutter" && first.is_empty() { first = js_lower(w) }
+        list.push(js_lower(w))
+    }
+    if highlighter && LANGUAGES.contains(first) { return first }
+    for w in list {
+        if !w.contains("-") { continue }
+        for r in R_LANGUAGE {
+            if r.find(w) is .Some(f) { let s = f.group(w, 1); if LANGUAGES.contains(s) { return own(s) } }
+        }
+    }
+    for w in list { if LANGUAGES.contains(w) { return own(w) } }
+    ""
+}
+
+/// The code with one line per line and without line numbers.
+priv fn Dom.code_text(d: Dom, n: u32, editor: u32) -> str {
+    if d.matches(n, Q_WP_BLOCK) {
+        let s = d.wordpress_code(n)
+        if !s.is_empty() { return s }
+    }
+    let from = n
+    if editor != NONE { from = editor } else if d.tag(n) != T_PRE && d.tag(n) != T_CODE {
+        let pres = d.tagged(n, T_PRE)
+        let best = NONE
+        for p in pres { if d.any(p, Q_CODE_PRE) { best = p; break } }
+        if best == NONE { for p in pres { if d.any(p, Q_SPAN_CLASS) && !d.has_class(p, "lineno") { best = p; break } } }
+        if best != NONE { from = best }
+    }
+    let s: str = ""
+    d.push_code(from, mut s)
+    s
+}
+
+priv fn Dom.wordpress_code(d: Dom, n: u32) -> str {
+    let table = d.first_of(n, Q_WP_TABLE)
+    let lines = if table != NONE { d.kid_els(table) } else { d.all(n, Q_WP_LINE) }
+    let out: str = ""
+    for i in 0..lines.len() {
+        if i > 0 { out.push("\n") }
+        let from = out.len()
+        for c in d.all(lines[i], Q_CODE) {
+            if table != NONE && d.has_class(c, "spaces") {
+                let s = d.text_of(c)
+                for _ in 0..js_len(s) { out.push(" ") }
+            } else { d.push_text(c, mut out) }
+        }
+        if out.len() == from { d.push_text(lines[i], mut out) }
+    }
+    out
+}
+
+priv fn Dom.push_code(d: Dom, n: u32, mut out: str) {
+    if d.is_text(n) {
+        let s = d.data(n)
+        out.push(s)
+        return
+    }
+    if !d.is_el(n) { return }
+    let tag = d.tag(n)
+    if d.matches(n, Q_NOT_CODE) || tag == T_BUTTON || (tag == T_STYLE && !d.in_svg(n)) { return }
+    if tag == T_BR {
+        let p = d.prev_el(n)
+        if p == NONE || !d.matches(p, Q_LINE_LIKE) { out.push("\n") }
+        return
+    }
+    if BARS.has(tag) && d.count_els(n) == 2 {
+        // A line number and its line.
+        let a = d.first_el(n)
+        let s = d.text_of(a)
+        let number = js_trim(s)
+        if !number.is_empty() && all_digits(number) {
+            let line: str = ""
+            d.push_code(d.next_el(a), mut line)
+            push_line(line, mut out)
+            return
+        }
+    }
+    if d.matches(n, Q_LINE_LIKE) {
+        let line: str = ""
+        let c = d.first_of(n, Q_LINE_CODE)
+        let number = if c == NONE { d.first_of(n, Q_LINE_NUMBER) } else { NONE }
+        if c != NONE { d.push_text(c, mut line) } else if number != NONE {
+            d.push_code_in(n, number, mut line)
+        } else { d.push_text(n, mut line) }
+        push_line(line, mut out)
+        return
+    }
+    d.push_code_in(n, NONE, mut out)
+}
+
+/// The code of all that is in an element, without its line number.
+priv fn Dom.push_code_in(d: Dom, n: u32, number: u32, mut out: str) {
+    // Lines bring their own line ends; the blanks between them are only layout. Asked once: in a long block that is slow.
+    let asked = false
+    let lined = false
+    for k in d.kids(n) {
+        if d.is_text(k) && is_blank(d.data(k)) {
+            if !asked { lined = d.any(n, Q_CODE_LINE); asked = true }
+            if lined { continue }
+        }
+        if number == NONE || !d.contains(number, k) { d.push_code(k, mut out) }
+    }
+}
+
+/// Adds a line that ends with exactly the one line end it may already have.
+priv fn push_line(line: str, mut out: str) {
+    out.push(line)
+    if !line.ends_with("\n") { out.push("\n") }
+}
+
+priv fn clean_code(text: str, verso: bool) -> str {
+    let s = own(text)
+    if verso {
+        let b: [u8] = text
+        let from: u64 = 0
+        let to = b.len()
+        while from < to && (b[from] == ' ' || b[from] == '\t') { from += 1 }
+        while to > from && (b[to - 1] == ' ' || b[to - 1] == '\t') { to -= 1 }
+        s = own(text[from..to])
+    }
+    s = s.replace("\t", "    ").replace("\u{a0}", " ")
+    if verso {
+        let i: u64 = 0
+        while i < s.len() && s.byte(i) == '\n' { i += 1 }
+        return own(s[i..])
+    }
+    let lines = s.split("\n")
+    let least = std.u64.MAX
+    for l in lines {
+        let to = trim_from(l)
+        if to < l.len() { least = std.num.min(least, js_len(l[0..to])) }
+    }
+    if least > 0 && least != std.u64.MAX {
+        let t: str = ""
+        for i in 0..lines.len() {
+            if i > 0 { t.push("\n") }
+            let l = lines[i]
+            let at: u64 = 0
+            for _ in 0..least { if at < l.len() { at += std.text.decode_char(l, at).len } }
+            let rest: view str = l[at..]
+            t.push(rest)
+        }
+        s = t
+    }
+    R_NEWLINES.replace_all(js_trim(s), "\n\n")
+}
+
+const Q_PRE_IN_CODE: Query = query("code > pre")
+
+/// Some sites put a <code> around the block; that way round it would not be one.
+fn Dom.unwrap_pres(mut d: Dom, main: u32) fails { Refuse } {
+    for n in d.all(main, Q_PRE_IN_CODE) {
+        let p = d.parent_el(n)
+        if p == NONE || d.tag(p) != T_CODE { continue }
+        if p == main { fail Refuse { why: "article inside code" } }
+        d.replace(p, n)
+    }
+}
+
+const Q_VERSO_PRE: Query = query("pre[data-verso-code=\"true\"]")
+
+/// The manuals of Lean come in many small blocks, which belong together.
+fn Dom.join_verso(mut d: Dom, main: u32) {
+    let boxes: Vec<u32> = []
+    for n in d.all(main, Q_VERSO_PRE) {
+        let p = d.parent_el(n)
+        if p != NONE && !boxes.contains(p) { boxes.push(p) }
+    }
+    for box in boxes {
+        let kids = d.kids(box)
+        loop (i: u64 = 0) {
+            if i >= kids.len() { break }
+            let code = d.verso_code(kids[i])
+            let language = if code != NONE { d.verso_language(code) } else { "" }
+            if language != "lean" && language != "lean4" { continue(i + 1) }
+            let run: Vec<u32> = [code]
+            let gone: Vec<u32> = []
+            let j = i + 1
+            while j < kids.len() {
+                if d.is_text(kids[j]) && is_blank(d.data(kids[j])) { gone.push(kids[j]); j += 1; continue }
+                let c = d.verso_code(kids[j])
+                if c == NONE || d.verso_language(c) != language { break }
+                run.push(c)
+                gone.push(kids[j])
+                j += 1
+            }
+            if run.len() < 2 { continue(i + 1) }
+            let text: str = ""
+            for k in 0..run.len() {
+                if k > 0 { text.push("\n") }
+                let s = d.text_of(run[k])
+                let to = s.len()
+                if s.ends_with("\r\n") { to -= 2 } else if s.ends_with("\n") { to -= 1 }
+                let part: view str = s[0..to]
+                text.push(part)
+            }
+            text = R_NEWLINES.replace_all(text, "\n\n")
+            let from: u64 = 0
+            let to = text.len()
+            while from < to && text.byte(from) == '\n' { from += 1 }
+            while to > from && text.byte(to - 1) == '\n' { to -= 1 }
+            d.set_text(code, own(text[from..to]))
+            for k in gone { d.remove(k) }
+            continue(j)
+        }
+    }
+}
+
+/// The only element in a marked block, if that is a <code>.
+priv fn Dom.verso_code(d: Dom, n: u32) -> u32 {
+    if !d.is_el(n) || d.tag(n) != T_PRE || d.attr(n, A_DATA_VERSO_CODE) != "true" { return NONE }
+    let c = d.first_el(n)
+    if c == NONE || d.tag(c) != T_CODE || d.next_el(c) != NONE { NONE } else { c }
+}
+
+priv fn Dom.verso_language(d: Dom, n: u32) -> str {
+    if !d.attr(n, A_DATA_LANG).is_empty() { return js_lower(d.attr(n, A_DATA_LANG)) }
+    let s = d.class(n)
+    if R_VERSO_CLASS.find(s) is .Some(f) { js_lower(f.group(s, 1)) } else { "" }
+}

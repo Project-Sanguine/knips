@@ -1,0 +1,46 @@
+/// The entry for WebAssembly: reads a page inside the browser and gives back what clip.js would.
+/// tools/reader.sh builds it, extension/reader.js calls it.
+namespace knips
+
+shareable extern service Browser {
+    /// Takes the answer as JSON.
+    fn answer(data: [u8]) = "answer"
+    /// How many seconds local time is ahead of UTC at that second.
+    fn zone(seconds: i64) -> i64 = "zone"
+}
+
+priv layer InBrowser: std.sys.Clock needs { Browser } {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn zone_offset(t: std.time.Timestamp) -> i64 { Browser.zone(t.ns / 1_000_000_000) }
+    fn sleep(d: std.time.Duration) { let _ = d }
+}
+
+@derive(std.Json)
+struct Answer {
+    /// Why only clip.js can read this page.
+    why: str = ""
+    fields: Fields = Fields {}
+}
+
+priv fn answer_to(text: [u8]) -> Answer needs { std.sys.Clock } {
+    try {
+        let page = std.json.decode<Page>(std.text.from_utf8_slice(text)?)?
+        let found = extract(page)?
+        let markdown = found.article.d.markdown(found.article.main)?
+        Answer { fields: page_fields(page, found, markdown)? }
+    } catch {
+        Refuse { why } => Answer { why }
+        std.json.Bad { .. } | std.Malformed { .. } => Answer { why: "The page is not valid JSON" }
+        std.sys.IoError { .. } => Answer { why: "unknown time zone" }
+    }
+}
+
+@export("knips_read")
+pub fn read(data: [u8]) -> u32 {
+    provide { Browser, InBrowser } {
+        let json = std.json.encode(answer_to(data))
+        Browser.answer(std.bytes.of_str(json))
+    }
+    0
+}

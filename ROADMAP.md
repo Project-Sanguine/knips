@@ -1,0 +1,63 @@
+# Roadmap
+
+knips gets things out of the web and turns them into usable files.
+
+Checked against the code on 2026-12-29 (version 1.9.0, not released). "Done" means tested on Linux in Chromium unless something else is said.
+
+Rules for all of it: everything stays on the computer, no account, no server, no background service, few dependencies, one click. Something is measured before it is made faster, and existing code is used again before new code is written.
+
+## Before the first release
+
+| Task | State | Depends on | Effort |
+| --- | --- | --- | --- |
+| Install without a compiler: package, installer, setup page | done | | |
+| Version check between extension and host program | done | | |
+| Hostile pages: time limit, memory, file names, Templater commands | done | | |
+| Notes on disks without hard links | done, tested with a simulated disk | | |
+| Privacy: ask other servers only on the sites that need it | done | | |
+| Playlists: rate limits, interrupted runs, undo in parts | done with a made-up YouTube | | |
+| Playlist test with the real YouTube | done with version 1.8.0: 16 of 16 videos in 6.5 s on 2026-12-29 | | |
+| The same with 1.9.0, and with a playlist of 100 or more videos | open; YouTube's limit is unknown | | 1 h |
+| Licences of everything in the packages | done | | |
+| Tests and packages on GitHub | done: tests and packages ran on 2026-12-29 in 5 minutes; a release was never made | public repository | 1 h |
+| Save without the host program, for the store | done, tested with Obsidian 1.16.2 on Linux | | |
+| The same on Windows and macOS | open, needs such a computer | | 1 h |
+| Install the package on a second computer, for example Ubuntu 24.04 | open; the host program was run on glibc 2.34 | | 1 h |
+
+## Improvements
+
+| Task | State | Depends on | Effort |
+| --- | --- | --- | --- |
+| Popup in light and dark, larger text, keyboard, contrast | done | | |
+| Final icons with Dr. Knips | done | | |
+| Dr. Knips in the popup, the pages of knips and the pictures | done | | |
+| Pictures and a short demo for the README and the stores | done | | |
+| Save many links: bookmarks or a list, with folders, stop, another try, undo, report and a list of the saved pages | done; a run with 25 links to 19 real websites saved 22 in 14.5 s, two were dead on purpose, one website refused | | |
+| The same with a few hundred real bookmarks | open | | 1 h |
+| Code blocks that show HTTP headers in colour keep all lines | done | | |
+| Options of the store version: vault, folder, tags | done, tested with Obsidian 1.16.2 on Linux | | |
+| Store version reads pages with WebAssembly | done, two to seven times faster than before | | |
+| Benchmarks against Obsidian Web Clipper | done, see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | | |
+| Chrome Web Store | package and texts are ready, see [docs/STORES.md](docs/STORES.md) | developer account | 1 h |
+| Firefox Add-ons | the package is built, needs signing by Mozilla | account | half a day |
+| Brave, Vivaldi, Edge, Opera | registered by the installer, not tested | | 1 h each |
+| Computers with ARM processors | open | a device or CI for testing | half a day |
+| Tidy up temporary files after a power cut | done | | |
+
+## Later, only if wanted
+
+- For the store version: playlists, recognise pages already saved after a click.
+- Go on with an interrupted import after a restart. Today a second run skips what is already there.
+- A command line for stored HTML files. The host program already does the work, only reading files is missing.
+
+## Not planned
+
+Own AI models or chat, cloud sync, accounts, an own knowledge base or editor, a permanent background service, a plugin system, a second variant of the product, a rewrite.
+
+## Decisions
+
+- **Install with one click, like Obsidian Web Clipper**. The store version hands notes to Obsidian through its `obsidian://` address, as the Web Clipper does. Nobody has to install a program.
+- **One extension.** The store packages have the same code and only lack the permission for the host program. With the program, on Linux, there is more: undo, "already saved", playlists, templates.
+- **Blood stays at version 0.0.26** and is pinned. Updates happen on purpose, with the comparison in `tools/compare.mjs`.
+- **WebAssembly** reads the pages in the store version, because it was measured to be clearly faster with the same result, see [docs/DESIGN.md](docs/DESIGN.md). With the program for Linux it is not used.
+- **Free and open source under MIT**.

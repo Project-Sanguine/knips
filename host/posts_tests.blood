@@ -1,0 +1,18 @@
+namespace knips
+
+/// The nesting alone: ( and ) for quotes, a letter for each comment.
+priv fn nested(depths: Vec<i64>) -> str {
+    let list: Vec<Comment> = []
+    for d in depths { list.push(Comment { author: "x", date: "", content: "", depth: d }) }
+    let html = build_comments(list)
+    R_COMMENT.replace_all(html, "x").replace("</blockquote>", ")").replace("<blockquote>", "(")
+}
+
+const R_COMMENT: Rx = rx(r"<div class=.comment.>[\s\S]*?<\/div>\s*<div[^>]*><\/div>\s*<\/div>")
+
+test "replies are quotes within quotes" {
+    assert nested([0, 0]) == "(x)(x)"
+    assert nested([0, 1, 1, 0]) == "(x(xx))(x)"
+    assert nested([0, 2, 1, 1, 0]) == "(x(x)(xx))(x)"
+    assert nested([1, 0]) == "(x)(x)"
+}

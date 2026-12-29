@@ -1,0 +1,273 @@
+// Shared by the one-click path (background.js), the preview popup and the setup page.
+import { alone, handOver, toNote } from './obsidian.js';
+import { load, read } from './reader.js';
+
+/** The language of extension and host. It grows when an older host would do something else than asked. */
+const PROTOCOL = 2;
+/** So many milliseconds the host may be silent. */
+const LIMIT = 30_000;
+
+// Firefox has one message for a host that is missing and one that does not know the extension.
+const MISSING = /native messaging host not found|no such native application/i;
+const FORBIDDEN = /native messaging host is forbidden/i;
+const TOO_OLD = /^The host program is too old/;
+const NO_START = /^The host program does not start/;
+const CRASHED = /native host has exited|error when communicating/i;
+const LEFT = /^You left the page|frame .*removed|no frame with|no tab with|tab was closed|^an unexpected error occurred$/i;
+const HINTS = [
+	[MISSING, 'The host program is missing. Open the setup page to install it.'],
+	[FORBIDDEN, 'The host program does not accept this extension. Open the setup page to install it again.'],
+	[NO_START, 'The host program does not start on this computer. Open the setup page to install it again.'],
+	[CRASHED, 'The host program crashed. If that happens on every page, open the setup page to install it again.'],
+	[/exceeded maximum allowed size|write too big/i, 'The note is too large, the browser takes no more than 64 MB.'],
+	[LEFT, 'You left the page before knips was done.'],
+	// Chromium also refuses while a new page is still blank; only another click can help then.
+	[/cannot access|cannot be scripted|error page|missing host permission/i, 'The browser does not allow access to this page. If it is still loading, just click again.'],
+];
+
+export const explain = (error) => HINTS.find(([pattern]) => pattern.test(error.message))?.[1] ?? error.message;
+
+/** Whether the setup page helps: the host is missing, refuses, does not start, is too old or has no settings. */
+export const needsSetup = ({ message }) => [MISSING, FORBIDDEN, NO_START, TOO_OLD, /^The settings are missing/].some((pattern) => pattern.test(message));
+
+/** What the import page asks for while it runs. */
+export const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] };
+/** Where the browser keeps the numbers of the tabs that the import page has open, until it is closed. */
+export const IMPORT_TABS = 'import';
+
+/** Ends what a crashed import page left behind: its tabs and the access. While one is saving, it has the lock. */
+export const cleanUp = () => navigator.locks.request('import', { ifAvailable: true }, async (lock) => {
+	if (!lock) return;
+	const { [IMPORT_TABS]: left = [] } = await chrome.storage.session.get(IMPORT_TABS);
+	for (const id of left) chrome.tabs.remove(id).catch(() => {});
+	await chrome.storage.session.remove(IMPORT_TABS);
+	await chrome.permissions.remove(ALL_SITES).catch(() => {});
+});
+
+/** A number that stays the same as long as the tab shows the same document. */
+async function documentOf(tabId) {
+	const func = () => (globalThis.knipsDocument ??= Math.random());
+	const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, injectImmediately: true, func });
+	return result;
+}
+
+/** Calls `left` when the tab gets another document or is closed. Returns a function that ends the watch. */
+export function watch(tabId, left) {
+	const ignore = () => {};
+	let ended = false;
+	let first;
+	documentOf(tabId).then((it) => { first = it; }, ignore);
+	const updated = async (id, { status }) => {
+		if (id !== tabId || status !== 'loading') return;
+		// The same comes when a site like YouTube or X only changes the address.
+		if (await documentOf(tabId).catch(ignore) !== first && !ended) left();
+	};
+	const removed = (id) => { if (id === tabId) left(); };
+	chrome.tabs.onUpdated.addListener(updated);
+	chrome.tabs.onRemoved.addListener(removed);
+	return () => {
+		ended = true;
+		chrome.tabs.onUpdated.removeListener(updated);
+		chrome.tabs.onRemoved.removeListener(removed);
+	};
+}
+
+/** Runs a script in the page and returns its result. Fails if the page is left. */
+export async function inPage(tabId, script) {
+	let end;
+	// A script that waits for something is never answered once its page is gone.
+	const left = new Promise((_, reject) => { end = watch(tabId, () => reject(new Error('You left the page.'))); });
+	try {
+		const [answer] = await Promise.race([chrome.scripting.executeScript({ target: { tabId }, ...script }), left]);
+		// Firefox answers like this on its own pages.
+		if (!answer) throw new Error('Cannot access this page.');
+		const { result, error } = answer;
+		if (error) throw new Error(error.message ?? error); // only Firefox
+		return result;
+	} finally {
+		end();
+	}
+}
+
+const run = (tabId, file) => inPage(tabId, { files: [file] });
+
+/** Sends a message to the host. A long text comes back in several parts. */
+const send = (message) => new Promise((resolve, reject) => {
+	const port = chrome.runtime.connectNative('knips');
+	let text = '';
+	let timer;
+	const wait = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			port.disconnect();
+			reject(new Error('The host program did not answer.'));
+		}, LIMIT);
+	};
+	port.onMessage.addListener((reply) => {
+		text += reply.text ?? '';
+		if (reply.more) return wait();
+		clearTimeout(timer);
+		port.disconnect();
+		if (reply.v >= PROTOCOL) resolve({ ...reply, text });
+		else reject(new Error('The host program is too old for this extension. Please update it.'));
+	});
+	port.onDisconnect.addListener(() => {
+		clearTimeout(timer);
+		// Firefox has the error at the port.
+		reject(new Error(port.error?.message ?? chrome.runtime.lastError?.message ?? 'Native host has exited.'));
+	});
+	port.postMessage({ v: PROTOCOL, ...message });
+	wait();
+});
+
+async function ask(message) {
+	try {
+		return await send(message);
+	} catch (error) {
+		// Did it stumble over this page, or does it never run? A simple question tells.
+		if (CRASHED.test(error.message)) await send({ status: true }).catch(() => { throw new Error('The host program does not start.'); });
+		throw error;
+	}
+}
+
+/** Whether the host is ready: { ok, version, path: folder, message: what is wrong, vaults }. Fails only if it cannot be asked. */
+export const status = () => ask({ status: true });
+
+/** Writes the folder for notes into the settings: { ok, path, message }. Fails only if the host cannot be asked. */
+export const setup = (folder) => ask({ setup: folder });
+
+/** Fails if the host could not do it. An earlier note of the page is no failure. */
+function check(reply) {
+	if (!reply.ok && !reply.known) throw new Error(reply.message);
+	return reply;
+}
+
+/**
+ * Lets the host read the page, the fast way. Where only clip.js can do it, the result just says
+ * why, and whether something is broken. Wrong settings or a full disk are real errors: clip.js
+ * would change nothing about them.
+ */
+async function fromHost(tabId, options) {
+	let reply;
+	try {
+		const page = await run(tabId, 'page.js');
+		if (!page) throw new Error('The page could not be read.');
+		if (page.why) return page;
+		reply = await ask({ page, ...options });
+	} catch (error) {
+		// clip.js needs the host too, and it must not read the next page instead.
+		if (needsSetup(error) || LEFT.test(error.message)) throw error;
+		return { why: explain(error), broken: true };
+	}
+	return reply.slow ? { why: reply.message } : check(reply);
+}
+
+/** Tells which way a note came. */
+export const way = ({ why }) => (why ? `Slow way. ${why}` : 'Fast way.');
+
+export async function fromScript(tabId) {
+	const result = await run(tabId, 'clip.js');
+	if (!result) throw new Error('You left the page, or it did not answer.');
+	if (result.error) throw new Error(result.error);
+	return result;
+}
+
+/** What clip.js finds on the page, but from reader.wasm where that can do it: it is several times faster. */
+async function withoutHost(tabId) {
+	const compiled = load(); // While page.js runs.
+	compiled.catch(() => {}); // Asked for below, if at all.
+	const page = await run(tabId, 'page.js');
+	if (page && !page.why) {
+		const fields = await compiled.then((module) => read(page, module)).catch(({ message }) => ({ why: message }));
+		if (!fields.why) return fields;
+	}
+	return fromScript(tabId);
+}
+
+async function make(tabId, options) {
+	if (alone()) {
+		const note = toNote(await withoutHost(tabId));
+		return options.save ? handOver(tabId, note) : note;
+	}
+	const note = await fromHost(tabId, options);
+	return note.why ? { ...note, ...check(await ask({ fields: await fromScript(tabId), ...options })) } : note;
+}
+
+/**
+ * The page of this tab as { title, text }, with { known } if the vault already has a note of it,
+ * and with { why, broken } if it came the slow way.
+ */
+export const extract = (tabId) => make(tabId, { save: false });
+
+/**
+ * Saves the page of this tab and returns { message: file name, path: full path }. If the vault
+ * already has a note of it, nothing is saved unless `again` is set: { known, message } name that note.
+ * There is no path if Obsidian saves the note. `into` names folders below the usual one, outermost first.
+ */
+export const clip = (tabId, again = false, into = []) => make(tabId, { save: true, again, into });
+
+/** The path of the note the vault already has of this address, or nothing. Much faster than loading the page. */
+export const find = async (url) => check(await ask({ fields: { url }, save: false })).known;
+
+/** Saves a finished note { title, text, url, into } of this tab and returns the same as clip. */
+export const save = async (tabId, note) => (alone() ? handOver(tabId, note) : check(await ask(note)));
+
+/**
+ * Moves a note that knips just saved to the trash: { ok, message }. `into` are the folders it was saved into.
+ * Fails only if the host cannot be asked.
+ */
+export const undo = (path, into) => ask({ undo: path, into });
+
+/** clip.js returns the list of videos here, not a note. */
+export const isPlaylist = (url) => /^https:\/\/www\.youtube\.com\/playlist\?/.test(url ?? '');
+
+/** So many videos at a time. YouTube blocks who asks too much: with 3 it did after about 250 videos. */
+const AT_ONCE = 2;
+/** After so many failures in a row YouTube probably blocks, and asking on would only make it worse. */
+const GIVE_UP = 3;
+
+/**
+ * Saves a note for each video of the playlist in this tab that has a transcript and no note yet.
+ * They go into a folder with the name of the playlist, below the folders `into`.
+ * Calls `progress(done, total)` after each. Returns { title, total, saved: paths, known: number,
+ * silent and failed: names of videos, stopped: why it ended early, complete: whether the list was }.
+ */
+export async function clipPlaylist(tabId, progress, into = []) {
+	if (alone()) throw new Error('This version of knips cannot save playlists. Open one of the videos and click again.');
+	const { title, urls, complete } = await fromScript(tabId);
+	const all = { title, total: urls.length, saved: [], known: 0, silent: [], failed: [], stopped: '', complete };
+	let failure;
+	let next = 0;
+	let done = 0;
+	let inARow = 0;
+
+	async function one(url) {
+		if (await find(url)) return void all.known++;
+		const video = await inPage(tabId, { func: (address) => knips.clipVideo(address), args: [url] });
+		if (!video) throw new Error('You left the page before knips was done.');
+		if (video.error) {
+			all.failed.push(url);
+			if (++inARow >= GIVE_UP) throw Object.assign(new Error(`YouTube wants a break. Click again later, knips then gets the rest. (${video.error})`), { site: true, busy: true });
+			return;
+		}
+		inARow = 0;
+		if (video.silent) return void all.silent.push(video.title);
+		all.saved.push(check(await ask({ fields: video, save: true, again: true, into: [...into, title] })).path);
+	}
+
+	async function work() {
+		while (next < urls.length && !failure) {
+			try {
+				await one(urls[next++]);
+				progress(++done, urls.length);
+			} catch (error) {
+				failure ||= error;
+			}
+		}
+	}
+
+	await Promise.all(Array.from({ length: AT_ONCE }, work));
+	if (failure && !all.saved.length) throw failure;
+	if (failure) all.stopped = explain(failure);
+	return all;
+}

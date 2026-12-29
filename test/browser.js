@@ -1,0 +1,63 @@
+// The parts of the browser that the extension uses, for tests.
+const event = () => {
+	const listeners = [];
+	const removeListener = (f) => listeners.splice(listeners.indexOf(f), 1);
+	return { addListener: (f) => listeners.push(f), removeListener, fire: (...args) => Promise.all([...listeners].map((f) => f(...args))) };
+};
+
+/**
+ * `run` gives the result of a script in the page, which is a file or a function with arguments,
+ * `host` the replies to a message, the text of an error, or nothing if it hangs.
+ * `session` is what an earlier background script left behind.
+ */
+export function browser({ run, host, session = {} }) {
+	const badge = {};
+	const local = {};
+	const setups = [];
+	const area = (data) => ({
+		get: async () => ({ ...data }),
+		set: async (more) => void Object.assign(data, more),
+		remove: async (keys) => [keys].flat().forEach((key) => delete data[key]),
+	});
+	const set = (name) => async ({ [name]: value }) => { badge[name] = value; };
+	const chrome = {
+		badge,
+		session,
+		/** How often the setup page was opened. */
+		setups,
+		/** The document in the tab. Only the watch over the page asks for it, with a function without arguments. */
+		document: 1,
+		scripting: { executeScript: async ({ files, args }) => [files || args ? { result: await run(files?.[0], args) } : { result: chrome.document }] },
+		permissions: { remove: async () => true },
+		tabs: { onUpdated: event(), onRemoved: event() },
+		action: { onClicked: event(), setBadgeText: set('text'), getBadgeText: async () => badge.text ?? '', setTitle: set('title'), setBadgeTextColor: set('ink'), setBadgeBackgroundColor: set('color'), setPopup: set('popup') },
+		contextMenus: { onClicked: event(), update: async () => {}, removeAll: () => {} },
+		storage: { local: area(local), session: area(session) },
+		runtime: {
+			onMessage: event(),
+			onInstalled: event(),
+			onStartup: event(),
+			getManifest: () => ({ action: { default_title: 'Save page to Obsidian' } }),
+			getURL: (path) => `chrome-extension://knips/${path}`,
+			openOptionsPage: () => setups.push(1),
+			connectNative: () => {
+				const port = { onMessage: event(), onDisconnect: event(), disconnect: () => { port.closed = true; } };
+				chrome.port = port;
+				port.postMessage = (message) => queueMicrotask(() => {
+					const replies = host(message);
+					if (!replies) return;
+					if (Array.isArray(replies)) return replies.forEach((reply) => port.onMessage.fire({ v: 2, ...reply }));
+					chrome.runtime.lastError = { message: replies };
+					port.onDisconnect.fire();
+				});
+				return port;
+			},
+		},
+	};
+	/** The tab reports a change; with `other` it shows another document now. */
+	chrome.change = async (id, other) => {
+		if (other) chrome.document++;
+		await chrome.tabs.onUpdated.fire(id, { status: 'loading' });
+	};
+	return chrome;
+}

@@ -1,0 +1,142 @@
+/// Sites whose posts and comments are read by rules of their own. Which rules apply to a page is
+/// decided as in extractor-registry.ts, and their HTML is cleaned as in _sanitizeExtractorHtml of
+/// defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+/// Sites whose rules this program does not have, or whose text may come from the network.
+const LEFT_SITES: Vec<str> = "mail.google.com youtube.com youtu.be bilibili.com claude.ai linkedin.com threads.net threads.com wiki.c2.com nytimes.com chatgpt.com grok.com gemini.google.com".split(" ")
+/// The original looks for these in the whole address, so an archived copy counts too.
+const R_LEFT_PAGE: Rx = rx(r"youtube\.com\/watch\?v=|youtu\.be\/|www\.bilibili\.com\/video\/BV[0-9A-Za-z]")
+const R_X_HOST: Rx = rx(r"(?:^|\.)(?:x|twitter)\.com$")
+const R_X_PAGE: Rx = rx(r"\/(status|article)\/\d+")
+const R_REDDIT_PAGE: Rx = rx(r"\/r\/.+\/comments\/")
+const R_MASTODON_PAGE: Rx = rx(r"\/@[^\/]+\/\d+")
+const R_DISCOURSE_PAGE: Rx = rx(r"\/t\/[^\/]+\/\d+")
+const Q_EVENT_DATA: Query = query("#application_config")
+
+/// What the rules of the page's site make of it; None if there are none, or if they do not fit.
+/// Like the original this also asks for hosts that only contain a name; then the page decides.
+fn Dom.site_story(mut d: Dom, page: Page) -> Option<Story> needs { std.sys.Clock } fails { Refuse } {
+    let url = page.url
+    let u = std.url.parse(url) catch { _ => fail Refuse { why: "page without address" } }
+    let host = u.host
+    if holds_any(host, LEFT_SITES) || R_LEFT_PAGE.test(url) { fail Refuse { why: "special site" } }
+    let twitter = host.contains("twitter.com")
+    // clip.js leaves out the replies of others on X itself, but not on copies of it.
+    if (twitter || url.contains("/x.com/")) && !R_X_HOST.test(host) { fail Refuse { why: "special site" } }
+    if twitter || host.contains("x.com") {
+        if d.x_article(url)? is .Some(s) { return .Some(s) }
+        if twitter || url.contains("/x.com/") { if d.x_story()? is .Some(s) { return .Some(s) } }
+        // The original may ask other servers for a post it does not see.
+        if R_X_PAGE.test(url) { fail Refuse { why: "post not on the page" } }
+    }
+    if host.contains("reddit.com") {
+        if d.reddit_story(url)? is .Some(s) { return .Some(s) }
+        if R_REDDIT_PAGE.test(url) { fail Refuse { why: "post not on the page" } }
+    }
+    if host.contains("news.ycombinator.com") { if d.hacker_news_story(page)? is .Some(s) { return .Some(s) } }
+    if host.contains("github.com") { if d.github_story(page)? is .Some(s) { return .Some(s) } }
+    if host.contains("bsky.app") { if d.bluesky_story()? is .Some(s) { return .Some(s) } }
+    if host.contains("medium.com") || url.contains(".medium.com") { if d.medium_story()? is .Some(s) { return .Some(s) } }
+    if host.contains("substack.com") { if d.substack_story()? is .Some(s) { return .Some(s) } }
+    if host.contains("wikipedia.org") { if d.known_place(Q_WIKI_TEXT, R_WIKI_TITLE, "Wikipedia", "Wikipedia") is .Some(s) { return .Some(s) } }
+    if R_MASTODON_PAGE.test(url) { if d.mastodon_story(url)? is .Some(s) { return .Some(s) } }
+    if R_DISCOURSE_PAGE.test(url) { if d.discourse_story(url)? is .Some(s) { return .Some(s) } }
+    if host.contains("leetcode.com") { if d.known_place(Q_LEETCODE_TEXT, R_LEETCODE_TITLE, "", "LeetCode") is .Some(s) { return .Some(s) } }
+    if host.contains("lwn.net") { if d.lwn_story()? is .Some(s) { return .Some(s) } }
+    if d.any(0, Q_EVENT_DATA) { fail Refuse { why: "special site" } }
+    .None
+}
+
+/// Rules for the page itself, before the usual clean-up.
+fn Dom.clean_site(mut d: Dom, s: Story) { if s.medium { d.clean_medium(d.medium_article()) } }
+
+// --- Sites that only say where the text is ---
+
+const Q_WIKI_TEXT: Query = query("#mw-content-text")
+const R_WIKI_TITLE: Rx = rx(r"\s*[-–—]\s*Wikipedia\s*$")
+
+const Q_LEETCODE_TEXT: Query = query("[data-track-load=\"description_content\"]")
+const R_LEETCODE_TITLE: Rx = rx(r"\s*[-–—]\s*LeetCode\s*$")
+
+/// Port of extractors/wikipedia.ts and leetcode.ts. The title loses its tail.
+priv fn Dom.known_place(d: Dom, place: Query, tail: Rx, author: str, site: str) -> Option<Story> {
+    if !d.any(0, place) { return .None }
+    let whole = d.noted(0, Q_OG_TITLE, A_CONTENT)
+    .Some(Story { place: .Some(place.clone()), meta: story_meta(or(tail.replace_first(whole, ""), whole), author, site, "") })
+}
+
+const Q_MEDIUM_STORY: Query = query("article.meteredContent")
+const Q_MEDIUM_APP: Query = query("meta[property=\"al:android:app_name\"]")
+const Q_MEDIUM_TITLE: Query = query("[data-testid=\"storyTitle\"]")
+const Q_MEDIUM_SUBTITLE: Query = query(".pw-subtitle-paragraph")
+const Q_MEDIUM_AUTHOR: Query = query("[data-testid=\"authorName\"]")
+const Q_MEDIUM_ZOOM: Query = query("figure [role=\"button\"]")
+const Q_MEDIUM_TIP: Query = query("[role=\"tooltip\"]")
+const Q_MEDIUM_PLANS: Query = query("a[href*=\"medium.com/plans\"]")
+const Q_MEDIUM_UI: Query = query("[data-testid=\"post-preview\"], [data-testid*=\"Clap\"], [data-testid*=\"Bookmark\"], [data-testid*=\"Share\"], [data-testid*=\"Response\"], [data-testid=\"authorPhoto\"], [data-testid=\"authorName\"], [data-testid=\"storyReadTime\"]")
+const Q_MEDIUM_TEXTS: Query = query("p, span, div")
+const MEDIUM_UI_TEXTS: Vec<str> = "Member-only story|Listen|Share|Top highlight|·|Press enter or click to view image in full size".split("|")
+const R_MEDIUM_DATE: Rx = rx(r"^\w{3}\s+\d{1,2},\s+\d{4}")
+const R_MEDIUM_AGO: Rx = rx(r"^·\s*\d+\s*\w+\s*ago$")
+const R_MEDIUM_READ: Rx = rx(r"^·?\s*\d+\s*min\s*read$")
+const R_NO_WORDS: Rx = rx(r"^[\d\W]+$")
+
+priv fn Dom.medium_article(d: Dom) -> u32 {
+    let n = d.first_of(0, Q_MEDIUM_STORY)
+    if n != NONE { n } else { d.first_of(0, Q_ARTICLE) }
+}
+
+/// Port of extractors/medium.ts.
+priv fn Dom.medium_story(mut d: Dom) -> Option<Story> fails { Refuse } {
+    let n = d.medium_article()
+    if n == NONE { return .None }
+    let site = d.noted(0, Q_OG_SITE, A_CONTENT)
+    if !d.has_class(n, "meteredContent") && site != "Medium" && d.noted(0, Q_MEDIUM_APP, A_CONTENT) != "Medium" { return .None }
+    if site == "Medium" { site = "" }
+    if site.is_empty() { site = d.publisher()? }
+    let title = if d.any(0, Q_MEDIUM_TITLE) { d.said(0, Q_MEDIUM_TITLE) } else { d.said(n, Q_FIRST_TITLE) }
+    let about = d.said(0, Q_MEDIUM_SUBTITLE)
+    if about.is_empty() {
+        let copy = d.duplicate(n, true)
+        d.clean_medium(copy)
+        for p in d.all(copy, Q_PARAGRAPH) {
+            let text = d.text_of(p)
+            let t = js_trim(text)
+            if js_len(t) < 3 || R_NO_WORDS.test(t) { continue }
+            about = opening(t, 140)?
+            break
+        }
+    }
+    .Some(Story { place: .Some(Q_ARTICLE), medium: true, meta: story_meta(title, d.said(0, Q_MEDIUM_AUTHOR), or(site, "Medium"), about) })
+}
+
+/// The first publisher named in the page's data.
+priv fn Dom.publisher(d: Dom) -> str fails { Refuse } {
+    let l = ld_read(d, d.all(0, Q_META_DATA))?
+    for n in l.kids(0) {
+        let p = l.field(n, "publisher")
+        let name = if p == NONE { NONE } else { l.field(p, "name") }
+        if name == NONE || !l.truthy(name) { continue }
+        if l.nodes[name.to_u64()].kind != .Str { fail Refuse { why: "publisher without a plain name" } }
+        return l.string(name)?
+    }
+    ""
+}
+
+/// Takes out what belongs to the site and not to the text.
+priv fn Dom.clean_medium(mut d: Dom, article: u32) {
+    for n in d.all(article, Q_MEDIUM_ZOOM) { d.unwrap(n) }
+    for n in d.all(article, Q_MEDIUM_TIP) { d.remove_attr(n, A_ROLE) }
+    for n in d.all(article, Q_MEDIUM_PLANS) {
+        let box = d.closest(n, Q_DIV)
+        if box != NONE && box != article { d.remove(box) } else { d.remove(n) }
+    }
+    d.remove_all(article, Q_MEDIUM_UI)
+    for n in d.all(article, Q_MEDIUM_TEXTS) {
+        let text = d.text_of(n)
+        let t = js_trim(text)
+        if t.is_empty() { continue }
+        if MEDIUM_UI_TEXTS.contains(own(t)) || (js_len(t) < 30 && R_MEDIUM_DATE.test(t)) || R_MEDIUM_AGO.test(t) || R_MEDIUM_READ.test(t) { d.remove(n) }
+    }
+}

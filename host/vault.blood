@@ -1,0 +1,195 @@
+/// Finds earlier notes of a page, and takes a note back.
+namespace knips
+
+/// The start of a note with its properties. The address comes early in all templates seen so far.
+const HEAD: u64 = 4096
+
+/// Marks in an address that only say where the reader came from.
+const TRACKING: Vec<str> = ["fbclid", "gclid", "dclid", "msclkid", "igshid", "igsh", "mc_cid", "mc_eid", "ref_src", "ref_url"]
+
+/// What two addresses of the same page have in common.
+fn page_key(url: str) -> str {
+    let domain = domain_of(url)
+    if domain == "twitter.com" || domain == "mobile.twitter.com" || domain == "mobile.x.com" { domain = "x.com" }
+    let s: view str = if url.contains("://") { url[(url.find("://") ?? 0) + 3..] } else { url }
+    let from = 0
+    while from < s.len() && s.byte(from) != '/' && s.byte(from) != '?' && s.byte(from) != '#' { from += 1 }
+    let hash = s.find_from("#", from) ?? s.len()
+    let query = s.find_from("?", from) ?? hash
+    if query > hash { query = hash }
+    let end = if query > from && s.byte(query - 1) == '/' { query - 1 } else { query }
+    // Two servers on one computer are two websites. The usual ports are never in an address of the browser.
+    let host = s[0..from]
+    let port = host.find(":") ?? from
+    let key = "$domain${host[port..]}${s[from..end]}"
+    let shares = domain == "youtube.com" || domain == "youtu.be" || domain == "open.spotify.com"
+    // A video opened from a playlist also has the list in its address.
+    let video = domain == "youtube.com" && s[from..end] == "/watch"
+    if query < hash {
+        let sign = "?"
+        let marks: str = own(s[query + 1..hash])
+        for part in marks.split("&") {
+            let name: str = own(part[0..part.find("=") ?? part.len()])
+            if name.is_empty() || name.starts_with("utm_") || TRACKING.contains(name) || (domain == "x.com" && (name == "s" || name == "t")) || (shares && name == "si") || (video && name != "v") { continue }
+            key.push(sign)
+            key.push(part)
+            sign = "&"
+        }
+    }
+    // Some sites keep the page itself after the #.
+    if s[hash..].starts_with("#/") || s[hash..].starts_with("#!") { key.push(s[hash..]) }
+    key
+}
+
+/// Rules most notes out without looking at their lines.
+priv fn may_name(head: [u8], part: str) -> bool {
+    let first = std.bytes.of_str("---")
+    let name = std.bytes.of_str(part)
+    head.len() > 3 && head[0..3] == first.view_of() && std.bytes.find(head, 0, head.len(), name.view_of()) < head.len()
+}
+
+/// The properties that hold the address of the page: the usual ones, and those of this template.
+fn address_names(template: str) -> Vec<str> {
+    let names: Vec<str> = ["source", "url"]
+    for line in template.split("\n") {
+        let at = line.find(":") catch { NotFound => continue }
+        let value: str = own(js_trim(line[at + 1..]))
+        if value.replace("\"", "").replace(" ", "").starts_with("{{url") { names.push(own(js_trim(line[0..at]))) }
+    }
+    names
+}
+
+/// Whether the address of this page stands in one of these properties of a note. In any other it
+/// could be the page itself that names some address.
+priv fn names_page(head: str, key: str, names: Vec<str>) -> bool {
+    let first = true
+    for line in head.split("\n") {
+        if first { first = false; continue }
+        if line.starts_with("---") { return false }
+        let at = line.find("http") catch { NotFound => continue }
+        let before = js_trim(line[0..at])
+        if before.ends_with("\"") || before.ends_with("'") { before = js_trim(before[0..before.len() - 1]) }
+        // The address has to be all there is: a description can start or end with one.
+        if !before.ends_with(":") || !names.contains(js_trim(before[0..before.len() - 1])) { continue }
+        let value: view str = js_trim(line[at..])
+        while value.ends_with("\"") || value.ends_with("'") { value = value[0..value.len() - 1] }
+        if !value.contains(" ") && page_key(value) == key { return true }
+    }
+    false
+}
+
+priv fn search(folder: str, part: str, key: str, names: Vec<str>, mut head: std.bytes.Bytes) -> str needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => return "" }
+    for e in entries {
+        if e.name.starts_with(".") { continue }
+        let path = "$folder/${e.name}"
+        if e.kind == .Dir {
+            let found = search(path, part, key, names, mut head)
+            if !found.is_empty() { return found }
+        } else if e.kind == .File && e.name.ends_with(".md") {
+            head.clear()
+            if read_head(path, mut head) && may_name(head.view_of(), part) && names_page(std.text.from_utf8_lossy(head.view_of()), key, names) { return path }
+        }
+    }
+    ""
+}
+
+priv fn read_head(path: str, mut head: std.bytes.Bytes) -> bool needs { std.sys.Fs } {
+    let fd = std.sys.Fs.open(path, .Read) catch { std.sys.IoError { .. } => return false }
+    let read = try std.sys.Fs.read_at(fd, 0, HEAD, mut head)
+    std.sys.Fs.close_quiet(move fd)
+    read.is_ok()
+}
+
+/// The path of a note of this page in these folders or below, or nothing. Not in the rest of the vault:
+/// with 4,400 files that took 20 ms, longer than all the rest on a short page. A note that cannot be
+/// read is skipped: at worst there is a second copy.
+fn find_note(url: str, folders: Vec<str>, names: Vec<str>) -> str needs { std.sys.Fs } {
+    let key = page_key(url)
+    // The path is the same in all addresses with this key, the domain can be another name of the site.
+    // In the note a slash can stand before the # that the key leaves out.
+    let end = key.find("?") ?? key.len()
+    end = key[0..end].find("#") ?? end
+    let part: str = own(key[key[0..end].find("/") ?? 0..end])
+    let head = std.bytes.Bytes.new()
+    for folder in folders {
+        let found = search(folder, part, key, names, mut head)
+        if !found.is_empty() { return found }
+    }
+    ""
+}
+
+/// Moves a note to the trash of the desktop and returns its name. Only notes directly in one of the
+/// folders of the settings can go.
+fn take_back(path: str, folders: Vec<str>, data: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let at = path.rfind("/") catch { NotFound => fail Failure { message: "This is no note of knips" } }
+    let folder: str = own(path[0..at])
+    let name: str = own(path[at + 1..])
+    if !folders.contains(folder) || !name.ends_with(".md") || name.starts_with(".") { fail Failure { message: "This is no note of knips" } }
+    try { to_trash(path, name, "$data/Trash")? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "The note is no longer there: $name" }
+        std.sys.IoError { kind, .. } => fail Failure { message: "Could not move $name to the trash: $kind" }
+    }
+    name
+}
+
+/// Whether something else than a folder has this name. A link to a folder is something else.
+fn no_folder(path: str) -> bool needs { std.sys.Fs } {
+    let there = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => return false }
+    there.kind != .Dir
+}
+
+/// Takes a note back that went to these folders below a usual one. With their last note the folders go too.
+fn undo(path: str, usual: Vec<str>, names: Vec<str>, data: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    let folders: Vec<str> = []
+    for f in usual {
+        let sub = f.clone()
+        let linked = false
+        for name in names { sub = "$sub/$name"; linked = linked || no_folder(sub) }
+        if !linked { folders.push(sub) }
+    }
+    let name = take_back(path, folders, data)?
+    let at: str = own(path[0..path.rfind("/") ?? 0])
+    for _ in 0..names.len() {
+        // A folder of the settings can be below another one.
+        if usual.contains(at) { break }
+        // While there is something in it, this fails.
+        let gone = try std.sys.Fs.remove(at)
+        if gone.is_err() { break }
+        at = own(at[0..at.rfind("/") ?? 0])
+    }
+    name
+}
+
+/// As the trash specification of freedesktop.org asks: first the file that says where it was.
+priv fn to_trash(path: str, name: str, trash: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    if std.sys.Fs.lstat(path)?.kind != .File { fail std.sys.IoError { kind: .NotFound, path: own(path) } }
+    std.sys.Fs.make_dir_all("$trash/files")?
+    std.sys.Fs.make_dir_all("$trash/info")?
+    let place: str = ""
+    for part in path.split("/") { if !part.is_empty() { place.push("/"); std.url.encode_component(mut place, part) } }
+    let now = std.time.local(std.sys.Clock.wall())?
+    let clock: str = "${now.time}"
+    let info = "[Trash Info]\nPath=$place\nDeletionDate=${std.time.format_date(now.date)}T${clock[0..8]}\n"
+    let base = name[0..name.len() - 3]
+    loop (n: u64 = 1) {
+        let free = if n == 1 { own(name) } else { "$base $n.md" }
+        if std.sys.Fs.exists("$trash/files/$free")? { continue(n + 1) }
+        let fd = std.sys.Fs.open("$trash/info/$free.trashinfo", std.sys.OpenHow.CreateNew) catch {
+            std.sys.IoError { kind: .Exists, .. } => continue(n + 1)
+            e => fail e
+        }
+        let written = try std.sys.Fs.write_all(fd, info)
+        std.sys.Fs.close(move fd)?
+        written?
+        // A rename does not work from one disk to another.
+        try { std.sys.Fs.rename(path, "$trash/files/$free")? } catch {
+            std.sys.IoError { .. } => {
+                try { let _ = std.sys.Fs.copy_file(path, "$trash/files/$free")?; std.sys.Fs.remove(path)? } catch {
+                    e => { remove_quiet("$trash/files/$free"); remove_quiet("$trash/info/$free.trashinfo"); fail e }
+                }
+            }
+        }
+        return
+    }
+}

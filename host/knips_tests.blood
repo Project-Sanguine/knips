@@ -1,0 +1,129 @@
+namespace knips
+
+test "file_name keeps normal titles" {
+    assert file_name("Wie Öl & Blut fließen – Teil 2 🩸") == "Wie Öl & Blut fließen – Teil 2 🩸"
+    assert file_name("Post by @x on X") == "Post by @x on X"
+}
+
+test "file_name cannot leave the folder or hide the note" {
+    assert file_name("../../etc/passwd") == "etcpasswd"
+    assert file_name("/etc/passwd") == "etcpasswd"
+    assert file_name("..") == "Untitled"
+    assert file_name(".bashrc") == "bashrc"
+    assert file_name(" . . x") == "x"
+    assert file_name("a\u{0}b\nc\td") == "abcd"
+    assert file_name("\u{200b}") == "Untitled"
+    assert file_name("a\u{202e}gnp\u{feff}\u{85}") == "agnp"
+    assert file_name("👩\u{200d}💻") == "👩\u{200d}💻"
+}
+
+test "file_name drops what Obsidian and other systems refuse" {
+    assert file_name("a[b]c#d^e|f:g*h?i\"j<k>l\\m") == "abcdefghijklm"
+    assert file_name("") == "Untitled"
+    assert file_name("???") == "Untitled"
+}
+
+test "file_name fits into 255 bytes without cutting a character in half" {
+    let long = ""
+    for _ in 0..200 {
+        long.push("ä€")
+    }
+    let name = file_name(long)
+    assert name.len() <= 240 && name.len() > 235
+    assert long.starts_with(name)
+}
+
+test "save never overwrites and leaves no temporary file" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/v")?
+        assert save("/v", Clip { title: "A/B", text: "one" })? == "AB.md"
+        assert save("/v", Clip { title: "AB", text: "two" })? == "AB 1.md"
+        assert save("/v", Clip { title: "AB", text: "" })? == "AB 2.md"
+        assert std.sys.Fs.read_text("/v/AB.md")? == "one"
+        assert std.sys.Fs.read_text("/v/AB 1.md")? == "two"
+        assert std.sys.Fs.list("/v")?.len() == 3
+    }
+}
+
+test "save fails when the folder is missing" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        assert (save("/missing", Clip { title: "A", text: "x" }) ?? "failed") == "failed"
+    }
+}
+
+priv fn frame(json: str, size: u64) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(size.to_u32())
+    b.push_str(json)
+    b
+}
+
+test "read_message takes one message and leaves the rest alone" {
+    provide { std.sys.Stdio.Capture } {
+        let json = "{\"title\":\"T\",\"text\":\"ä\\n\"}"
+        std.sys.Stdio.Capture.feed(frame(json, json.len()).view_of())
+        std.sys.Stdio.Capture.feed_text("rest")
+        let clip = read_message()?
+        assert clip.title == "T"
+        assert clip.text.unwrap_or("") == "ä\n"
+        assert std.sys.Stdio.Capture.stdin_left() == 4
+    }
+}
+
+priv fn read_error() -> str needs { std.sys.Stdio } {
+    try { read_message()?.title } catch {
+        Failure { message, .. } => message.clone()
+        std.sys.IoError { .. } => "io"
+    }
+}
+
+test "read_message refuses broken input" {
+    provide { std.sys.Stdio.Capture } {
+        assert read_error() == "The message is incomplete"
+        std.sys.Stdio.Capture.feed(frame("{}", 9).view_of())
+        assert read_error() == "The message is incomplete"
+        std.sys.Stdio.Capture.feed(frame("broken", 6).view_of())
+        assert read_error() == "The message is not valid JSON"
+        std.sys.Stdio.Capture.feed(frame("", 4_000_000_000).view_of())
+        assert read_error() == "The message is too large"
+    }
+}
+
+test "folder names are safe, empty ones do not count, and eight are the most" {
+    assert folder_names([])? == []
+    assert folder_names(["../x", "", ".", "a/b"])? == ["x", "Untitled", "ab"]
+    assert folder_names(["1", "2", "3", "4", "5", "6", "7", "8", ""])?.len() == 8
+    assert (folder_names(["1", "2", "3", "4", "5", "6", "7", "8", "9"]) ?? ["refused"]) == ["refused"]
+}
+
+test "subfolder makes what is missing, but not the usual folder" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/v/a")?
+        assert subfolder("/v", [])? == "/v"
+        assert subfolder("/v", ["a", "b", "c"])? == "/v/a/b/c"
+        assert subfolder("/v", ["a", "b", "c"])? == "/v/a/b/c"
+        assert std.sys.Fs.list("/v/a/b/c")?.is_empty()
+        put("/v/file", "x")?
+        assert (subfolder("/v", ["file", "b"]) ?? "refused") == "refused"
+        assert (subfolder("/missing", ["a"]) ?? "refused") == "refused"
+        assert !std.sys.Fs.exists("/missing")?
+    }
+}
+
+test "only old temporary files of knips are leftovers" {
+    let now: i64 = 1_800_000_000_000_000_000
+    assert is_leftover(".knips-1799913599999999999.tmp", now)
+    let others = [
+        ".knips-1799913600000000000.tmp",
+        ".knips-1800000000000000001.tmp",
+        ".knips-1.tmp",
+        ".knips--799913599999999999.tmp",
+        ".knips-179991359999999999x.tmp",
+        ".knips-1799913599999999999.md",
+        "knips-1799913599999999999.tmp",
+        ".knips-.tmp",
+        ".knips.tmp",
+        "",
+    ]
+    for name in others { assert !is_leftover(name, now) }
+}

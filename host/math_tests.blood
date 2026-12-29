@@ -1,0 +1,37 @@
+namespace knips
+
+priv fn formulas(inner: str, math_page: bool = false) -> str {
+    try {
+        let d = parse("<article>${inner}</article>")?
+        d.tidy_math(d.root, math_page)?
+        d.unwrap_equations(d.root)
+        let html = d.html_of(d.root)
+        own(html[9..html.len() - 10])
+    } catch { Refuse { why } => "refused: ${why}" }
+}
+
+const IN_TEXT: str = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" data-latex=\"x^2\">x^2</math>"
+const ON_ITS_OWN: str = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\" data-latex=\"x^2\">x^2</math>"
+
+test "formulas of all kinds become one" {
+    assert formulas("<p><script type=\"math/tex\">x^2</script></p>") == "<p>$IN_TEXT</p>"
+    assert formulas("<script type=\"math/tex; mode=display\">x^2</script>") == ON_ITS_OWN
+    assert formulas("<p><span class=\"katex\"><span class=\"katex-mathml\"><math><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">x^2</annotation></semantics></math></span><span class=\"katex-html\">x2</span></span></p>").contains("data-latex=\"x^2\"")
+}
+
+test "dollar signs are formulas only on pages with a formula library" {
+    assert formulas("<p>so $$x^2$$ it is</p>", true).contains("data-latex=\"x^2\"")
+    assert formulas("<p>from $5 to $6</p>") == "<p>from $5 to $6</p>"
+}
+
+test "MathML in an attribute can have numbers for signs" {
+    assert formulas("<p><span class=\"MathJax\" data-mathml=\"&lt;math&gt;&lt;mo&gt;&amp;#x007E;&lt;/mo&gt;&lt;mo&gt;&amp;#x3C;&lt;/mo&gt;&lt;/math&gt;\">x</span></p>").contains("<mo>~</mo><mo>&lt;</mo>")
+}
+
+test "Wikipedia keeps the source of a formula in an attribute of its own" {
+    let shown = "<mover><mi>f</mi><mo>^</mo></mover>"
+    assert formulas("<p><math data-mw=\"{&quot;name&quot;:&quot;math&quot;,&quot;attrs&quot;:{},&quot;body&quot;:{&quot;extsrc&quot;:&quot; \\\\hat f &quot;}}\">$shown</math></p>").contains("data-latex=\"\\hat f\"")
+    for data in ["{", "[]", "{&quot;body&quot;:{}}", "{&quot;body&quot;:{&quot;extsrc&quot;:&quot;&quot;}}"] {
+        assert formulas("<p><math data-mw=\"$data\">$shown</math></p>").contains("data-latex=\"f^\"")
+    }
+}

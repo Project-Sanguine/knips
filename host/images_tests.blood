@@ -1,0 +1,45 @@
+namespace knips
+
+priv fn pictured(inner: str) -> str {
+    try {
+        let d = parse("<article>${inner}</article>")?
+        d.tidy_images(d.root)?
+        for n in d.tagged(d.root, known("svg")) { d.resolve_colors(n) }
+        let html = d.html_of(d.root)
+        own(html[9..html.len() - 10])
+    } catch { Refuse { why } => "refused: ${why}" }
+}
+
+test "the images of Google's blogs come in their full size" {
+    assert pictured("<uni-image-full-width alt-text=\"Big\"><img src=\"https://a.b/s.jpg\" data-loading=\"{&quot;mobile&quot;:&quot;m&quot;,&quot;desktop&quot;:&quot;https://a.b/d.jpg&quot;}\"><figcaption>About this image</figcaption></uni-image-full-width>") == "<figure><img src=\"https://a.b/d.jpg\" alt=\"Big\"><figcaption>About this image</figcaption></figure>"
+    assert pictured("<uni-image-full-width>x</uni-image-full-width>") == "<figure></figure>"
+}
+
+test "images of sources" {
+    assert pictured("<p><span><source srcset=\"https://a.b/s.jpg 300w, https://a.b/l.jpg 900w\"><img src=\"data:image/svg+xml,x\" alt=\"c\"></span></p>") == "<p><img srcset=\"https://a.b/s.jpg 300w, https://a.b/l.jpg 900w\" src=\"https://a.b/l.jpg\"></p>"
+}
+
+test "entities in hidden images" {
+    try {
+        assert attr_text("a&amp;b &#39;&#x27; &uuml;")? == "a&b '' ü"
+        assert first_img("<!-- <img src=a> --><img src=b alt='x y'>")? == [("src", "b"), ("alt", "x y")]
+    } catch { Refuse { why } => assert why == "" }
+}
+
+test "drawings get colors of their own" {
+    assert pictured("<svg><rect fill=\"var(--color-red-500)\" class=\"stroke-blue-500/50 x\"></rect></svg>") == "<svg><rect fill=\"#ef4444\" class=\"x\" stroke=\"rgba(59,130,246,0.5)\"></rect></svg>"
+    assert pictured("<svg><rect fill=\"var(--a, #123)\" stroke=\"light-dark(#fff, #000)\"></rect></svg>") == "<svg><rect fill=\"#123\" stroke=\"#fff\"></rect></svg>"
+}
+
+priv fn urls(set: str) -> Vec<str> {
+    let v: Vec<str> = []
+    for c in choices(set) { v.push(own(set[c.from..c.to])) }
+    v
+}
+
+test "addresses in a srcset can hold commas" {
+    assert urls("https://a.b/w_1,h_2/x.jpg 300w, https://a.b/y.jpg 1.5x") == ["https://a.b/w_1,h_2/x.jpg", "https://a.b/y.jpg"]
+    assert urls("a.jpg\n 2x") == ["a.jpg"]
+    assert urls("a.jpg, b.jpg").is_empty()
+    assert largest_choice("s.jpg 300w, l.jpg 900w, m.jpg 600w") == "l.jpg"
+}

@@ -1,0 +1,41 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+        with:
+          working-directory: host
+      # The tests call "chromium" and use its sandbox, which this Ubuntu blocks otherwise.
+      - run: |
+          sudo ln -sf "$(command -v chromium-browser)" /usr/local/bin/chromium
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The page reader for the stores is linked with wasm-ld, which may only be there with a version in its name.
+      - run: command -v wasm-ld || sudo ln -s "$(ls /usr/bin/wasm-ld-* | sort -V | tail -1)" /usr/local/bin/wasm-ld
+      - run: npm ci
+      - run: blood check
+        working-directory: host
+      - run: npm test
+      - run: tools/release.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
+          retention-days: 7

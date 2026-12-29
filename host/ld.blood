@@ -1,0 +1,369 @@
+/// The page's schema.org data (JSON-LD) and the lookups in it. Port of _extractSchemaOrgData and
+/// _getSchemaText in defuddle.ts and getSchemaProperty in metadata.ts from defuddle
+/// (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+/// A JSON value. The lookups need objects as JavaScript keeps them: each key once, numbers first.
+@derive(Copy)
+pub struct LdNode {
+    pub kind: std.json.Kind
+    /// The key this value has in its object.
+    pub key: u32
+    pub key_end: u32
+    /// Text of a string, number or boolean.
+    pub from: u32
+    pub to: u32
+    pub first: u32
+    pub last: u32
+    pub next: u32
+}
+
+pub struct Ld {
+    pub text: std.bytes.Bytes
+    /// The first one is the list of all entries of the page.
+    pub nodes: Vec<LdNode>
+}
+
+/// A found value as text; kind keeps the text "5" and the number 5 apart.
+priv struct LdHit {
+    text: str
+    kind: std.json.Kind
+}
+
+/// More keys in one object cost too much to compare.
+const LD_MAX_KEYS: u64 = 5000
+
+const R_LD_COMMENT: Rx = rx(r"\/\*[\s\S]*?\*\/|^\s*\/\/.*$", "m")
+const R_LD_EDGE: Rx = rx(r"^\s*(\*\/|\/\*)\s*|\s*(\*\/|\/\*)\s*$")
+
+/// Decodes entities as a textarea does, which the script uses for that.
+fn ld_decode(s: str) -> str fails { Refuse } {
+    if !s.contains("&") && !s.contains("\r") && !s.contains("\u{0}") { return own(s) }
+    // Browsers drop zero bytes in some places and replace them in others.
+    if s.contains("\u{0}") { fail Refuse { why: "zero byte in the page's data" } }
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    html.decode_entities_into(ld_plain_lines(s), .Data, mut out)
+    ld_plain_lines(out.to_str() ?? "")
+}
+
+priv fn ld_plain_lines(s: str) -> str {
+    if s.contains("\r") { s.replace("\r\n", "\n").replace("\r", "\n") } else { own(s) }
+}
+
+// --- Reading ---
+
+/// Reads the JSON of these script elements.
+fn ld_read(d: Dom, scripts: Vec<u32>) -> Ld fails { Refuse } {
+    let l = Ld { text: std.bytes.Bytes.new(), nodes: [] }
+    l.nodes.push(ld_node(.Array))
+    for script in scripts {
+        let json = ld_clean(d.script_text(script)?)
+        // Broken JSON is ignored, as the script does.
+        let .Some(top) = ld_parse(mut l, json)? else { continue }
+        if l.nodes[top.to_u64()].kind == .Null { continue }
+        let graph = l.field(top, "@graph")
+        if graph == NONE || l.nodes[graph.to_u64()].kind != .Array { l.attach(0, top); continue }
+        let k = l.nodes[graph.to_u64()].first
+        while k != NONE {
+            let next = l.nodes[k.to_u64()].next
+            l.attach(0, k)
+            k = next
+        }
+    }
+    l
+}
+
+priv fn ld_node(kind: std.json.Kind) -> LdNode {
+    LdNode { kind, key: 0, key_end: 0, from: 0, to: 0, first: NONE, last: NONE, next: NONE }
+}
+
+/// Removes comments and CDATA marks around or in the JSON.
+priv fn ld_clean(s: str) -> str {
+    let t = own(s)
+    if t.contains("/*") || ld_has_line_comment(t) { t = R_LD_COMMENT.replace_all(t, "") }
+    let inner: str = own(js_trim(t))
+    if inner.len() >= 12 && inner.starts_with("<![CDATA[") && inner.ends_with("]]>") { t = own(inner[9..inner.len() - 3]) }
+    if t.contains("*/") || t.contains("/*") { t = R_LD_EDGE.replace_all(t, "") }
+    own(js_trim(t))
+}
+
+/// Whether some // may start a line; nearly every page has // in its addresses only.
+priv fn ld_has_line_comment(s: str) -> bool {
+    let b: [u8] = s
+    let at = std.bytes.find(b, 0, b.len(), "//")
+    while at < b.len() {
+        let i = at
+        while i > 0 && b[i - 1] < 128 && b[i - 1] != '\n' && b[i - 1] != '\r' && js_space(b[i - 1].to_u32()) { i -= 1 }
+        if i == 0 || b[i - 1] >= 128 || b[i - 1] == '\n' || b[i - 1] == '\r' { return true }
+        at = std.bytes.find(b, at + 1, b.len(), "//")
+    }
+    false
+}
+
+/// Reads one text the way JSON.parse does; None if it would throw.
+fn ld_parse(mut l: Ld, json: str) -> Option<u32> fails { Refuse } {
+    if ld_try(mut l, json, .Reject)? is .Some(top) { return .Some(top) }
+    // JSON.parse accepts two things the reader does not.
+    if json.contains("\\u") && ld_try(mut l, json, .Replace)?.is_some() { fail Refuse { why: "half a character in JSON-LD" } }
+    let depth: u64 = 0
+    for c in std.bytes.of_str(json) {
+        if c == '{' || c == '[' { depth += 1 }
+        if (c == '}' || c == ']') && depth > 0 { depth -= 1 }
+        if depth >= std.json.MAX_DEPTH { fail Refuse { why: "JSON-LD nested too deep" } }
+    }
+    .None
+}
+
+priv fn ld_try(mut l: Ld, json: str, surrogates: std.json.Surrogates) -> Option<u32> fails { Refuse } {
+    let p = std.json.Pull.with_surrogates(json, surrogates)
+    try {
+        let .Some(kind) = p.next_doc()? else { return .None }
+        let top = l.value(mut p, kind)?
+        if p.at_end() { .Some(top) } else { .None }
+    } catch {
+        std.json.Bad { .. } => .None
+        Refuse { why } => fail Refuse { why: why.clone() }
+    }
+}
+
+priv fn Ld.value(mut l: Ld, mut p: std.json.Pull, kind: std.json.Kind) -> u32 fails { std.json.Bad, Refuse } {
+    let id = l.nodes.len().to_u32()
+    let node = ld_node(kind)
+    node.from = l.text.len().to_u32()
+    let scratch = std.bytes.Bytes.new()
+    match kind {
+        .Str => l.text.push_bytes(p.read_str_bytes(mut scratch)?)
+        .Null | .Bool | .Number => l.text.push_bytes(p.read_raw()?)
+        _ => {}
+    }
+    node.to = l.text.len().to_u32()
+    l.nodes.push(node)
+    if kind == .Array {
+        p.enter_array()?
+        while p.next_elem_kind()? is .Some(k) {
+            let item = l.value(mut p, k)?
+            l.attach(id, item)
+        }
+    }
+    if kind == .Object {
+        p.enter_object()?
+        let count: u64 = 0
+        let numbered = false
+        while p.next_field_key_bytes(mut scratch)? is .Some(k) {
+            let from = l.text.len()
+            l.text.push_bytes(k)
+            let to = l.text.len()
+            count += 1
+            if count > LD_MAX_KEYS { fail Refuse { why: "too many keys in JSON-LD" } }
+            if to > from && std.text.is_ascii_digit(l.text.view_of()[from]) { numbered = true }
+            let name = l.part(from.to_u32(), to.to_u32())
+            if name == "__proto__" || name == "hasOwnProperty" || name == "toString" { fail Refuse { why: "JSON-LD changes JavaScript objects" } }
+            let value = p.peek_kind()?
+            let item = l.value(mut p, value)?
+            l.nodes[item.to_u64()].key = from.to_u32()
+            l.nodes[item.to_u64()].key_end = to.to_u32()
+            // A key written twice keeps its first place and gets the last value.
+            let old = l.field(id, name)
+            if old == NONE { l.attach(id, item) } else {
+                let next = l.nodes[old.to_u64()].next
+                l.nodes[old.to_u64()] = LdNode { next, ..l.nodes[item.to_u64()] }
+            }
+        }
+        if numbered { l.numbers_first(id) }
+    }
+    id
+}
+
+priv fn Ld.attach(mut l: Ld, parent: u32, n: u32) {
+    l.nodes[n.to_u64()].next = NONE
+    let p = l.nodes[parent.to_u64()]
+    if p.last == NONE { l.nodes[parent.to_u64()].first = n } else { l.nodes[p.last.to_u64()].next = n }
+    l.nodes[parent.to_u64()].last = n
+}
+
+/// JavaScript goes through keys that are whole numbers first, from small to big.
+priv fn Ld.numbers_first(mut l: Ld, n: u32) {
+    let numbered: Vec<(u64, u32)> = []
+    let others: Vec<u32> = []
+    for k in l.kids(n) {
+        let x = l.nodes[k.to_u64()]
+        let key = l.part(x.key, x.key_end)
+        let value = if key.len() > 10 || (key.len() > 1 && key.starts_with("0")) { std.u64.MAX } else { std.num.parse_u64(key) ?? std.u64.MAX }
+        if value < 4_294_967_295 && std.text.is_ascii_digit(key.byte(0)) { numbered.push((value, k)) } else { others.push(k) }
+    }
+    numbered.sort_by { a, b => a.0.cmp(b.0) }
+    l.nodes[n.to_u64()].first = NONE
+    l.nodes[n.to_u64()].last = NONE
+    for x in numbered { l.attach(n, x.1) }
+    for k in others { l.attach(n, k) }
+}
+
+// --- Looking ---
+
+fn Ld.part(l: Ld, from: u32, to: u32) -> str { std.text.from_utf8_slice(l.text.view_of()[from.to_u64()..to.to_u64()]) ?? "" }
+
+fn Ld.kids(l: Ld, n: u32) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = l.nodes[n.to_u64()].first
+    while k != NONE { v.push(k); k = l.nodes[k.to_u64()].next }
+    v
+}
+
+/// The value of a key in an object, or NONE.
+fn Ld.field(l: Ld, n: u32, name: str) -> u32 {
+    let x = l.nodes[n.to_u64()]
+    if x.kind != .Object { return NONE }
+    let text = l.text.view_of()
+    let k = x.first
+    while k != NONE {
+        let y = l.nodes[k.to_u64()]
+        if (y.key_end - y.key).to_u64() == name.len() && std.bytes.eq(text[y.key.to_u64()..y.key_end.to_u64()], name) { return k }
+        k = y.next
+    }
+    NONE
+}
+
+/// A string value with its entities decoded.
+fn Ld.string(l: Ld, n: u32) -> str fails { Refuse } {
+    let x = l.nodes[n.to_u64()]
+    ld_decode(l.part(x.from, x.to))?
+}
+
+/// Everything a path such as "author.name" leads to, joined; first from the top, then from anywhere.
+fn Ld.get(l: Ld, path: str) -> str fails { Refuse } {
+    let steps: Vec<str> = path.split(".")
+    let hits: Vec<LdHit> = []
+    l.search(0, steps, 0, true, mut hits)?
+    if hits.is_empty() { l.search(0, steps, 0, false, mut hits)? }
+    let out: str = ""
+    let some = false
+    let seen: Set<str> = Set.new()
+    for h in hits {
+        if h.kind == .Str && h.text.is_empty() { continue }
+        // Two lists or objects are never the same thing, even with the same text. No text has a zero byte.
+        if h.kind != .Object && h.kind != .Array {
+            let key = if h.kind == .Str { h.text.clone() } else { "\u{0}${h.text}" }
+            if !seen.insert(key) { continue }
+        }
+        if some { out.push(", ") }
+        some = true
+        out.push(h.text)
+    }
+    out
+}
+
+priv fn Ld.search(l: Ld, n: u32, steps: Vec<str>, at: u64, exact: bool, mut hits: Vec<LdHit>) fails { Refuse } {
+    let x = l.nodes[n.to_u64()]
+    match x.kind {
+        .Str => { if at == steps.len() { hits.push(LdHit { text: l.string(n)?, kind: .Str }) } }
+        .Array => {
+            let plain = at == steps.len()
+            let k = x.first
+            while plain && k != NONE {
+                let y = l.nodes[k.to_u64()]
+                plain = y.kind == .Str || y.kind == .Number
+                k = y.next
+            }
+            k = x.first
+            while k != NONE {
+                if plain { hits.push(LdHit { text: l.show(k)?, kind: .Str }) } else { l.search(k, steps, at, exact, mut hits)? }
+                k = l.nodes[k.to_u64()].next
+            }
+        }
+        .Object => {
+            if at == steps.len() {
+                let name = l.field(n, "name")
+                if name != NONE && l.truthy(name) { hits.push(LdHit { text: l.show(name)?, kind: l.nodes[name.to_u64()].kind }) }
+                return
+            }
+            let inner = l.field(n, steps[at])
+            if inner != NONE { return l.search(inner, steps, at + 1, true, mut hits)? }
+            if exact { return }
+            let k = x.first
+            while k != NONE {
+                let y = l.nodes[k.to_u64()]
+                if y.kind == .Object || y.kind == .Array { l.search(k, steps, at, false, mut hits)? }
+                k = y.next
+            }
+        }
+        _ => {}
+    }
+}
+
+fn Ld.truthy(l: Ld, n: u32) -> bool {
+    let x = l.nodes[n.to_u64()]
+    match x.kind {
+        .Null => false
+        .Str => x.to > x.from
+        .Bool => l.part(x.from, x.to) == "true"
+        .Number => {
+            for c in std.bytes.of_str(l.part(x.from, x.to)) {
+                if c == 'e' || c == 'E' { break }
+                if c >= '1' && c <= '9' { return true }
+            }
+            false
+        }
+        _ => true
+    }
+}
+
+/// A value as JavaScript's String() shows it.
+priv fn Ld.show(l: Ld, n: u32) -> str fails { Refuse } {
+    let x = l.nodes[n.to_u64()]
+    match x.kind {
+        .Str => l.string(n)?
+        .Number => ld_number(l.part(x.from, x.to))?
+        .Object => "[object Object]"
+        .Array => {
+            let out: str = ""
+            let k = x.first
+            while k != NONE {
+                if k != x.first { out.push(",") }
+                if l.nodes[k.to_u64()].kind != .Null { out.push(l.show(k)?) }
+                k = l.nodes[k.to_u64()].next
+            }
+            out
+        }
+        _ => l.part(x.from, x.to)
+    }
+}
+
+/// Numbers with up to 15 digits keep their digits in JavaScript; others would need its rounding.
+priv fn ld_number(s: str) -> str fails { Refuse } {
+    let minus = s.starts_with("-")
+    let t: str = if minus { own(s[1..]) } else { own(s) }
+    let zero = true
+    for c in std.bytes.of_str(t) { if c >= '1' && c <= '9' { zero = false } }
+    if t.len() > 16 || t.contains("e") || t.contains("E") || (!zero && t.starts_with("0.000000")) { fail Refuse { why: "unusual number in JSON-LD" } }
+    if zero { return "0" }
+    if t.contains(".") {
+        let end = t.len()
+        while t.byte(end - 1) == '0' { end -= 1 }
+        if t.byte(end - 1) == '.' { end -= 1 }
+        t = own(t[0..end])
+    }
+    if t.len() > 15 && !t.contains(".") { fail Refuse { why: "unusual number in JSON-LD" } }
+    if minus { "-$t" } else { t }
+}
+
+/// The article text a page repeats in its data, empty if there is none.
+fn Ld.article(l: Ld, n: u32 = 0, depth: u64 = 0) -> str fails { Refuse } {
+    if depth > 10 { return "" }
+    for k in l.kids(n) {
+        if l.nodes[k.to_u64()].kind == .Array {
+            let found = l.article(k, depth + 1)?
+            if !found.is_empty() { return found }
+            continue
+        }
+        for name in ["text", "articleBody"] {
+            let f = l.field(k, name)
+            if f != NONE && l.nodes[f.to_u64()].kind == .Str && l.truthy(f) { return l.string(f)? }
+        }
+        let graph = l.field(k, "@graph")
+        if graph != NONE && l.nodes[graph.to_u64()].kind == .Array {
+            let found = l.article(graph, depth + 1)?
+            if !found.is_empty() { return found }
+        }
+    }
+    ""
+}

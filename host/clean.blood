@@ -1,0 +1,314 @@
+/// Takes out what is not part of the article: menus, share buttons, hidden parts, tiny images. Port of
+/// removals/selectors.ts, hidden.ts, small-images.ts and metadata-block.ts from defuddle (MIT,
+/// Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const CELLS: Names = names("tr td th")
+
+// --- Words in class names ---
+
+/// A list of words to find anywhere in a text, looked up by their first four bytes.
+pub struct WordSet {
+    pub seen: Vec<bool>
+    pub slots: Vec<Vec<str>>
+}
+
+const PARTIAL_SET: WordSet = word_set(PARTIAL)
+
+priv fn four(b: [u8], i: u64) -> u64 {
+    let k = b[i].to_u64() | b[i + 1].to_u64() << 8 | b[i + 2].to_u64() << 16 | b[i + 3].to_u64() << 24
+    (k * 0x9e3779b1 >> 16) & 4095
+}
+
+priv fn word_set(list: Vec<str>) -> WordSet {
+    let s = WordSet { seen: Vec.filled(4096, false), slots: Vec.filled(4096, []) }
+    for w in list {
+        assert w.len() >= 4
+        let i = four(w, 0)
+        s.seen[i] = true
+        s.slots[i].push(own(w))
+    }
+    s
+}
+
+priv fn WordSet.in_text(s: WordSet, text: str) -> bool {
+    let b: [u8] = text
+    if b.len() < 4 { return false }
+    for i in 0..b.len() - 3 {
+        let k = four(b, i)
+        if s.seen[k] { for w in s.slots[k] { if text.matches_at(i, w) { return true } } }
+    }
+    false
+}
+
+priv fn named_like_clutter(s: str) -> bool { PARTIAL_SET.in_text(s) || R_PARTIAL.test(s) }
+
+/// Whether the whole text is one of the words.
+priv fn is_clutter_word(s: str) -> bool {
+    if s.len() >= 4 { for w in PARTIAL_SET.slots[four(s, 0)] { if w == s { return true } } }
+    R_PARTIAL_WHOLE.test(s)
+}
+
+// --- By class, id and tag ---
+
+const Q_TABLE_HEAD: Query = query(":scope > caption, :scope > thead, :scope > tr > th, :scope > tbody > tr > th")
+const Q_READER_TEXT: Query = query("a [class*=\"sr-only\"], a [class*=\"visually-hidden\"], a [class*=\"screen-reader-text\"]")
+const Q_MEDIA: Query = query("img, picture, video")
+const Q_INLINE_PLACE: Query = query("p, li, td, th, span, h1, h2, h3, h4, h5, h6")
+const Q_KEPT_CODE: Query = query("code, pre, [data-defuddle]")
+const R_READER_NOTE: Rx = rx(r"^[\s,(–-]*(?:(?:link )?opens in (?:a )?new (?:window|tab)|new (?:window|tab)|external(?: link| site| website)?)[\s).]*$", "i")
+const R_LEVEL: Rx = rx(r"\blevel\d+\b", "i")
+const R_BRACKETS: Rx = rx(r"\[[^\]]*\]")
+const R_ID_GAP: Rx = rx(r"[\s_\-:.]")
+const TESTED: Vec<u16> = [known("data-component"), known("data-test"), known("data-testid"), known("data-test-id"), known("data-qa"), known("data-cy")]
+
+/// Rows and cells of tables with headers stay; tables for layout can hold clutter in their cells.
+priv fn Dom.table_part(d: Dom, n: u32) -> bool {
+    if !CELLS.has(d.tag(n)) { return false }
+    let table = d.up_to(n, T_TABLE)
+    table != NONE && d.any(table, Q_TABLE_HEAD)
+}
+
+priv fn Dom.in_code_table(d: Dom, n: u32, pre: Vec<bool>) -> bool {
+    let table = d.up_to(n, T_TABLE)
+    table != NONE && pre[table.to_u64()]
+}
+
+const R_SHOWN: Rx = rx(r"(?:^|\s)(?:sm|md|lg|xl|2xl|min-\[|max-\[):(?:block|flex|grid|inline|table|contents)")
+
+/// Whether classes such as "sm:block" show the element at some window width.
+fn shown_somewhere(class: str) -> bool { class.contains(":") && R_SHOWN.test(class) }
+
+/// Quarto and Pandoc name sections after their heading; such an id says nothing about clutter.
+priv fn Dom.heading_id(d: Dom, n: u32, id: str) -> bool {
+    if d.tag(n) != T_SECTION || id.is_empty() || !R_LEVEL.test(d.class(n)) { return false }
+    if id.starts_with("sec-") { return true }
+    let h = d.first_of(n, Q_HEADING)
+    if h == NONE { return false }
+    let slug: str = ""
+    let gap = false
+    for c in std.text.lower(d.text_of(h)).chars() {
+        if std.text.is_alphanumeric(c) {
+            if gap && !slug.is_empty() { slug.push("-") }
+            gap = false
+            let one: str = std.text.from_scalar(c)
+            slug.push(one)
+        } else { gap = true }
+    }
+    !slug.is_empty() && (id == slug || slug.ends_with("-${id}"))
+}
+
+/// keep_hidden is for the attempts that look for the article in hidden parts.
+fn Dom.remove_clutter(mut d: Dom, main: u32, partial: bool, keep_hidden: bool) {
+    let gone: Vec<u32> = []
+    let marked: Vec<bool> = Vec.filled(d.nodes.len(), false)
+    let pre = d.holders(Q_PRE)
+    for n in d.all(0, Q_EXACT) {
+        let hidden = d.matches(n, Q_HIDDEN)
+        if keep_hidden && (hidden || (d.within(n, Q_HIDDEN_SKIP) && std.text.lower(d.attr(n, A_ROLE)) == "dialog")) { continue }
+        if d.up_to_any(n, CODE) != NONE { continue }
+        if !hidden && d.table_part(n) && !d.in_code_table(n, pre) { continue }
+        if hidden && shown_somewhere(d.class(n)) { continue }
+        gone.push(n)
+        marked[n.to_u64()] = true
+    }
+    if partial {
+        let known_names: Map<str, bool> = Map.new()
+        for n in d.all(0, Q_TESTED) {
+            if marked[n.to_u64()] || pre[n.to_u64()] || !d.named_clutter(n, mut known_names) { continue }
+            if d.within(n, Q_KEPT_CODE) || (d.table_part(n) && !d.in_code_table(n, pre)) { continue }
+            gone.push(n)
+            marked[n.to_u64()] = true
+        }
+        let notes = d.all(0, Q_READER_TEXT)
+        let quiet = marked.clone()
+        for n in notes { quiet[n.to_u64()] = true }
+        for n in notes {
+            if marked[n.to_u64()] || d.within(n, Q_KEPT_CODE) || !R_READER_NOTE.test(d.text_of(n)) { continue }
+            if !d.shows_text(d.up_to(n, T_A), quiet) { continue }
+            gone.push(n)
+            marked[n.to_u64()] = true
+        }
+    }
+    for n in gone {
+        if d.contains(n, main) { continue }
+        if d.tag(n) == T_A && d.up_to_any(n, HEADINGS) != NONE { continue }
+        if d.matches(n, Q_NOTE_LIST) || d.any(n, Q_NOTE_LIST) { continue }
+        let p = d.parent_el(n)
+        if p != NONE && d.matches(p, Q_NOTE_LIST) { continue }
+        if d.has_class(n, "footnote-backref") && d.within(n, Q_FOOTNOTES) { continue }
+        if d.tag(n) == T_BUTTON {
+            let media = d.all(n, Q_MEDIA)
+            if !media.is_empty() {
+                if p != NONE {
+                    for m in media { d.insert(p, n, m) }
+                    d.remove(n)
+                }
+                continue
+            }
+            if d.within(n, Q_INLINE_PLACE) { d.unwrap(n); continue }
+        }
+        d.remove(n)
+    }
+}
+
+/// Whether class, id or test attributes contain one of the many words for things around an article.
+priv fn Dom.named_clutter(d: Dom, n: u32, mut known_names: Map<str, bool>) -> bool {
+    let heading = HEADINGS.has(d.tag(n))
+    let names = own(d.class(n))
+    if names.contains("[") { names = R_BRACKETS.replace_all(names, "") }
+    if !heading {
+        for a in TESTED { names.push(" "); names.push(d.attr(n, a)) }
+    }
+    names = std.text.lower(names)
+    // Pages repeat the same names many times.
+    let clutter = known_names.lookup(names) ?? {
+        let x = !is_blank(names) && named_like_clutter(names)
+        known_names.insert(own(names), x)
+        x
+    }
+    if clutter { return true }
+    if heading || (INLINE.has(d.tag(n)) && d.up_to(n, T_P) != NONE) { return false }
+    let id = std.text.lower(d.attr(n, A_ID))
+    if id.is_empty() || d.heading_id(n, id) { return false }
+    // An id without separators is mostly glued from the words of a heading.
+    if R_ID_GAP.test(id) { named_like_clutter(id) } else { is_clutter_word(id) }
+}
+
+priv fn Dom.shows_text(d: Dom, n: u32, quiet: Vec<bool>) -> bool {
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_text(k) && !is_blank(d.data(k)) { return true }
+        if d.is_el(k) && !quiet[k.to_u64()] && d.shows_text(k, quiet) { return true }
+        k = d.next(k)
+    }
+    false
+}
+
+// --- Hidden parts ---
+
+const Q_MATH: Query = query("math, [data-mathml], .katex-mathml")
+const R_HIDDEN_STYLE: Rx = rx(r"(?:^|;\s*)(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0)(?:\s*;|\s*$)", "i")
+const Q_EMPTY: Query = query(":empty")
+
+fn Dom.remove_hidden(mut d: Dom) {
+    let math = d.holders(Q_MATH)
+    let gone: Vec<u32> = []
+    let k = d.step(0, 0)
+    while k != NONE {
+        if d.is_el(k) && !math[k.to_u64()] && d.tag(k) != T_MATH && d.is_hidden(k) { gone.push(k) }
+        k = d.step(0, k)
+    }
+    for n in gone { d.remove(n) }
+}
+
+priv fn Dom.is_hidden(d: Dom, n: u32) -> bool {
+    let style = d.attr(n, A_STYLE)
+    if !style.is_empty() && R_HIDDEN_STYLE.test(style) { return true }
+    let class = d.class(n)
+    if !class.contains("hidden") && !class.contains("invisible") { return false }
+    if shown_somewhere(class) { return false }
+    for t in tokens(class) {
+        if t.ends_with(":hidden") && t.split(":").contains("empty") && !d.matches(n, Q_EMPTY) { continue }
+        if t == "hidden" || t == "invisible" || (!t.contains("[") && (t.ends_with(":hidden") || t.ends_with(":invisible"))) { return true }
+    }
+    false
+}
+
+// --- Small images ---
+
+const Q_IMAGE: Query = query("img, svg")
+const Q_PICTURE: Query = query("picture")
+const R_STYLE_WIDTH: Rx = rx(r"width\s*:\s*(\d+)")
+const R_STYLE_HEIGHT: Rx = rx(r"height\s*:\s*(\d+)")
+const R_ONE_X: Rx = rx(r"(\S+)\s+1x")
+const R_URL_WIDTH: Rx = rx(r"(?:width[=:/]|[/,?&]w[_:=])(\d+)")
+
+/// A key that finds the same image again in a copy of the page; empty if there is none.
+priv fn Dom.image_key(d: Dom, n: u32) -> str {
+    if d.tag(n) == T_IMG {
+        for a in [A_DATA_SRC, A_SRC] { if !d.attr(n, a).is_empty() { return "src:${d.attr(n, a)}" } }
+        for a in [A_SRCSET, A_DATA_SRCSET] { if !d.attr(n, a).is_empty() { return "srcset:${d.attr(n, a)}" } }
+    }
+    if !d.attr(n, A_ID).is_empty() { return "id:${d.attr(n, A_ID)}" }
+    if d.tag(n) == T_SVG && !d.attr(n, A_VIEWBOX).is_empty() { return "viewBox:${d.attr(n, A_VIEWBOX)}" }
+    if !d.class(n).is_empty() { return "class:${d.class(n)}" }
+    ""
+}
+
+/// The smallest of the known sizes, or a large number.
+priv fn smallest(list: Vec<f64>) -> f64 {
+    let m: f64 = 1.0e18
+    for x in list { if x > 0.0 && x < m { m = x } }
+    m
+}
+
+/// Finds icons by their size: at most 32 pixels wide or high. sizes are those on screen.
+fn Dom.small_images(d: Dom, sizes: Vec<u64>) -> Set<str> fails { Refuse } {
+    let found: Set<str> = Set.new()
+    let all = d.all(0, Q_IMAGE)
+    if all.len() * 2 != sizes.len() { fail Refuse { why: "image sizes do not match" } }
+    for i in 0..all.len() {
+        let n = all[i]
+        let svg = d.tag(n) == T_SVG
+        let box_w: f64 = 0.0
+        let box_h: f64 = 0.0
+        if svg {
+            let parts = R_GAPS.split(d.attr(n, A_VIEWBOX))
+            if parts.len() == 4 { box_w = leading_number(parts[2]); box_h = leading_number(parts[3]) }
+        }
+        let style = d.attr(n, A_STYLE)
+        let w = smallest([(parse_int(d.attr(n, A_WIDTH)) ?? 0).to_f64(), number_in(R_STYLE_WIDTH, style).to_f64(), sizes[i * 2].to_f64(), box_w])
+        let h = smallest([(parse_int(d.attr(n, A_HEIGHT)) ?? 0).to_f64(), number_in(R_STYLE_HEIGHT, style).to_f64(), sizes[i * 2 + 1].to_f64(), box_h])
+        if w > 1.0e17 && h > 1.0e17 && !svg {
+            let set = d.attr(n, A_SRCSET)
+            if R_ONE_X.find(set) is .Some(f) { w = smallest([number_in(R_URL_WIDTH, f.group(set, 1)).to_f64()]) }
+        }
+        if w >= 33.0 && h >= 33.0 { continue }
+        if !svg && (R_LATEX.test(d.attr(n, A_ALT)) || d.has_class(n, "latex") || d.has_class(n, "tex") || !d.attr(n, A_DATA_LATEX).is_empty() || !d.attr(n, A_DATA_MATH).is_empty()) { continue }
+        let key = d.image_key(n)
+        if !key.is_empty() { found.insert(key) }
+    }
+    found
+}
+
+const R_GAPS: Rx = rx(r"[\s,]+")
+
+fn Dom.remove_small_images(mut d: Dom, small: Set<str>) {
+    for n in d.all(0, Q_IMAGE) {
+        if d.tag(n) == T_IMG {
+            let src = d.attr(n, A_SRC)
+            let other = false
+            for a in [A_SRCSET, A_DATA_SRC, A_DATA_SRCSET, A_DATA_LAZY_SRC, A_DATA_ORIGINAL] { if !d.attr(n, a).is_empty() { other = true } }
+            if !other && (src.is_empty() || (!d.within(n, Q_PICTURE) && is_placeholder(src))) { d.remove(n); continue }
+        }
+        if small.contains(d.image_key(n)) { d.remove(n) }
+    }
+}
+
+// --- Date and author next to the title ---
+
+const R_BLOCK_DATE: Rx = rx(r"\b(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}[\s,]+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\b", "i")
+
+/// Removes a short block with a date right after the title; the note has these facts already.
+fn Dom.remove_byline(mut d: Dom, main: u32) {
+    let titles = d.tagged(main, T_H1)
+    if titles.is_empty() { return }
+    let k = d.next_el(titles[0])
+    for _ in 0..3 {
+        if k == NONE { return }
+        let whole = d.text_of(k)
+        let text = js_trim(whole)
+        if !text.is_empty() && js_len(text) < 300 {
+            let dated = R_BLOCK_DATE.test(text)
+            if !dated {
+                for x in d.all(k, Q_P_TIME) {
+                    let part = d.text_of(x)
+                    if R_BLOCK_DATE.test(js_trim(part)) { dated = true; break }
+                }
+            }
+            if dated { d.remove(k); return }
+        }
+        k = d.next_el(k)
+    }
+}

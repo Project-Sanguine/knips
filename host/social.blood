@@ -1,0 +1,371 @@
+/// Posts on Bluesky, Mastodon and Substack. Port of the files of the same names in extractors/ of
+/// defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+/// A picture, which the original writes without text where there is none.
+priv fn image_html(src: str, alt: str) -> str { "<img src=\"${esc(src)}\" alt=\"${esc(alt)}\">" }
+
+/// How a comment names its author; the handle comes without its sign.
+priv fn name_at(name: str, handle: str) -> str { full_name(name, "@$handle") }
+
+// --- Bluesky ---
+
+const Q_BS_SCREEN: Query = query("[data-testid=\"postThreadScreen\"]")
+const Q_BS_POST: Query = query("[data-testid^=\"postThreadItem-by-\"]")
+const Q_BS_TEXT: Query = query("div[data-word-wrap=\"1\"]")
+const Q_BS_AVATAR: Query = query("a[aria-label*=\"avatar\"]")
+const Q_BS_PROFILE: Query = query("a[href^=\"/profile/\"]")
+const Q_BS_MENTION: Query = query("a[href*=\"/profile/\"]")
+const Q_BS_POST_LINK: Query = query("a[href*=\"/post/\"]")
+const Q_BS_WEB_LINK: Query = query("a[href^=\"http\"]")
+const Q_BS_PICTURE: Query = query("img[src*=\"/feed_thumbnail/\"], img[src*=\"/feed_fullsize/\"]")
+const Q_BS_CARD: Query = query("a[aria-label][href^=\"http\"]")
+const Q_BS_BORDER: Query = query("div[style*=\"border\"]")
+const Q_BS_TIME: Query = query("meta[name=\"twitter:value1\"]")
+const R_BS_AVATAR: Rx = rx(r"^(.+)'s avatar$")
+/// The time as Bluesky writes it for German readers, which the browser does not understand.
+const R_BS_GERMAN: Rx = rx(r"^\d\d?\. [A-Za-zä]+ \d{4} um \d\d:\d\d$")
+const R_BS_SMALL: Rx = rx(r"\/feed_thumbnail\/")
+const BS_PREFIX: str = "postThreadItem-by-"
+
+fn Dom.bluesky_story(mut d: Dom) -> Option<Story> needs { std.sys.Clock } fails { Refuse } {
+    let posts = d.all(d.first_of(0, Q_BS_SCREEN), Q_BS_POST)
+    if posts.is_empty() { return .None }
+    let handle = d.bluesky_handle(posts[0])
+    let parts: Vec<str> = []
+    let comments: Vec<Comment> = []
+    let depth: i64 = 0
+    let ended = false
+    for n in posts {
+        let by = d.bluesky_handle(n)
+        if !ended && by == handle { parts.push(d.bluesky_text(n)); continue }
+        ended = true
+        // A line drawn above a post ties it to the one before.
+        depth = if d.bluesky_tied(n) { depth + 1 } else { 0 }
+        let href = d.noted(n, Q_BS_POST_LINK, A_HREF)
+        let there = d.any(n, Q_BS_POST_LINK)
+        comments.push(Comment {
+            author: name_at(d.bluesky_name(n), by)
+            date: bluesky_day(d.noted(n, Q_BS_POST_LINK, A_ARIA_LABEL))?
+            content: d.bluesky_text(n)
+            depth
+            url: if !there || href.starts_with("http") { href } else { "https://bsky.app$href" }
+        })
+    }
+    let author = or(d.bluesky_name(posts[0]), "@$handle")
+    let whole = plain_marks(d.text_of(d.first_of(posts[0], Q_BS_TEXT)))
+    let published = utc_day(d.noted(0, Q_BS_TIME, A_CONTENT))?
+    .Some(Story { html: build_content("bluesky", std.text.join(parts, "\n<hr>\n"), build_comments(comments)), meta: story_meta("Post by $author on Bluesky", author, "Bluesky", opening(whole, 140)?, published) })
+}
+
+priv fn bluesky_day(label: str) -> str needs { std.sys.Clock } fails { Refuse } {
+    if label.is_empty() || R_BS_GERMAN.test(label) { return "" }
+    let at = std.bytes.find(label, 0, label.len(), " at ")
+    if at >= label.len() { return utc_day_of_local(label)? }
+    utc_day_of_local("${label[0..at]} ${label[at + 4..]}")?
+}
+
+priv fn Dom.bluesky_tied(d: Dom, post: u32) -> bool {
+    let top = d.first_el(post)
+    if top == NONE { return false }
+    for n in d.all(top, Q_DIV) {
+        let style = d.attr(n, A_STYLE)
+        if style.contains("width: 2px") && style.contains("background-color") { return true }
+    }
+    false
+}
+
+priv fn Dom.bluesky_handle(d: Dom, post: u32) -> str { own(d.attr(post, A_DATA_TESTID)[BS_PREFIX.len()..]) }
+
+priv fn Dom.bluesky_name(d: Dom, post: u32) -> str {
+    let label = d.noted(post, Q_BS_AVATAR, A_ARIA_LABEL)
+    if R_BS_AVATAR.find(label) is .Some(f) { return own(f.group(label, 1)) }
+    for n in d.all(post, Q_BS_PROFILE) {
+        let text = d.text_of(n)
+        let t = js_trim(text)
+        if !t.is_empty() && !t.starts_with("@") && !t.contains("avatar") && !t.contains("·") { return own(t) }
+    }
+    ""
+}
+
+/// Without the invisible signs that Bluesky puts around names.
+priv fn plain_marks(s: str) -> str { s.replace("\u{200e}", "").replace("\u{200f}", "").replace("\u{200b}", "") }
+
+priv fn Dom.bluesky_text(mut d: Dom, post: u32) -> str {
+    let parts: Vec<str> = [d.bluesky_paragraphs(d.first_of(post, Q_BS_TEXT))]
+    for n in d.all(post, Q_BS_PICTURE) { parts.push(image_html(R_BS_SMALL.replace_first(d.attr(n, A_SRC), "/feed_fullsize/"), "")) }
+    parts.push(d.bluesky_card(post))
+    let quote = d.first_of(post, Q_BS_POST)
+    if quote != NONE {
+        let text = d.bluesky_paragraphs(d.first_of(quote, Q_BS_TEXT))
+        parts.push(build_quote(name_at(d.bluesky_name(quote), d.bluesky_handle(quote)), "", text))
+    }
+    join_parts(parts, "\n")
+}
+
+priv fn Dom.bluesky_paragraphs(mut d: Dom, n: u32) -> str {
+    if n == NONE { return "" }
+    let copy = d.duplicate(n, true)
+    for link in d.all(copy, Q_BS_MENTION) {
+        let text = own(js_trim(d.text_of(link)))
+        let href = own(d.attr(link, A_HREF))
+        if text.starts_with("@") {
+            let a = d.new_link("https://bsky.app/profile/${text[1..]}", text)
+            d.replace(link, a)
+        } else if href.starts_with("/profile/") { d.set_attr(link, A_HREF, "https://bsky.app$href") }
+    }
+    for link in d.all(copy, Q_BS_WEB_LINK) {
+        let a = d.new_link(own(d.attr(link, A_HREF)), own(js_trim(d.text_of(link))))
+        d.replace(link, a)
+    }
+    for k in d.all(copy, Q_SPAN_DIV) { d.unwrap(k) }
+    // Blanks shrink to one, but the lines stay.
+    let kept: Vec<str> = []
+    for line in plain_marks(d.inner_html(copy)).split("\n") {
+        let t = squash(line)
+        if !t.is_empty() { kept.push("<p>$t</p>") }
+    }
+    std.text.join(kept, "\n")
+}
+
+priv fn Dom.new_link(mut d: Dom, href: str, text: str) -> u32 {
+    let a = d.new_el(T_A)
+    d.set_attr(a, A_HREF, href)
+    d.set_text(a, text)
+    a
+}
+
+/// The first link shown as a box with a title.
+priv fn Dom.bluesky_card(d: Dom, post: u32) -> str {
+    for n in d.all(post, Q_BS_CARD) {
+        let title = d.attr(n, A_ARIA_LABEL)
+        if title.is_empty() || !d.any(n, Q_BS_BORDER) { continue }
+        let image = d.first_of(n, Q_IMG)
+        return card_html(d.attr(n, A_HREF), title, image != NONE, d.noted(n, Q_IMG, A_SRC))
+    }
+    ""
+}
+
+priv fn card_html(href: str, title: str, image: bool, src: str) -> str {
+    let out: str = ""
+    if image { out.push("<a href=\"${esc(href)}\">${image_html(src, title)}</a>\n") }
+    out.push("<p><a href=\"${esc(href)}\">${esc(or(title, href))}</a></p>")
+    out
+}
+
+// --- Mastodon ---
+
+const Q_MD_POST: Query = query(".detailed-status__wrapper")
+const Q_MD_REPLY: Query = query(".status__wrapper")
+const Q_MD_STATUS: Query = query(".status[data-id]")
+const Q_MD_APP: Query = query("#mastodon")
+const Q_MD_STATE: Query = query("script#initial-state")
+const Q_MD_STYLE: Query = query("link[rel=\"stylesheet\"][href*=\"mastodon\"]")
+const Q_MD_ACCOUNT: Query = query(".display-name__account")
+const Q_MD_NAME: Query = query(".display-name__html")
+const Q_MD_TIME: Query = query("time[datetime]")
+const Q_MD_LINK: Query = query("a.status__relative-time[href]")
+const Q_MD_PUBLISHED: Query = query("meta[property=\"og:published_time\"]")
+const Q_MD_CONTENT: Query = query(".status__content")
+const Q_MD_TEXT: Query = query(".status__content__text")
+const Q_MD_EMOJI: Query = query("img.emojione")
+const Q_MD_HIDDEN: Query = query("span.invisible")
+const Q_MD_GALLERY: Query = query(".media-gallery")
+const Q_MD_PICTURE: Query = query(".media-gallery__item-thumbnail")
+const Q_MD_CARD: Query = query("a.status-card[href]")
+const Q_MD_CARD_TITLE: Query = query(".status-card__title")
+const Q_MD_CARD_TEXT: Query = query(".status-card__description")
+const Q_MD_CARD_IMAGE: Query = query(".status-card__image-image")
+const Q_MD_FIRST: Query = query(".status--first-in-thread")
+
+fn Dom.mastodon_story(mut d: Dom, url: str) -> Option<Story> fails { Refuse } {
+    let post = d.first_of(0, Q_MD_POST)
+    if post == NONE { return .None }
+    if !d.any(0, Q_MD_APP) {
+        // What this script says may have been left out of the page's text.
+        if d.any(0, Q_MD_STATE) { fail Refuse { why: "special site" } }
+        if !d.any(0, Q_MD_STYLE) { return .None }
+    }
+    let account = d.mastodon_account(post)
+    let handle = own(account[0..std.bytes.find_byte(account, 0, account.len(), '@')])
+    let parts: Vec<str> = [d.mastodon_text(post)]
+    let comments: Vec<Comment> = []
+    let depth: i64 = 0
+    for n in d.all(0, Q_MD_REPLY) {
+        if !d.any(n, Q_MD_STATUS) { continue }
+        let by = d.mastodon_account(n)
+        if comments.is_empty() && !handle.is_empty() && by[0..std.bytes.find_byte(by, 0, by.len(), '@')] == handle { parts.push(d.mastodon_text(n)); continue }
+        depth = if comments.is_empty() || d.any(n, Q_MD_FIRST) { 0 } else { depth + 1 }
+        let href = d.noted(n, Q_MD_LINK, A_HREF)
+        comments.push(Comment {
+            author: name_at(d.mastodon_name(n), by)
+            date: utc_day(d.noted(n, Q_MD_TIME, A_DATETIME))?
+            content: d.mastodon_text(n)
+            depth
+            url: if href.is_empty() || href.starts_with("http") { href } else { "${origin_of(url)}$href" }
+        })
+    }
+    let author = or(d.mastodon_name(post), "@$account")
+    let site = or(d.noted(0, Q_OG_SITE, A_CONTENT), "Mastodon")
+    let published = utc_day(d.noted(0, Q_MD_PUBLISHED, A_CONTENT))?
+    if published.is_empty() { published = utc_day(d.noted(post, Q_MD_TIME, A_DATETIME))? }
+    let about = opening(d.text_of(d.first_of(post, Q_MD_TEXT)), 140)?
+    .Some(Story { html: build_content("mastodon", join_parts(parts, "\n<hr>\n"), build_comments(comments)), meta: story_meta("Post by $author on $site", author, site, about, published) })
+}
+
+priv fn Dom.mastodon_account(d: Dom, post: u32) -> str {
+    let s = d.said(post, Q_MD_ACCOUNT)
+    if s.starts_with("@") { own(s[1..]) } else { s }
+}
+
+priv fn Dom.mastodon_name(mut d: Dom, post: u32) -> str {
+    let n = d.first_of(post, Q_MD_NAME)
+    if n == NONE { return "" }
+    let copy = d.duplicate(n, true)
+    d.show_emojis(copy, Q_MD_EMOJI, true)
+    own(js_trim(d.text_of(copy)))
+}
+
+priv fn Dom.mastodon_text(mut d: Dom, post: u32) -> str {
+    let parts: Vec<str> = []
+    let text = d.first_of(d.first_of(post, Q_MD_CONTENT), Q_MD_TEXT)
+    if text != NONE {
+        let copy = d.duplicate(text, true)
+        d.show_emojis(copy, Q_MD_EMOJI, true)
+        d.remove_all(copy, Q_MD_HIDDEN)
+        for k in d.all(copy, Q_SPAN) { d.unwrap(k) }
+        parts.push(own(js_trim(d.inner_html(copy))))
+    }
+    for n in d.all(d.first_of(post, Q_MD_GALLERY), Q_MD_PICTURE) {
+        let href = d.attr(n, A_HREF)
+        if !href.is_empty() { parts.push(image_html(href, d.noted(n, Q_IMG, A_ALT))) }
+    }
+    let card = d.first_of(post, Q_MD_CARD)
+    if card != NONE {
+        let title = d.said(card, Q_MD_CARD_TITLE)
+        let href = d.attr(card, A_HREF)
+        let src = d.noted(card, Q_MD_CARD_IMAGE, A_SRC)
+        if !title.is_empty() || !href.is_empty() { parts.push(card_html(href, title, !src.is_empty(), src)) }
+        let about = d.said(card, Q_MD_CARD_TEXT)
+        if !about.is_empty() && (!title.is_empty() || !href.is_empty()) { parts.push("<p>${esc(about)}</p>") }
+    }
+    join_parts(parts, "\n")
+}
+
+// --- Substack ---
+
+const Q_SB_TEXT: Query = query("div.body.markup")
+const Q_SB_DATA: Query = query("script#preloads-json")
+const Q_SB_AUTHOR: Query = query("a[href*=\"substack.com/@\"]")
+const Q_SB_BYLINE: Query = query("[class*=\"byline-wrapper\"]")
+const Q_SB_UNIT: Query = query("[class*=\"feedPermalinkUnit\"]")
+const Q_SB_NOTE: Query = query("div.ProseMirror.FeedProseMirror")
+const Q_SB_NOTE_BODY: Query = query("[class*=\"feedCommentBody\"]:not([class*=\"feedCommentBodyInner\"])")
+const Q_OG_IMAGE: Query = query("meta[property=\"og:image\"]")
+const R_SB_JOINT: Rx = rx(r"([a-z])([A-Z])")
+const R_SB_DATE: Rx = rx(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),?\s+(\d{4})\b")
+const R_SB_HANDLE: Rx = rx(r"\s*\(@[^)]+\)\s*$")
+const R_SB_WIDTH: Rx = rx(r",w_\d+")
+const R_SB_CUT: Rx = rx(r",c_\w+")
+
+fn Dom.substack_story(d: Dom) -> Option<Story> fails { Refuse } {
+    let l = Ld { text: std.bytes.Bytes.new(), nodes: [] }
+    let post = d.substack_data(mut l)?
+    if d.any(0, Q_SB_TEXT) {
+        let title = or(l.plain(post, "title")?, d.noted(0, Q_OG_TITLE, A_CONTENT))
+        let about = or(l.plain(post, "subtitle")?, d.noted(0, Q_OG_ABOUT, A_CONTENT))
+        let author: str = ""
+        let bylines = if post == NONE { NONE } else { l.field(post, "publishedBylines") }
+        if bylines != NONE && l.nodes[bylines.to_u64()].kind == .Array && l.nodes[bylines.to_u64()].first != NONE { author = l.plain(l.nodes[bylines.to_u64()].first, "name")? }
+        author = or(author, d.said(0, Q_SB_AUTHOR))
+        let published = or(l.plain(post, "post_date")?, d.substack_byline_day())
+        return .Some(Story { place: .Some(Q_SB_TEXT), meta: story_meta(title, author, "Substack", about, published) })
+    }
+    // The text is only in the data, as HTML that no browser has read yet.
+    if post != NONE { fail Refuse { why: "text not on the page" } }
+    let unit = d.first_of(0, Q_SB_UNIT)
+    let note = d.first_of(if unit == NONE { 0 } else { unit }, Q_SB_NOTE)
+    if note == NONE { return .None }
+    let html = d.html_of(note)
+    let image = d.substack_image(note)
+    if !image.is_empty() { html.push("\n${image_html(image, "")}") }
+    let title = d.noted(0, Q_OG_TITLE, A_CONTENT)
+    .Some(Story { html, meta: story_meta(title, own(js_trim(R_SB_HANDLE.replace_first(title, ""))), "Substack", d.noted(0, Q_OG_ABOUT, A_CONTENT)) })
+}
+
+/// The post in the data that Substack sends along, or NONE.
+priv fn Dom.substack_data(d: Dom, mut l: Ld) -> u32 fails { Refuse } {
+    let text = d.script_text(d.first_of(0, Q_SB_DATA))?
+    if !text.is_empty() && ld_parse(mut l, text)? is .Some(top) {
+        let post = l.field(top, "post")
+        if post == NONE || l.nodes[post.to_u64()].kind == .Null { post = l.substack_post(top) }
+        if l.has_text(post) { return post }
+    }
+    for n in d.all(0, Q_SCRIPT) {
+        let code = d.text_of(n)
+        if !code.contains("window._preloads") || !code.contains("body_html") { continue }
+        let b: [u8] = code
+        let from = std.bytes.find(b, 0, b.len(), "JSON.parse(\"")
+        if from >= b.len() { continue }
+        from += 11
+        let to = from + 1
+        while to < b.len() && b[to] != '"' { to += if b[to] == '\\' { 2 } else { 1 } }
+        if to >= b.len() { continue }
+        let .Some(outer) = ld_parse(mut l, code[from..to + 1])? else { continue }
+        let x = l.nodes[outer.to_u64()]
+        let .Some(top) = ld_parse(mut l, l.part(x.from, x.to))? else { continue }
+        let post = l.substack_post(top)
+        if l.has_text(post) { return post }
+    }
+    NONE
+}
+
+priv fn Ld.substack_post(l: Ld, top: u32) -> u32 {
+    let n = top
+    for name in ["feedData", "initialPost", "post"] { if n != NONE { n = l.field(n, name) } }
+    n
+}
+
+priv fn Ld.has_text(l: Ld, post: u32) -> bool {
+    let n = if post == NONE { NONE } else { l.field(post, "body_html") }
+    n != NONE && l.truthy(n)
+}
+
+/// A text in an object, as it is; empty if it is missing.
+priv fn Ld.plain(l: Ld, n: u32, name: str) -> str fails { Refuse } {
+    let k = if n == NONE { NONE } else { l.field(n, name) }
+    if k == NONE || !l.truthy(k) { return "" }
+    let x = l.nodes[k.to_u64()]
+    if x.kind != .Str { fail Refuse { why: "page data of another kind" } }
+    l.part(x.from, x.to)
+}
+
+priv fn Dom.substack_byline_day(d: Dom) -> str {
+    let text = R_SB_JOINT.replace_all(d.said(0, Q_SB_BYLINE), "$$1 $$2")
+    let .Some(f) = R_SB_DATE.find(text) else { return "" }
+    meta_iso(f.group(text, 3), f.group(text, 1), f.group(text, 2))
+}
+
+/// The address of the picture below a note.
+priv fn Dom.substack_image(d: Dom, note: u32) -> str {
+    let body = d.closest(note, Q_SB_NOTE_BODY)
+    if body == NONE { return "" }
+    let up = d.parent_el(body)
+    for n in [d.next_el(body), if up == NONE { NONE } else { d.next_el(up) }] {
+        if n == NONE || !d.class(n).contains("imageGrid") { continue }
+        let known = d.noted(0, Q_OG_IMAGE, A_CONTENT)
+        if !known.is_empty() { return known }
+        let image = d.first_of(n, Q_IMG)
+        if image == NONE { return "" }
+        let set = own(d.attr(image, A_SRCSET))
+        let best: str = ""
+        let top: f64 = 0.0
+        for c in choices(set, true) {
+            let size = leading_number(set[c.size_from..c.size_to])
+            if c.to > c.from && size > top { top = size; best = own(set[c.from..c.to]) }
+        }
+        if !best.is_empty() { return R_SB_CUT.replace_all(R_SB_WIDTH.replace_all(best, ""), "") }
+        return own(d.attr(image, A_SRC))
+    }
+    ""
+}

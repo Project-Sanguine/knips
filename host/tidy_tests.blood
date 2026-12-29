@@ -1,0 +1,61 @@
+namespace knips
+
+/// The cleaned HTML of an article. Like the original it puts a blank between neighboring elements.
+priv fn tidied(inner: str, title: str = "", french: bool = false) -> str {
+    try {
+        let d = parse("<article>${inner}</article>")?
+        let main = d.root
+        d.tidy(main, title, french, false)?
+        let html = d.html_of(main)
+        own(html[9..html.len() - 10])
+    } catch { Refuse { why } => "refused: ${why}" }
+}
+
+test "the title is not repeated" {
+    assert tidied("<h1>My  Title</h1><p>Text</p>", "My Title") == "<p>Text</p>"
+    assert tidied("<h1>Other</h1><p>Text</p>", "My Title") == "<h2>Other</h2> <p>Text</p>"
+}
+
+test "headings lose links to themselves" {
+    assert tidied("<h2><a href=\"#a\">#</a> Part <b>one</b></h2><p>x</p>") == "<h2>Part one</h2> <p>x</p>"
+    assert tidied("<h2><a href=\"#a\">Part</a></h2><p>x</p>") == "<h2>Part</h2> <p>x</p>"
+}
+
+test "wrappers go and paragraphs stay" {
+    assert tidied("<div><div><p>a</p><p>b</p></div></div>") == "<p>a</p> <p>b</p>"
+    assert tidied("<div>only text</div>") == "<p>only text</p>"
+}
+
+test "blanks move out of emphasis" {
+    assert tidied("<p>a<b> b </b>c</p>") == "<p>a <b>b</b> c</p>"
+}
+
+test "french keeps the blank before high signs" {
+    assert tidied("<p>Quoi ? Oui .</p>", "", true) == "<p>Quoi ? Oui.</p>"
+    assert tidied("<p>Quoi ? Oui .</p>") == "<p>Quoi? Oui.</p>"
+}
+
+test "lines at the edges and doubled ones go" {
+    assert tidied("<hr><p>a</p><hr><hr><p>b</p><hr>") == "<p>a</p> <hr> <p>b</p>"
+}
+
+test "code blocks keep only the code and its language" {
+    assert tidied("<div class=\"highlight lang-js\"><pre><button>Copy</button><span class=\"line\">a</span>\n<span class=\"line\">  b</span></pre></div>") == "<pre><code data-lang=\"js\" class=\"language-js\">a\n  b</code></pre>"
+    assert tidied("<div><div>app.py</div><pre><code class=\"language-python\">  x\n    y\n</code></pre></div><p>a</p>") == "<div><pre><code data-lang=\"python\" class=\"language-python\">x\n  y</code></pre></div> <p>a</p>"
+    assert tidied("<div><code>a<br>b</code></div><p>c</p>") == "<div><pre><code>a\nb</code></pre></div> <p>c</p>"
+}
+
+test "empty parts of formulas stay" {
+    let formula = "<math><mfrac><mrow></mrow><mn>2</mn></mfrac></math>"
+    assert tidied("<p>a ${formula}<b></b></p>").contains("<mrow></mrow>")
+}
+
+test "the link emoji stays, the other signs go" {
+    assert tidied("<h2>Part <a href=\"/x#a\">🔗</a></h2><p>x</p>") == "<h2>Part 🔗</h2> <p>x</p>"
+    assert tidied("<h2>Part <a href=\"/x#a\">¶</a></h2><p>x</p>") == "<h2>Part</h2> <p>x</p>"
+}
+
+test "lists by role go one level deep" {
+    let item = "<div role=\"listitem\"><span class=\"label\">1)</span><div class=\"content\">"
+    assert tidied("<div role=\"list\">${item}a<div role=\"list\"><div role=\"listitem\"><div class=\"content\">b</div></div></div></div></div></div><p>x</p>") == "<ol><li>a <ul><li>b</li></ul></li></ol> <p>x</p>"
+}

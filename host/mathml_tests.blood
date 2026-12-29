@@ -1,0 +1,76 @@
+/// Tests for mathml.blood. The expected texts come from the original package.
+namespace knips
+
+priv fn mml_of(inside: str) -> str fails { Refuse } {
+    let d = parse("<math>${inside}</math>")?
+    d.mathml_latex(d.first(0))?
+}
+
+priv fn mml_refused(inside: str) -> bool {
+    try { let _ = mml_of(inside)?; false } catch { Refuse { .. } => true }
+}
+
+test "mathml: signs depend on the element" {
+    assert mml_of("<mi>α</mi><mo>≤</mo><mi mathvariant=\"bold\">x</mi><mn>½</mn>")? == r"\alpha \leq \mathbf{x} \dfrac{1}{2}"
+    assert mml_of("<mo>|</mo><mi>|</mi><mo>\u{2061}</mo>")? == r"\left|\right. \mid"
+    assert mml_of("<mi> \n </mi><mi>é</mi><mi>𝔸</mi>")? == r"\textrm{ } \acute{e} \mathbb{A}"
+    assert mml_of("<mo>&amp;#x2264;</mo><mo>%CE%B1</mo><mo>&lt;=</mo>")? == r"\leq \alpha <="
+}
+
+test "mathml: text" {
+    assert mml_of("<mtext mathvariant=\"bold\">if x&nbsp;= α1</mtext>")? == r"\textbf{if x}\textrm{ }=\textbf{ }\alpha\textbf{1}"
+}
+
+test "mathml: the way over HTML and XML" {
+    // Text beside elements goes, and so does the text around a comment.
+    assert mml_of("a<mrow>b<mi>x</mi></mrow><mi>y<!-- c --></mi><mi>z</mi>")? == "x z"
+    // Lines are joined without a blank.
+    assert mml_of("<mtext>a\nb mml:c</mtext>")? == r"\text{ab c}"
+    // A value like the name of its attribute is dropped.
+    assert mml_of("<mfrac bevelled=\"bevelled\"><mi>a</mi><mi>b</mi></mfrac>")? == r"\frac{a}{b}"
+    // What is no XML gives nothing.
+    assert mml_of("<mi>x</mi><mtext>a<br>b</mtext>")? == ""
+    assert mml_of("<mi>x</mi><!-- a--b -->")? == ""
+    assert mml_of("<mi xlink:href=\"u\">x</mi>")? == ""
+    assert mml_of("<mi xmlns:xlink=\"v\" xlink:href=\"u\">x</mi>")? == "x"
+    assert mml_refused("<mi @click=\"a\">x</mi>") && mml_refused("<mtext><style>a</style></mtext>")
+}
+
+test "mathml: a formula inside another comes twice" {
+    assert mml_of("<mi>a</mi><mtext><math><mi>b</mi></math></mtext>")? == "a b"
+    assert mml_of("<mi>a</mi><mrow><mtext>x</mtext><math><mi>b</mi></math></mrow>")? == r"a \text{x} bb"
+}
+
+test "mathml: fences" {
+    assert mml_of("<mo>(</mo><mi>a</mi><mo>|</mo><mi>b</mi><mo>|</mo><mo>)</mo>")? == r"\left(a \left|b\right|\right)"
+    assert mml_of("<mo>(</mo><mi>a</mi>")? == r"\left(\right. a"
+    // The second bar carries the index of the whole norm.
+    assert mml_of("<mo>‖</mo><mi>x</mi><msub><mo>‖</mo><mn>2</mn></msub>")? == r"\left\|x\right\|_{2}"
+    assert mml_of("<mfenced open=\"[\" separators=\";,\"><mi>a</mi><mi>b</mi><mi>c</mi><mi>d</mi></mfenced>")? == r"\left[a;b,c,d\right)"
+    assert mml_of("<mfenced separators=\"\"><mi>a</mi><mi>b</mi></mfenced>")? == r"\left(ab\right)"
+}
+
+test "mathml: tables" {
+    let t = "<mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd></mtr></mtable>"
+    assert mml_of(t)? == r"\begin{matrix}a & b \\ c\end{matrix}"
+    assert mml_of("<mo>(</mo>$t<mo>)</mo>")? == r"\begin{pmatrix} a & b \\ c \end{pmatrix}"
+    assert mml_of("<mrow><mo>{</mo>$t</mrow>")? == r"\begin{cases} a & b \\ c \end{cases}"
+    assert mml_of(t.replace("<mtable>", "<mtable columnalign=\"right left\">"))? == r"\begin{aligned}a & b \\ c\end{aligned}"
+}
+
+test "mathml: scripts" {
+    assert mml_of("<msup><mrow><mi>a</mi><mi>b</mi></mrow><mn>2</mn></msup>")? == r"\left(a b\right)^{2}"
+    assert mml_of("<mmultiscripts><mi>F</mi><mn>1</mn><none></none><mprescripts></mprescripts><mn>2</mn><none></none></mmultiscripts>")? == "{}_{2}F_{1}"
+    assert mml_of("<mover><mi>x</mi><mo>^</mo></mover><mover><mo>=</mo><mi>d</mi></mover>")? == r"\hat{x} \overset{d}{=}"
+    // One script is missing.
+    assert mml_of("<mi>a</mi><msup><mi>x</mi></msup>")? == ""
+}
+
+priv fn mml_line(v: str) -> str fails { Refuse } { mml_of("<mfrac linethickness=\"$v\"><mi>a</mi><mi>b</mi></mfrac>")? }
+
+test "mathml: line of a fraction" {
+    assert mml_line("0")? == r"\genfrac{}{}{0pt}{}{a}{b}"
+    assert mml_line("2.675px")? == r"\genfrac{}{}{2.0062pt}{}{a}{b}"
+    assert mml_line("-.50 EM")? == r"\genfrac{}{}{-0.5em}{}{a}{b}"
+    assert mml_line("medium")? == r"\frac{a}{b}" && mml_line("1")? == r"\frac{a}{b}"
+}

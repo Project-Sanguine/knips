@@ -1,0 +1,8 @@
+Package {
+    name: "knips"
+    entry: "knips.main"
+    toolchain: "0.0.26"
+    ffi: Ffi { symbols: ["alarm", "answer", "zone", "knips_read"] }
+    caps: [.Fs, .Env, .Stdio, .Clock]
+    deps: [Dep { name: "html", source: .Blood, caps: [] }]
+}

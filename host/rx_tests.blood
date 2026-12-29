@@ -1,0 +1,59 @@
+namespace knips
+
+const R_DATE: Rx = rx(r"\b(?:(?:Jan|Feb|Mar)[a-z]*\s+\d{1,2},?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb)[a-z]*,?\s+\d{4})\b", "i")
+const R_GROUPS: Rx = rx(r"(\d+)-(\w+)(x)?")
+const R_LAZY: Rx = rx(r"(.+?)\s+(\d+(?:\.\d+)?)w")
+const R_LOOK: Rx = rx(r"x\.com\/(?!intent\b)\w", "i")
+const R_EDGE: Rx = rx(r"^\s+|\s+$")
+const R_LINES: Rx = rx(r"^b*$", "m")
+const R_LOOP: Rx = rx(r"^(?:a*,?)*$")
+const R_UMLAUT: Rx = rx(r"[äö]|Ü", "i")
+const R_NEGATED: Rx = rx(r"[^\s\-]+")
+
+const R_BEHIND: Rx = rx(r"(?<!h[1-6]-)related|(?<![\w-])logo")
+
+fn hit(r: Rx, s: str) -> str {
+    if r.find(s) is .Some(f) { own(s[f.from..f.to]) } else { "-" }
+}
+
+test "patterns match like in JavaScript" {
+    assert hit(R_DATE, "on January 5, 2024.") == "January 5, 2024"
+    assert hit(R_DATE, "am 3rd feb 2021x") == "-"
+    assert hit(R_DATE, "am 3rd feb 2021") == "3rd feb 2021"
+    assert hit(R_LOOK, "https://X.com/intent/tweet") == "-"
+    assert hit(R_LOOK, "https://X.com/intents") == "X.com/i"
+    assert hit(R_LINES, "a\nbb\nc") == "bb"
+    assert hit(R_LOOP, "aa,a,,") == "aa,a,,"
+    assert hit(R_LOOP, "aab") == "-"
+    assert hit(R_UMLAUT, "xÖ") == "Ö"
+    assert hit(R_UMLAUT, "xü") == "ü"
+    assert hit(R_BEHIND, "h2-related") == "-"
+    assert hit(R_BEHIND, "x-related") == "related"
+    assert hit(R_BEHIND, "logo") == "logo"
+    assert hit(R_BEHIND, "my-logo") == "-"
+    assert hit(R_NEGATED, " -\u{a0}€uro-") == "€uro"
+}
+
+test "groups, replacing and splitting" {
+    let s = "12-ab, 7-c"
+    let .Some(f) = R_GROUPS.find(s) else { assert false; return }
+    assert f.group(s, 1) == "12"
+    assert f.group(s, 2) == "ab"
+    assert !f.has(3)
+    assert R_GROUPS.replace_all(s, "$2=$1") == "ab=12, c=7"
+    assert R_GROUPS.replace_first(s, "") == ", 7-c"
+    assert R_EDGE.replace_all("  a b \n", "") == "a b"
+    let .Some(w) = R_LAZY.find("a,b.jpg 424w, c 2w") else { assert false; return }
+    assert w.group("a,b.jpg 424w, c 2w", 1) == "a,b.jpg"
+    assert R_NEGATED.split("ab cd") == ["", " ", ""]
+}
+
+const R_SEPARATORS: Rx = rx(r"^b$", "m")
+const R_NO_LINES: Rx = rx(r"^b$")
+
+test "U+2028 and U+2029 end a line too" {
+    assert R_SEPARATORS.test("a\u{2028}b\u{2029}c")
+    assert R_SEPARATORS.test("a\rb")
+    assert !R_SEPARATORS.test("a\u{2027}b")
+    assert !R_NO_LINES.test("a\u{2028}b\u{2029}c")
+}

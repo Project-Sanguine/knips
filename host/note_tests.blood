@@ -1,0 +1,57 @@
+namespace knips
+
+/// Runs at a place one hour east of Greenwich.
+priv layer HourEast: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 1_767_225_600_000_000_000 } }
+    fn zone_offset(t: std.time.Timestamp) -> i64 { if t.ns == 0 { 3600 } else { 3600 } }
+    fn sleep(d: std.time.Duration) { let _ = d }
+}
+
+priv fn line(s: str) -> str {
+    provide { HourEast } {
+        try { published_day(s)? } catch { Refuse { why } => "refused", std.sys.IoError { .. } => "clock" }
+    }
+}
+
+test "dates become local days" {
+    assert line("2026-03-01") == "2026-03-01"
+    assert line("2026-03-01T23:30:00Z") == "2026-03-02"
+    assert line("2026-03-01T23:30:00-01:00") == "2026-03-02"
+    assert line("2026-03-01T23:30:00") == "2026-03-01"
+    assert line("2026-03-01T00:30:00.123+0200") == "2026-02-28"
+    assert line("February 26, 2026") == "2026-02-26"
+    assert line("Stand: 3.4.2026, 10 Uhr") == "2026-04-03"
+    assert line("2026-03-01 23:30:00 +0000 UTC") == "2026-03-02"
+    assert line("2026-03-01 00:30:00 +0200") == "2026-02-28"
+    assert line("2026-03-01T23:30:00.5Z, 2026-05-05T10:00:00Z") == "2026-03-02"
+    assert line("2026-02-30T00:00") == "2026-03-02"
+}
+
+test "text that is no date is kept, unknown forms are refused" {
+    assert line("Folge 3, Teil 2") == "Folge 3"
+    assert line("") == ""
+    assert line("Sommer 2026") == "refused"
+}
+
+test "one line" {
+    assert one_line(" a\n\tb\u{a0}\u{85} c ") == "a b c"
+    assert plain_url("https://a.b/c#:~:text=x,y") == "https://a.b/c"
+    assert plain_url("https://a.b/c#d:~:text=x") == "https://a.b/c#d"
+}
+
+priv fn utc(s: str, local: bool = false) -> str {
+    provide { HourEast } { try { if local { utc_day_of_local(s)? } else { utc_day(s)? } } catch { Refuse { why } => "refused" } }
+}
+
+test "days of posts are those of Greenwich" {
+    assert utc("2026-03-27T00:30:00+01:00") == "2026-03-26"
+    assert utc("2026-03-27") == "2026-03-27"
+    assert utc("2026-13-01") == ""
+    assert utc("") == ""
+    assert utc("Sommer 2026") == "refused"
+    assert utc("March 27, 2026 12:30 AM", true) == "2026-03-26"
+    assert utc("March 27, 2026 1:00 AM", true) == "2026-03-27"
+    assert utc("March 27, 2026 12:30 PM", true) == "2026-03-27"
+    assert utc("27 March 2026", true) == "refused"
+}

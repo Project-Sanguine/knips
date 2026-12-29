@@ -1,0 +1,27 @@
+body { max-width: 640px; margin: 0 auto; padding: 48px 20px 64px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+#top { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-bottom: 40px; }
+#top div { flex: 1 1 260px; }
+.knips { width: 144px; height: 112px; }
+h1 { margin: 0; font: 600 28px/1.2 var(--mono); }
+#summary { margin: 8px 0 0; }
+section { padding: 20px 0 28px; border-top: 1px solid var(--line); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.state { margin: 0; }
+dd { color: var(--quiet); }
+section p { margin: 12px 0; }
+section p.state { margin: 0; }
+ol { padding-left: 24px; }
+li { margin: 8px 0; }
+code { margin-right: 8px; }
+#vaults { display: grid; gap: 8px; justify-items: start; }
+#vaults button { text-align: left; font-weight: 400; }
+form { margin-top: 16px; }
+label { display: block; margin-bottom: 4px; }
+form div { display: flex; flex-wrap: wrap; gap: 8px; }
+form input { flex: 1 1 260px; }
+dl { display: grid; grid-template-columns: 40px 1fr; gap: 8px 12px; align-items: baseline; }
+dt { border-radius: 2px; background: #0e0e0e; color: #fff; outline: 1px solid var(--line); font-size: 13px; font-weight: 600; text-align: center; }
+/* The same red as on the badge itself. */
+dt.bad { background: #c00000; }
+dd { margin: 0; }

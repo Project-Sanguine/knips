@@ -1,0 +1,6 @@
+namespace knips
+
+test "classes for some window widths" {
+    assert shown_somewhere("hidden sm:flex")
+    assert !shown_somewhere("hidden sm:hidden")
+}

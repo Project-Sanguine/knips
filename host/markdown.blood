@@ -1,0 +1,1272 @@
+/// Writes the cleaned article as Markdown. Port of markdown.ts and utils/code-fences.ts from
+/// defuddle (MIT, Copyright (c) 2025 Steph Ango) and of the parts of turndown 7.2.5 it uses
+/// (MIT, Copyright (c) 2017 Dom Christie; collapseWhitespace Copyright (c) 2014 Luc Thevenard).
+namespace knips
+
+const MS_BLOCK: Names = names("address article aside audio blockquote body canvas center dd dir div dl dt fieldset figcaption figure footer form frameset h1 h2 h3 h4 h5 h6 header hgroup hr html isindex li main menu nav noframes noscript ol output p pre section table tbody td tfoot th thead tr ul")
+const MS_VOID: Names = names("area base br col command embed hr img input keygen link meta param source track wbr")
+/// These are kept even without text; so is everything around them.
+const MS_FULL: Names = names("a table thead tbody tfoot th td iframe script audio video area base br col command embed hr img input keygen link meta param source track wbr")
+const MS_STRUCK: Names = names("del s strike")
+const MS_BOLD: Names = names("strong b")
+const MS_ITALIC: Names = names("em i")
+const MS_AS_HTML: Names = names("iframe video audio sup sub svg math")
+const MS_CODE_ONLY: Names = names("style script")
+const MS_UNSAFE: Names = names("style noscript template frame frameset object embed applet base animate set animatemotion animatetransform animatecolor discard animateMotion animateTransform animateColor")
+const MS_VOID_HTML: Names = names("area base br col embed hr img input link meta param source track wbr")
+const MS_HIDDEN: Names = names("noembed noframes")
+const MS_AS_PRE: Names = names("xmp plaintext")
+const MS_TABLE_ATTRS: Names = names("src href style align width height rowspan colspan bgcolor scope valign headers")
+const MS_MATHML: Names = names("annotation maction math menclose merror mfenced mfrac mi mmultiscripts mn mo mover mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover none semantics")
+/// MathML whose structure is lost in its plain text.
+const MS_DEEP_MATHML: Names = names("menclose mfrac mmultiscripts mover mroot msqrt msub msubsup msup mtable mtd mtr munder munderover")
+
+const MQ_CALLOUT_TITLE: Query = query(".callout-title-inner")
+const MQ_CALLOUT_HEAD: Query = query(".callout-title")
+const MQ_KATEX_TEX: Query = query(".katex-mathml annotation[encoding=\"application/x-tex\"]")
+const MQ_INLINE_MATH: Query = query(".ltx_eqn_inline, .mwe-math-element-inline")
+const MQ_TABLE: Query = query("table")
+const MQ_NOTE_LINK: Query = query("a[href^=\"#fn:\"]")
+const MQ_FIGURE_TAG: Query = query(".ltx_tag_figure")
+
+const MR_TAG_START: Rx = rx(r"<(?=\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))")
+const MR_LAST_ANGLE: Rx = rx(r"<(?=[^<>\s]*$)")
+const MR_AUTOLINK: Rx = rx(r"<([^<>\s]+)>")
+const MR_ENTITY: Rx = rx(r"&(?=#\d+;|#x[\da-f]+;|[a-z][\da-z]*;)", "i")
+const MR_INPUT: Rx = rx(r"<input[^>]*>")
+const MR_LIST_MARKER: Rx = rx(r"^\s*(?:[-*+]|\d+[.)])\s")
+const MR_CELL_ONE_LINE: Rx = rx(r"```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$(?=\S)(?:[^$]*?\S)?\$(?!\d)")
+const MR_BREAKS: Rx = rx(r"\s*\n\s*")
+const MR_WIDTH: Rx = rx(r"^(\d+)w,?$")
+const MR_DENSITY: Rx = rx(r"^\d+(?:\.\d+)?x,?$")
+const MR_FENCE: Rx = rx(r"^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})(.*)$")
+const MR_LITERAL_MATH: Rx = rx(r"\\(?:text[a-z]*|mbox|hbox|vbox|verb|url|href|operatorname|tag|label|ref|eqref)(?![a-z])", "i")
+const MR_MATH_TAG_BLOCK: Rx = rx(r"<(?=[!?/]|[a-z][a-z0-9-]*(?:[\s/>]|$)|[a-z][a-z0-9+.-]*:)", "i")
+const MR_MATH_TAG: Rx = rx(r"<(?=[!?/]|[a-z][a-z0-9-]*[\s/>]|[a-z][a-z0-9+.-]*:)", "i")
+const MR_MATH_LINK: Rx = rx(r"\](?=[(:[])")
+const MR_TEX_SOURCE: Rx = rx(r"\\[a-zA-Z]+|[_^{}]|[$&]|\\\\|\\begin\{")
+const MR_WORD_PIECES: Rx = rx(r"[a-zA-Z]{3,}-[a-zA-Z]{2,}")
+const MR_TEX_ENV: Rx = rx(r"\\begin\{[^}]+\}")
+const MR_CALLOUT_TYPE: Rx = rx(r"^[a-z0-9_-]+$", "i")
+const MR_COUNTER: Rx = rx(r"-\d+$")
+const MR_ITEM_NUMBER: Rx = rx(r"^\d+\.$")
+const MR_YOUTUBE: Rx = rx(r"(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\/(?:embed\/|watch\?v=)?([a-zA-Z0-9_-]+)")
+const MR_TWEET: Rx = rx(r"(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)\/status\/([0-9]+)")
+const MR_TWEET_FRAME: Rx = rx(r"twitter\.com\/embed\/Tweet\.html\?.*?id=([0-9]+)")
+const MR_CODE_EDGE: Rx = rx(r"^`|^ .*?[^ ].* $|`$")
+const MR_HTML_NAME: Rx = rx(r"^[A-Za-z][A-Za-z0-9-]*$")
+const MR_HTML_ATTR: Rx = rx(r"^[A-Za-z_:][A-Za-z0-9_.:-]*$")
+const MR_EMPTY_LINK_LINE: Rx = rx(r"^[ \t]*(?<!!)\[]\([^)]+\)[ \t]*\n", "m")
+const MR_EMPTY_LINK: Rx = rx(r"(?<!!)\[]\([^)]+\)")
+const MR_BANG: Rx = rx(r"!(?=!\[|\[!\[)")
+const MR_BLANK_QUOTE: Rx = rx(r"^([ \t]*>[ \t>]*)(?:\n[ \t]*>[ \t>]*)+$", "m")
+
+/// Quick check for the classes that have a rule for any element.
+const MD_CLASSES: u64 = sig_bit("callout") | sig_bit("math") | sig_bit("katex") | sig_bit("mwe-math-element") | sig_bit("mwe-math-fallback-image-inline") | sig_bit("mwe-math-fallback-image-display")
+
+/// createMarkdownContent(content) for the element root, whose outerHTML is the content.
+/// Everything happens on copies; root stays as it is.
+fn Dom.markdown(mut d: Dom, root: u32) -> str fails { Refuse } {
+    let quirks = d.quirks
+    // The scripts parse without a doctype.
+    d.quirks = true
+    defer { d.quirks = quirks }
+    md_finish(d.md_turndown([root], true)?)
+}
+
+// --- turndown ---
+
+/// turndown(html) for the HTML of these nodes.
+priv fn Dom.md_turndown(mut d: Dom, from: Vec<u32>, first: bool = false) -> str fails { Refuse } {
+    let root = d.reparse(from, first, true)?
+    let c = MdCollapse { text: NONE, keep: false }
+    c.inside(mut d, root)
+    if c.text != NONE {
+        d.md_trim_end(c.text)
+        if d.data(c.text).is_empty() { d.remove(c.text) }
+    }
+    let out = d.md_inside(root, false)?
+    let b: [u8] = out
+    let i: u64 = 0
+    while i < b.len() && (b[i] == '\n' || b[i] == '\t' || b[i] == '\r') { i += 1 }
+    own(out[i..trim_to(out, i)])
+}
+
+/// Takes out the white space that a browser would not show.
+priv struct MdCollapse {
+    /// The text before, if only inline elements lie between.
+    text: u32
+    /// Keep a blank at the start of the next text.
+    keep: bool
+}
+
+priv fn MdCollapse.inside(mut c: MdCollapse, mut d: Dom, n: u32) {
+    let k = d.first(n)
+    while k != NONE {
+        let next = d.next(k)
+        match d.at(k).kind {
+            .Text => {
+                d.md_squeeze(k)
+                let s = d.data(k)
+                if s.starts_with(" ") && !c.keep && (c.text == NONE || d.data(c.text).ends_with(" ")) { d.nodes[k.to_u64()].from += 1 }
+                if d.data(k).is_empty() { d.remove(k) } else { c.text = k }
+            }
+            .Element => {
+                c.pass(mut d, k)
+                if d.first(k) != NONE && !CODE.has(d.html_tag(k)) {
+                    c.inside(mut d, k)
+                    c.pass(mut d, k)
+                }
+            }
+            _ => d.remove(k)
+        }
+        k = next
+    }
+}
+
+/// Entering or leaving an element.
+priv fn MdCollapse.pass(mut c: MdCollapse, mut d: Dom, n: u32) {
+    let tag = d.html_tag(n)
+    if MS_BLOCK.has(tag) || tag == T_BR {
+        if c.text != NONE { d.md_trim_end(c.text) }
+        c.text = NONE
+        c.keep = false
+    } else if MS_VOID.has(tag) || CODE.has(tag) {
+        c.text = NONE
+        c.keep = true
+    } else if c.text != NONE { c.keep = false }
+}
+
+priv fn Dom.md_trim_end(mut d: Dom, n: u32) { if d.data(n).ends_with(" ") { d.nodes[n.to_u64()].to -= 1 } }
+
+/// Makes one blank of each run of white space.
+priv fn Dom.md_squeeze(mut d: Dom, n: u32) {
+    let b: [u8] = d.data(n)
+    let last: u8 = 0
+    let plain = for c in b {
+        if c == '\n' || c == '\t' || c == '\r' || (c == ' ' && last == ' ') { break false }
+        last = c
+    } else { true }
+    if plain { return }
+    let out = std.text.Builder.with_capacity(b.len())
+    let i: u64 = 0
+    while i < b.len() {
+        let from = i
+        while i < b.len() && !md_ascii_space(b[i]) { i += 1 }
+        out.push_str(d.data(n)[from..i])
+        if i == b.len() { break }
+        out.push_byte(' ')
+        while i < b.len() && md_ascii_space(b[i]) { i += 1 }
+    }
+    d.set_data(n, out.finish())
+}
+
+@inline
+priv fn md_ascii_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' }
+
+/// Adds a part; between two parts stand as many line breaks as the one that wants more of them has,
+/// two at most.
+priv fn md_join(mut out: std.text.Builder, add: str) {
+    let b: [u8] = add
+    let lead: u64 = 0
+    while lead < b.len() && b[lead] == '\n' { lead += 1 }
+    let tail: u64 = 0
+    while tail < out.len() && out.byte(out.len() - 1 - tail) == '\n' { tail += 1 }
+    let want = std.num.min(std.num.max(lead, tail), 2)
+    if tail > want { out.truncate(out.len() - (tail - want)) }
+    while tail < want { out.push_byte('\n'); tail += 1 }
+    let rest: view str = add[lead..]
+    out.push_str(rest)
+}
+
+/// The Markdown of everything in a node.
+priv fn Dom.md_inside(mut d: Dom, n: u32, code: bool) -> str fails { Refuse } {
+    let out = std.text.Builder.new()
+    let k = d.first(n)
+    while k != NONE {
+        match d.at(k).kind {
+            .Text => { if code || !md_needs_escape(d.data(k)) { md_join(mut out, d.data(k)) } else { md_join(mut out, md_escape(d.data(k))) } }
+            .Element => md_join(mut out, d.md_element(k, code)?)
+            _ => md_join(mut out, "")
+        }
+        k = d.next(k)
+    }
+    out.finish()
+}
+
+priv fn Dom.md_element(mut d: Dom, n: u32, in_code: bool) -> str fails { Refuse } {
+    let tag = d.html_tag(n)
+    let code = in_code || tag == T_CODE
+    let block = MS_BLOCK.has(tag)
+    let blank = !MS_FULL.has(tag) && d.md_blank(n)
+    if block || code {
+        if blank { return if block { "\n\n" } else { "" } }
+        return d.md_rule(n, code, false)?
+    }
+    let (lead, tail) = d.md_edges(n)
+    if lead.is_empty() && tail.is_empty() { return if blank { "" } else { d.md_rule(n, code, false)? } }
+    if !blank { lead.push(d.md_rule(n, code, true)?) }
+    lead.push(tail)
+    lead
+}
+
+priv fn Dom.md_blank(d: Dom, n: u32) -> bool {
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_text(k) { if !is_blank(d.data(k)) { return false } } else if MS_FULL.has(d.html_tag(k)) { return false }
+        k = d.step(n, k)
+    }
+    true
+}
+
+/// The first or last text below a node that has any characters.
+priv fn Dom.md_edge(d: Dom, n: u32, last: bool) -> u32 {
+    let k = if last { d.last(n) } else { d.first(n) }
+    while k != NONE {
+        if d.is_text(k) {
+            if !d.data(k).is_empty() { return k }
+        } else {
+            let found = d.md_edge(k, last)
+            if found != NONE { return found }
+        }
+        k = if last { d.prev(k) } else { d.next(k) }
+    }
+    NONE
+}
+
+/// White space at the edges of an inline element. It moves outside, so that emphasis marks touch
+/// the word; next to another blank it goes.
+priv fn Dom.md_edges(d: Dom, n: u32) -> (str, str) {
+    let first = d.md_edge(n, false)
+    if first == NONE { return ("", "") }
+    let last = d.md_edge(n, true)
+    let s: view str = d.data(first)
+    let e: view str = d.data(last)
+    if trim_from(s) == 0 && trim_to(e, 0) == e.len() { return ("", "") }
+    let all = d.text_of(n)
+    let b: [u8] = all
+    let from = trim_from(all)
+    let to = trim_to(all, from)
+    let ascii: u64 = 0
+    while ascii < from && md_ascii_space(b[ascii]) { ascii += 1 }
+    if ascii > 0 && !d.md_blank_beside(d.prev(n), true) { ascii = 0 }
+    let lead: str = own(all[ascii..from])
+    if to == all.len() || from == all.len() { return (lead, "") }
+    ascii = all.len()
+    while ascii > to && md_ascii_space(b[ascii - 1]) { ascii -= 1 }
+    if ascii < all.len() && !d.md_blank_beside(d.next(n), false) { ascii = all.len() }
+    (lead, own(all[to..ascii]))
+}
+
+/// Whether the neighbour ends (or starts) with a blank.
+priv fn Dom.md_blank_beside(d: Dom, n: u32, ends: bool) -> bool {
+    if n == NONE || d.at(n).kind == .Comment { return false }
+    let t = n
+    if d.is_el(n) {
+        let tag = d.html_tag(n)
+        if tag == T_CODE || MS_BLOCK.has(tag) { return false }
+        t = d.md_edge(n, ends)
+        if t == NONE { return false }
+    }
+    if ends { d.data(t).ends_with(" ") } else { d.data(t).starts_with(" ") }
+}
+
+// --- Escaping ---
+
+priv fn md_needs_escape(s: str) -> bool {
+    let b: [u8] = s
+    if b.len() == 0 { return false }
+    let c = b[0]
+    if c == '-' || c == '+' || c == '=' || c == '#' || c == '~' || c == '>' || std.text.is_ascii_digit(c) { return true }
+    for x in b { if x <= '`' && x >= '*' && (x == '\\' || x == '*' || x == '`' || x == '[' || x == ']' || x == '_' || x == '<') { return true } }
+    false
+}
+
+/// Escapes what Markdown would read as markup. Of tags only what really looks like one.
+priv fn md_escape(s: str) -> str {
+    let out = md_escape_marks(s)
+    if !out.contains("<") { return out }
+    let t = MR_LAST_ANGLE.replace_first(MR_TAG_START.replace_all(out, "\\<"), "\\<")
+    let done: u64 = 0
+    let safe: str = ""
+    while MR_AUTOLINK.find(t, done) is .Some(f) {
+        safe.push(t[done..f.from])
+        if is_dangerous(f.group(t, 1), false) { safe.push("\\") }
+        safe.push(t[f.from..f.to])
+        done = f.to
+    }
+    safe.push(t[done..])
+    safe
+}
+
+priv fn md_escape_marks(s: str) -> str {
+    let b: [u8] = s
+    let out = std.text.Builder.with_capacity(b.len() + 8)
+    if b.len() == 0 { return "" }
+    // At the start of a text these could make a list, a heading and so on.
+    let i: u64 = 0
+    let c = b[0]
+    if c == '#' { while i < b.len() && b[i] == '#' { i += 1 } } else if std.text.is_ascii_digit(c) { while i < b.len() && std.text.is_ascii_digit(b[i]) { i += 1 } }
+    if c == '-' || c == '>' || c == '=' || s.starts_with("+ ") || s.starts_with("~~~") || (c == '#' && i <= 6 && i < b.len() && b[i] == ' ') { out.push_byte('\\') }
+    if std.text.is_ascii_digit(c) && s[i..].starts_with(". ") {
+        out.push_str(s[0..i])
+        out.push_byte('\\')
+    } else { i = 0 }
+    let done = i
+    while i < b.len() {
+        let x = b[i]
+        if x == '\\' || x == '*' || x == '`' || x == '[' || x == ']' || x == '_' {
+            out.push_str(s[done..i])
+            out.push_byte('\\')
+            done = i
+        }
+        i += 1
+    }
+    out.push_str(s[done..])
+    out.finish()
+}
+
+/// For texts from attributes, which stay on one line.
+priv fn md_escape_inline(s: str) -> str {
+    let out = md_escape_marks(md_one_line(s))
+    if out.contains("<") { out = out.replace("<", "\\<") }
+    md_escape_entity(out)
+}
+
+/// replace(/[\r\n]+/g, ' ')
+priv fn md_one_line(s: str) -> str {
+    let out = std.text.Builder.with_capacity(s.len())
+    let b: [u8] = s
+    let done: u64 = 0
+    for i in 0..b.len() {
+        if b[i] != '\n' && b[i] != '\r' { continue }
+        out.push_str(s[done..i])
+        if i == 0 || (b[i - 1] != '\n' && b[i - 1] != '\r') { out.push_byte(' ') }
+        done = i + 1
+    }
+    out.push_str(s[done..])
+    out.finish()
+}
+
+priv fn md_escape_entity(s: str) -> str { if s.contains("&") { MR_ENTITY.replace_all(s, "&amp;") } else { own(s) } }
+
+/// The address of a link as it stands in the brackets; empty for dangerous ones.
+priv fn md_address(href: str) -> str {
+    if is_dangerous(href, true) { return "" }
+    let b: [u8] = href
+    let plain = for c in b {
+        if c <= ' ' || c >= 127 || c == '<' || c == '>' || c == '&' || c == '\\' || c == '(' || c == ')' { break false }
+    } else { true }
+    if plain { return own(href) }
+    let s = md_escape_entity(href)
+    let spaced = false
+    let out = std.text.Builder.with_capacity(s.len() + 8)
+    let i: u64 = 0
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        if c.c < 0x20 || c.c == 0x7f || c.c == '<' || c.c == '>' {
+            out.push_byte('%')
+            out.push_hex(c.c.to_u64(), 2, .Upper)
+        } else {
+            if js_space(c.c) { spaced = true }
+            if c.c == '\\' { out.push_byte('\\') }
+            out.push_str(s[i..i + c.len])
+        }
+        i += c.len
+    }
+    let done = out.finish()
+    if spaced { return "<${done}>" }
+    if done.contains("(") || done.contains(")") { done.replace("(", "\\(").replace(")", "\\)") } else { done }
+}
+
+priv fn md_link_title(title: str) -> str {
+    if title.is_empty() { return "" }
+    let t: str = md_one_line(title).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("\\", "\\\\")
+    " \"${t}\""
+}
+
+// --- Rules ---
+
+/// The content of an element; trimmed if its white space moved outside.
+priv fn Dom.md_content(mut d: Dom, n: u32, code: bool, trim: bool) -> str fails { Refuse } {
+    let s = d.md_inside(n, code)?
+    if trim { own(js_trim(s)) } else { s }
+}
+
+/// The same after md_visit.
+priv fn Dom.md_rest(mut d: Dom, n: u32, code: bool, trim: bool, move seen: Option<str>) -> str fails { Refuse } {
+    let .Some(s) = seen else { return d.md_content(n, code, trim)? }
+    if trim { own(js_trim(s)) } else { s }
+}
+
+/// Some rules convert an element anew and do not need the content converted on the way. But that
+/// may take headings out of callouts and links, which then are missing in the new conversion, so
+/// where there are such, the content is made and returned.
+priv fn Dom.md_visit(mut d: Dom, n: u32, code: bool) -> Option<str> fails { Refuse } {
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_el(k) && (!d.attr(k, A_DATA_CALLOUT).is_empty() || d.md_id(d.parent(k)) == "footnotes" || d.md_split_link(k)) { return .Some(d.md_inside(n, code)?) }
+        k = d.step(n, k)
+    }
+    .None
+}
+
+priv fn Dom.md_id(d: Dom, n: u32) -> view str { if d.is_el(n) { d.attr(n, A_ID) } else { "" } }
+
+/// A link around a heading and something else.
+priv fn Dom.md_split_link(d: Dom, n: u32) -> bool {
+    if d.html_tag(n) != T_A || d.first(n) == d.last(n) { return false }
+    let k = d.first(n)
+    while k != NONE {
+        if HEADINGS.has(d.html_tag(k)) { return true }
+        k = d.next(k)
+    }
+    false
+}
+
+priv fn Dom.md_class(d: Dom, n: u32, name: str) -> bool { d.at(n).sig & sig_bit(name) != 0 && has_word(d.class(n), name, false) }
+
+priv fn Dom.md_rule(mut d: Dom, n: u32, code: bool, trim: bool) -> str fails { Refuse } {
+    let tag = d.tag(n)
+    let html = d.html_tag(n)
+    let attrs = d.at(n).attr != NONE
+    if d.at(n).sig & MD_CLASSES != 0 {
+        if !d.attr(n, A_DATA_CALLOUT).is_empty() && d.md_class(n, "callout") { return d.md_callout(n, code)? }
+        if d.md_class(n, "math") || d.md_class(n, "katex") { let _ = d.md_visit(n, code)?; return d.md_katex(n) }
+    }
+    if tag == T_MATH || (d.at(n).sig & MD_CLASSES != 0 && (d.md_class(n, "mwe-math-element") || d.md_class(n, "mwe-math-fallback-image-inline") || d.md_class(n, "mwe-math-fallback-image-display"))) {
+        let _ = d.md_visit(n, code)?
+        return d.md_math(n)?
+    }
+    if html == T_PRE {
+        let seen = d.md_visit(n, code)?
+        let c = d.first_of(n, Q_CODE)
+        if c == NONE { return d.md_rest(n, code, trim, seen)? }
+        return d.md_code_block(n, c)
+    }
+    if attrs && (d.attr(n, A_HREF).contains("#fnref") || d.md_class(n, "footnote-backref")) { let _ = d.md_visit(n, code)?; return "" }
+    if html == T_OL {
+        if d.md_id(d.parent(n)) == "footnotes" { let _ = d.md_visit(n, code)?; return d.md_footnotes(n)? }
+        if d.md_class(n, "ltx_enumerate") { let _ = d.md_visit(n, code)?; return d.md_numbered(n)? }
+    }
+    if html == T_SUP && d.attr(n, A_ID).starts_with("fnref:") { let _ = d.md_visit(n, code)?; return d.md_citation(n)? }
+    if tag == T_A {
+        if d.md_split_link(n) { let _ = d.md_inside(n, code)?; return d.md_heading_link(n)? }
+        let content = d.md_content(n, code, trim)?
+        let address = md_address(d.attr(n, A_HREF))
+        if address.is_empty() { return content }
+        return "[${content}](${address}${md_link_title(d.attr(n, A_TITLE))})"
+    }
+    if MS_STRUCK.has(html) { return "~~${d.md_content(n, code, trim)?}~~" }
+    if tag == T_MARK { return "==${d.md_content(n, code, trim)?}==" }
+    if attrs {
+        let src: view str = d.attr(n, A_SRC)
+        if src.contains("youtube.com") || src.contains("youtube-nocookie.com") || src.contains("youtu.be") || src.contains("twitter.com") || src.contains("x.com") {
+            let link = md_embed(src)
+            if link.is_empty() { return d.md_content(n, code, trim)? }
+            let _ = d.md_visit(n, code)?
+            return "\n![](${link})\n"
+        }
+    }
+    if tag == T_IMG {
+        let address = md_address(d.md_best_image(n))
+        if address.is_empty() { return "" }
+        return "![${md_escape_inline(d.attr(n, A_ALT))}](${address}${md_link_title(d.attr(n, A_TITLE))})"
+    }
+    if tag == T_FIGURE { return d.md_figure(n, code, trim)? }
+    if tag == T_LI { return d.md_item(n, d.md_content(n, code, trim)?)? }
+    if LISTS.has(tag) {
+        let content = d.md_content(n, code, true)?
+        if !LISTS.has(d.html_tag(d.parent(n))) { return "\n${content}\n" }
+        // A list right in a list, without an item around it.
+        let out = std.text.Builder.new()
+        for line in content.split("\n") {
+            if !line.is_empty() { out.push_byte('\t') }
+            out.push_line(line)
+        }
+        return out.finish()
+    }
+    if tag == T_BUTTON { return d.md_content(n, code, trim)? }
+    if tag == T_TABLE { return d.md_table(n, code, trim)? }
+    if tag == T_BR { return "  \n" }
+    if HEADINGS.has(tag) {
+        let marks: view str = "######"[0..(d.name(tag).byte(1) - '0').to_u64()]
+        return "\n\n${marks} ${d.md_content(n, code, trim)?}\n\n"
+    }
+    if tag == T_BLOCKQUOTE { return "\n\n${md_quote(d.md_content(n, code, trim)?)}\n\n" }
+    if tag == T_HR { return "\n\n---\n\n" }
+    if MS_ITALIC.has(tag) || MS_BOLD.has(tag) {
+        let content = d.md_content(n, code, trim)?
+        if is_blank(content) { return "" }
+        return if MS_ITALIC.has(tag) { "*${content}*" } else { "**${content}**" }
+    }
+    if html == T_CODE && !(d.html_tag(d.parent(n)) == T_PRE && d.prev(n) == NONE && d.next(n) == NONE) { return md_code(d.md_content(n, code, trim)?) }
+    if MS_AS_HTML.has(tag) {
+        let _ = d.md_visit(n, code)?
+        let out = std.text.Builder.new()
+        d.md_push_html(n, tag == T_MATH, false, mut out)
+        let s = out.finish()
+        return if html == T_AUDIO { "\n\n${s}\n\n" } else { s }
+    }
+    if MS_CODE_ONLY.has(tag) { return "" }
+    let content = d.md_content(n, code, trim)?
+    if MS_BLOCK.has(html) { "\n\n${content}\n\n" } else { content }
+}
+
+/// Marks the start of each line, also of those that end in an odd way.
+priv fn md_quote(content: str) -> str {
+    let b: [u8] = content
+    let from: u64 = 0
+    let to = b.len()
+    while from < to && b[from] == '\n' { from += 1 }
+    while to > from && b[to - 1] == '\n' { to -= 1 }
+    let out = std.text.Builder.with_capacity(b.len() + 16)
+    out.push_str("> ")
+    let i = from
+    while i < to {
+        i += 1
+        if !after_line_end(b, i) { continue }
+        out.push_str(content[from..i])
+        out.push_str("> ")
+        from = i
+    }
+    out.push_str(content[from..to])
+    out.finish()
+}
+
+/// Code in a line, between as many backticks as do not occur in it.
+priv fn md_code(content: str) -> str {
+    if content.is_empty() { return "" }
+    let s: str = if content.contains("\n") || content.contains("\r") { content.replace("\r\n", " ").replace("\n", " ").replace("\r", " ") } else { content }
+    let space = if (s.contains("`") || s.starts_with(" ")) && MR_CODE_EDGE.test(s) { " " } else { "" }
+    let runs = md_backticks(s)
+    let mark: str = "`"
+    while runs.contains(mark.len()) { mark.push("`") }
+    "${mark}${space}${s}${space}${mark}"
+}
+
+/// How long the runs of backticks are.
+priv fn md_backticks(s: str) -> Vec<u64> {
+    let runs: Vec<u64> = []
+    let run: u64 = 0
+    let b: [u8] = s
+    for c in b {
+        if c == '`' { run += 1 } else if run > 0 { runs.push(run); run = 0 }
+    }
+    if run > 0 { runs.push(run) }
+    runs
+}
+
+/// A row of backticks longer than any in the code.
+priv fn md_fence(code: str, least: u64) -> str {
+    let size = least
+    for r in md_backticks(code) { if r >= size { size = r + 1 } }
+    let s: str = ""
+    for _ in 0..size { s.push("`") }
+    s
+}
+
+priv fn md_fenced_code(code: str, language: str) -> str {
+    let clean = js_trim(code)
+    let fence = md_fence(clean, 3)
+    let words = tokens(language)
+    let name: str = if words.is_empty() { "" } else { words[0].replace("`", "") }
+    "\n${fence}${name}\n${clean}\n${fence}\n"
+}
+
+priv fn Dom.md_code_block(d: Dom, n: u32, code: u32) -> str {
+    let language = own(d.attr(code, A_DATA_LANG))
+    if language.is_empty() { language = own(d.attr(code, A_DATA_LANGUAGE)) }
+    if language.is_empty() { if R_CODE_CLASS.find(d.class(code)) is .Some(f) { language = own(f.group(d.class(code), 1)) } }
+    if language.is_empty() { language = own(d.attr(n, A_DATA_LANGUAGE)) }
+    md_fenced_code(d.text_of(code), language)
+}
+
+/// The short form of a YouTube or Twitter link, empty if it is something else.
+priv fn md_embed(src: str) -> str {
+    if MR_YOUTUBE.find(src) is .Some(f) { return "https://www.youtube.com/watch?v=${f.group(src, 1)}" }
+    if MR_TWEET.find(src) is .Some(f) { return "https://x.com/${f.group(src, 1)}/status/${f.group(src, 2)}" }
+    if MR_TWEET_FRAME.find(src) is .Some(f) { return "https://x.com/i/status/${f.group(src, 1)}" }
+    ""
+}
+
+// --- Images ---
+
+/// The widest image of the srcset, else the src.
+priv fn Dom.md_best_image(d: Dom, n: u32) -> str {
+    let best: str = ""
+    let width: i64 = 0
+    let url: str = ""
+    let parts: u64 = 0
+    for t in tokens(d.attr(n, A_SRCSET)) {
+        if MR_WIDTH.find(t) is .Some(f) {
+            let w = parse_int(f.group(t, 1)) ?? 0
+            if parts > 0 && w > width {
+                let clean = R_COMMA.replace_first(url, "")
+                if !clean.is_empty() && !is_dangerous(clean, true) { width = w; best = clean }
+            }
+            parts = 0
+            url = ""
+        } else if MR_DENSITY.test(t) { parts = 0; url = "" } else {
+            if parts > 0 { url.push(" ") }
+            url.push(t)
+            parts += 1
+        }
+    }
+    if best.is_empty() { own(d.attr(n, A_SRC)) } else { best }
+}
+
+priv fn Dom.md_figure(mut d: Dom, n: u32, code: bool, trim: bool) -> str fails { Refuse } {
+    let seen = d.md_visit(n, code)?
+    let images = d.all(n, Q_IMG)
+    let plain = images.is_empty() || d.any(n, Q_FIGURE)
+    // Paragraphs outside of the caption make it a wrapper around content.
+    if !plain {
+        for p in d.all(n, Q_PARAGRAPH) {
+            let up = d.parent(p)
+            while up != n && d.html_tag(up) != T_FIGCAPTION { up = d.parent(up) }
+            if up == n { plain = true; break }
+        }
+    }
+    if plain { return d.md_rest(n, code, trim, seen)? }
+    let out: str = ""
+    for i in images {
+        let one = md_escape_inline(d.attr(i, A_ALT))
+        let address = md_address(d.md_best_image(i))
+        if !address.is_empty() {
+            one = "![${one}](${address})"
+            let up = d.parent(i)
+            while up != n && d.html_tag(up) != T_A { up = d.parent(up) }
+            if up != n && !d.attr(up, A_HREF).is_empty() { one = "[${one}](${md_address(d.attr(up, A_HREF))})" }
+        }
+        if one.is_empty() { continue }
+        if !out.is_empty() { out.push("\n\n") }
+        out.push(one)
+    }
+    let caption: str = ""
+    let c = d.first_of(n, Q_FIGCAPTION)
+    if c != NONE {
+        let label = d.first_of(c, MQ_FIGURE_TAG)
+        if label != NONE { caption = md_escape_inline(js_trim(d.text_of(label))) }
+        caption.push(" ")
+        caption.push(d.md_turndown(d.kids(c))?)
+    }
+    "${out}\n\n${js_trim(caption)}\n\n"
+}
+
+// --- Lists ---
+
+/// The checkbox a task starts with, in the item or its first paragraph.
+priv fn Dom.md_checkbox(d: Dom, item: u32) -> u32 {
+    let up = item
+    for _ in 0u64..2 {
+        let k = d.first(up)
+        while k != NONE && d.is_text(k) && is_blank(d.data(k)) { k = d.next(k) }
+        if !d.is_el(k) { return NONE }
+        if d.html_tag(k) == T_INPUT { return if std.text.eq_ignore_ascii_case(d.attr(k, A_TYPE), "checkbox") { k } else { NONE } }
+        if d.html_tag(k) != T_P { return NONE }
+        up = k
+    }
+    NONE
+}
+
+priv fn Dom.md_item(d: Dom, n: u32, move content: str) -> str fails { Refuse } {
+    let out: str = "- "
+    let list = d.parent(n)
+    if d.html_tag(list) == T_OL {
+        let index: i64 = 1
+        let k = d.prev_el(n)
+        while k != NONE { index += 1; k = d.prev_el(k) }
+        let start: view str = d.attr(list, A_START)
+        if !start.is_empty() {
+            let digits: view str = if start.starts_with("-") { start[1..] } else { start }
+            let b: [u8] = digits
+            for c in b { if !std.text.is_ascii_digit(c) { fail Refuse { why: "list with an odd start" } } }
+            if b.len() == 0 || b.len() > 15 { fail Refuse { why: "list with an odd start" } }
+            index += (parse_int(start) ?? 0) - 1
+        }
+        out = "${index}. "
+    }
+    let box = d.md_checkbox(n)
+    if box != NONE {
+        content = MR_INPUT.replace_first(content, "")
+        out.push(if d.has(box, A_CHECKED) { "[x] " } else { "[ ] " })
+    }
+    let body = md_indent(content)
+    out.push(js_trim(body))
+    if d.next(n) != NONE && !body.ends_with("\n") { out.push("\n") }
+    out
+}
+
+/// Indents all lines but the first. One empty line stays between blocks, so that a paragraph or a
+/// table stays its own; a list may follow directly.
+priv fn md_indent(content: str) -> str {
+    let end = content.len()
+    while end > 0 && content.byte(end - 1) == '\n' { end -= 1 }
+    let s: str = own(content[0..end])
+    if !s.contains("\n") { return s }
+    let lines = s.split("\n")
+    let fenced = md_fenced(s, lines)
+    let out = std.text.Builder.with_capacity(s.len() + lines.len())
+    let started = false
+    for i in 0..lines.len() {
+        let gap = lines[i].is_empty() && !fenced[i]
+        if gap {
+            if i == 0 || lines[i - 1].is_empty() { continue }
+            let next = i + 1
+            while next < lines.len() && lines[next].is_empty() { next += 1 }
+            if next == lines.len() || MR_LIST_MARKER.test(lines[next]) { continue }
+        }
+        if started { out.push_byte('\n') }
+        started = true
+        if !gap && i > 0 { out.push_byte('\t') }
+        out.push_str(lines[i])
+    }
+    out.finish()
+}
+
+/// Which lines belong to a fenced code block.
+priv fn md_fenced(all: str, lines: Vec<str>) -> Vec<bool> {
+    let v: Vec<bool> = Vec.filled(lines.len(), false)
+    if !all.contains("```") && !all.contains("~~~") { return v }
+    let open: str = ""
+    for i in 0..lines.len() {
+        let line: view str = lines[i]
+        v[i] = !open.is_empty()
+        if !line.contains("```") && !line.contains("~~~") { continue }
+        let .Some(f) = MR_FENCE.find(line) else { continue }
+        let mark = f.group(line, 1)
+        let rest = f.group(line, 2)
+        if open.is_empty() {
+            if mark.starts_with("`") && rest.contains("`") { continue }
+            open = own(mark)
+            v[i] = true
+        } else if mark.byte(0) == open.byte(0) && mark.len() >= open.len() && is_blank(rest) { open = "" }
+    }
+    v
+}
+
+/// An arXiv list, whose numbers are part of the text.
+priv fn Dom.md_numbered(mut d: Dom, n: u32) -> str fails { Refuse } {
+    let out: str = "\n\n"
+    let count: u64 = 0
+    for item in d.kid_els(n) {
+        let from = d.kids(item)
+        if !from.is_empty() && d.md_is_number(from[0]) {
+            from = from.slice(1, from.len())
+            if !from.is_empty() && d.is_text(from[0]) {
+                // White space in the HTML; a no-break space is written as &nbsp; there.
+                let s = own(d.data(from[0]))
+                let i: u64 = 0
+                while i < s.len() && scalar(s, i) != 0xa0 && js_space(scalar(s, i)) { i = next_char(s, i) }
+                from[0] = d.new_text(s[i..])
+            }
+        }
+        count += 1
+        if count > 1 { out.push("\n\n") }
+        out.push("${count}. ${d.md_turndown(from)?}")
+    }
+    out.push("\n\n")
+    out
+}
+
+/// <span class="ltx_tag ltx_tag_item">1.</span>
+priv fn Dom.md_is_number(d: Dom, n: u32) -> bool {
+    let x = d.at(n)
+    if d.html_tag(n) != T_SPAN || x.attr == NONE || d.attrs[x.attr.to_u64()].next != NONE || d.class(n) != "ltx_tag ltx_tag_item" { return false }
+    x.first != NONE && x.first == x.last && d.is_text(x.first) && MR_ITEM_NUMBER.test(d.data(x.first))
+}
+
+// --- Footnotes ---
+
+priv fn Dom.md_footnotes(mut d: Dom, n: u32) -> str fails { Refuse } {
+    let out: str = "\n\n"
+    let started = false
+    for li in d.kid_els(n) {
+        let name = own(d.attr(li, A_ID))
+        if name.starts_with("fn:") { name = own(name[3..]) } else {
+            let parts = name.split("/")
+            let last: view str = parts[parts.len() - 1]
+            if R_CITE_NOTE.find(last) is .Some(f) { name = own(f.group(last, 1)) }
+        }
+        let sup = d.first_of(li, Q_SUP)
+        if sup != NONE && d.has(li, A_ID) && js_trim(d.text_of(sup)) == name { d.remove(sup) }
+        let text = d.md_turndown(d.kids(li))?
+        if text.ends_with("↩︎") { text = own(text[0..text.len() - "↩︎".len()]) }
+        if started { out.push("\n\n") }
+        started = true
+        out.push("[^${md_note_name(name)?}]: ${js_trim(text)}")
+    }
+    out.push("\n\n")
+    out
+}
+
+priv fn Dom.md_citation(d: Dom, n: u32) -> str fails { Refuse } {
+    let own_name: str = own(d.attr(n, A_ID)[6..])
+    let link = d.first_of(n, MQ_NOTE_LINK)
+    let name = if link == NONE { "" } else { md_decode(d.attr(link, A_HREF)[4..]) }
+    if name.is_empty() {
+        // Names of further references to the same note end in a number.
+        name = if d.md_has_id(n, "fn:${own_name}") { own_name } else { MR_COUNTER.replace_first(own_name, "") }
+    }
+    "[^${md_note_name(name)?}]"
+}
+
+priv fn Dom.md_has_id(d: Dom, n: u32, id: str) -> bool {
+    let root = n
+    while d.parent(root) != NONE { root = d.parent(root) }
+    let k = d.first(root)
+    while k != NONE {
+        if d.md_id(k) == id { return true }
+        k = d.step(root, k)
+    }
+    false
+}
+
+priv fn md_note_name(id: str) -> str fails { Refuse } {
+    if id.contains("İ") || id.contains("Σ") { fail Refuse { why: "footnote name with odd capitals" } }
+    let out = std.text.Builder.new()
+    for c in std.text.lower(id).chars() {
+        if c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == '_' || c == '-') { out.push_byte(c.to_u8()); continue }
+        let units: [u32; 2] = if c < 0x10000 { [c, 0] } else { [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 0x3ff)] }
+        for u in units {
+            if u == 0 && c != 0 { continue }
+            out.push_byte('%')
+            out.push_hex(u.to_u64(), 4, .Lower)
+        }
+    }
+    out.finish()
+}
+
+/// decodeURIComponent, or the text itself where that would fail.
+priv fn md_decode(s: str) -> str {
+    let out: str = ""
+    std.url.decode_segment(s, mut out) catch { _ => return own(s) }
+    out
+}
+
+// --- Blocks converted anew ---
+
+priv fn Dom.md_heading_link(mut d: Dom, n: u32) -> str fails { Refuse } {
+    let h = d.first_of(n, Q_HEADING)
+    let heading = d.md_turndown([h])?
+    d.remove(h)
+    let rest = d.md_turndown(d.kids(n))?
+    let address = md_address(d.attr(n, A_HREF))
+    let link: str = if address.is_empty() { "" } else { "[View original](${address}${md_link_title(d.attr(n, A_TITLE))})" }
+    "${heading}\n\n${rest}\n\n${link}"
+}
+
+priv fn Dom.md_callout(mut d: Dom, n: u32, code: bool) -> str fails { Refuse } {
+    let _ = d.md_visit(n, code)?
+    let kind = own(d.attr(n, A_DATA_CALLOUT))
+    if !MR_CALLOUT_TYPE.test(kind) { kind = "note" }
+    let fold = own(d.attr(n, A_DATA_CALLOUT_FOLD))
+    if fold != "-" && fold != "+" { fold = "" }
+    let inner = d.first_of(n, MQ_CALLOUT_TITLE)
+    let title: str = if inner == NONE { "" } else { own(js_trim(d.text_of(inner))) }
+    if title.is_empty() { title = "${std.text.ascii_upper_str(own(kind[0..1]))}${kind[1..]}" }
+    let head = d.first_of(n, MQ_CALLOUT_HEAD)
+    if head != NONE { d.remove(head) }
+    let body = d.first_of(n, Q_CO_CONTENT)
+    let content = own(js_trim(d.md_turndown(d.kids(if body == NONE { n } else { body }))?))
+    let out: str = "\n\n> [!${kind}]${fold} ${md_escape_inline(title)}"
+    for line in content.split("\n") { out.push("\n> "); out.push(line) }
+    out.push("\n\n")
+    out
+}
+
+// --- Math ---
+
+priv fn md_math_text(latex: str, block: bool) -> str {
+    let s: str = if latex.contains("\n") { R_PARAGRAPH_GAP.replace_all(latex, "\n") } else { own(latex) }
+    if s.contains("<") { s = if block { MR_MATH_TAG_BLOCK.replace_all(s, "< ") } else { MR_MATH_TAG.replace_all(s, "< ") } }
+    if s.contains("]") { s = MR_MATH_LINK.replace_all(s, "] ") }
+    // Blanks in texts and addresses count, so these become code.
+    if s != latex && MR_LITERAL_MATH.test(latex) {
+        if block { return "\n${md_fenced_code(latex, "")}\n" }
+        let text: str = own(js_trim(MR_BREAKS.replace_all(latex, " ")))
+        let fence = md_fence(text, 1)
+        return "${fence} ${text} ${fence}"
+    }
+    if block { "\n$$$$\n${s}\n$$$$\n" } else { "$$${s}$$" }
+}
+
+priv fn Dom.md_katex(d: Dom, n: u32) -> str {
+    let latex = own(d.attr(n, A_DATA_LATEX))
+    if latex.is_empty() {
+        let source = d.first_of(n, MQ_KATEX_TEX)
+        if source != NONE { latex = d.text_of(source) }
+    }
+    if latex.is_empty() { latex = own(js_trim(d.text_of(n))) }
+    let math = d.first_of(n, Q_KATEX_MATH)
+    let inline_math = d.md_class(n, "math-inline") || (math != NONE && d.attr(math, A_DISPLAY) != "block")
+    md_math_text(latex, !inline_math)
+}
+
+priv fn Dom.md_math(d: Dom, n: u32) -> str fails { Refuse } {
+    let all = d.md_latex(n)?
+    let latex = js_trim(all)
+    let up = d.parent(n)
+    let beside: u32 = if d.is_el(up) && d.md_class(up, "mwe-math-element") { d.prev(up) } else { NONE }
+    if !d.within(n, MQ_TABLE) && (d.attr(n, A_DISPLAY) == "block" || d.md_class(n, "mwe-math-fallback-image-display") || d.md_alone_in_p(n) || (d.is_el(beside) && d.tag(beside) == T_P)) {
+        return md_math_text(md_block_latex(latex), true)
+    }
+    let out: str = ""
+    let text = d.text_of(n)
+    let prev = d.prev(n)
+    if prev != NONE && !(d.is_text(prev) && is_blank(d.data(prev))) && (text.is_empty() || !js_space(scalar(text, 0))) {
+        let s = d.text_of(prev)
+        let i = s.len()
+        while i > 0 && !s.is_char_boundary(i - 1) { i -= 1 }
+        if i > 0 && md_letter(scalar(s, i - 1))? { out.push(" ") }
+    }
+    out.push(md_math_text(latex, false))
+    let next = d.next(n)
+    if next != NONE && !(d.is_text(next) && is_blank(d.data(next))) && trim_to(text, 0) == text.len() {
+        let s = d.text_of(next)
+        if !s.is_empty() && md_letter(scalar(s, 0))? { out.push(" ") }
+    }
+    out
+}
+
+/// /[\p{L}\p{N}]/u for one UTF-16 unit, so nothing beyond them.
+priv fn md_letter(c: u32) -> bool fails { Refuse } {
+    if c >= 0x10000 || !std.text.is_alphanumeric(std.text.Char(c)) { return false }
+    // std also counts circled letters and vowel signs. The signs join the letter before them, but
+    // so do four real letters, and in Burmese and Tai Tham some signs do not.
+    if c < 0x300 || c == 0xe33 || c == 0xeb3 || c == 0xff9e || c == 0xff9f { return true }
+    if c >= 0x24b6 && c <= 0x24e9 { return false }
+    if (c >= 0x1000 && c < 0x10a0) || (c >= 0x1a20 && c < 0x1ab0) || (c >= 0xaa60 && c < 0xaa80) { fail Refuse { why: "formula beside Burmese" } }
+    std.text.grapheme_count("a${std.text.from_scalar(c)}") > 1
+}
+
+priv fn Dom.md_alone_in_p(d: Dom, n: u32) -> bool {
+    let p = d.parent(n)
+    if !d.is_el(p) || d.tag(p) != T_P { return false }
+    let k = d.first(p)
+    while k != NONE {
+        if k != n && !(d.is_text(k) && is_blank(d.data(k))) { return false }
+        k = d.next(k)
+    }
+    true
+}
+
+/// The LaTeX source of a formula, where it is given.
+priv fn Dom.md_latex(d: Dom, n: u32) -> str fails { Refuse } {
+    let source = d.first_of(n, Q_TEX)
+    if source != NONE {
+        let s = d.text_of(source)
+        if !is_blank(s) { return own(js_trim(s)) }
+    }
+    let mathml = false
+    let k = d.first_el(n)
+    while k != NONE {
+        if d.at(k).from == NS_MATH || MS_MATHML.has(d.tag(k)) { mathml = true; break }
+        k = d.next_el(k)
+    }
+    for a in [A_DATA_LATEX, A_ALTTEXT] {
+        let s: view str = d.attr(n, a)
+        if s.is_empty() { continue }
+        if !mathml || MR_TEX_SOURCE.test(s) { return own(js_trim(s)) }
+        // Plain text like "AB" is fine too, but not the text of a fraction or a piece of prose.
+        if !is_blank(s) && !d.md_deep_math(n) && !MR_WORD_PIECES.test(js_trim(s)) { return own(js_trim(s)) }
+    }
+    if mathml && d.tag(n) == T_MATH {
+        let made = d.mathml_latex(n)?
+        if !made.is_empty() { return made }
+    }
+    let s: view str = d.attr(n, A_DATA_LATEX)
+    own(js_trim(if s.is_empty() { d.attr(n, A_ALTTEXT) } else { s }))
+}
+
+priv fn Dom.md_deep_math(d: Dom, n: u32) -> bool {
+    let k = n
+    loop {
+        if d.is_el(k) && MS_DEEP_MATHML.has(d.tag(k)) { return true }
+        k = d.step(n, k)
+        if k == NONE { return false }
+        continue()
+    }
+}
+
+priv fn md_block_latex(latex: str) -> str {
+    let open = r"\begin{matrix}"
+    let close = r"\end{matrix}"
+    if latex.starts_with(open) && latex.ends_with(close) && latex.len() >= open.len() + close.len() {
+        let inner: view str = latex[open.len()..latex.len() - close.len()]
+        if !MR_TEX_ENV.test(inner) { return "\\begin{aligned}\n${js_trim(inner)}\n\\end{aligned}" }
+    }
+    if MR_TEX_ENV.test(latex) || !(latex.contains("\\\\") || latex.contains("&")) { return own(latex) }
+    "\\begin{aligned}\n${latex}\n\\end{aligned}"
+}
+
+// --- Tables ---
+
+/// Whether an element belongs to this table and not to one inside it.
+priv fn Dom.md_in_table(d: Dom, n: u32, table: u32) -> bool {
+    let up = d.parent(n)
+    while up != table && d.html_tag(up) != T_TABLE { up = d.parent(up) }
+    up == table
+}
+
+priv fn Dom.md_table(mut d: Dom, n: u32, code: bool, trim: bool) -> str fails { Refuse } {
+    let seen = d.md_visit(n, code)?
+    if d.md_class(n, "ltx_equation") || d.md_class(n, "ltx_eqn_table") || d.md_class(n, "numblk") { return d.md_equations(n) }
+    let caption: str = ""
+    let nested = d.any(n, MQ_TABLE)
+    let spans = false
+    // The selectors also find elements of the same name inside an svg.
+    let cells: Vec<u32> = []
+    let direct: Vec<u32> = []
+    let k = d.first(n)
+    while k != NONE {
+        let tag = d.tag(k)
+        if tag == T_TR && d.md_in_table(k, n) { direct.push(k) }
+        if TABLE_CELLS.has(tag) {
+            if d.md_in_table(k, n) { cells.push(k) }
+            spans = spans || d.has(k, A_COLSPAN) || d.has(k, A_ROWSPAN)
+        }
+        k = d.step(n, k)
+    }
+    k = d.first(n)
+    while k != NONE && d.html_tag(k) != T_CAPTION { k = d.next(k) }
+    if k != NONE {
+        caption = own(js_trim(d.md_turndown(d.kids(k))?))
+        if !caption.is_empty() { caption.push("\n\n") }
+    }
+    let single = cells.is_empty() || direct.len() == 1 || !direct.contains(d.parent(cells[0]))
+    if nested || (cells.len() <= 1 && !direct.is_empty() && single) {
+        // A table for layout: only its content counts.
+        let parts: Vec<u32> = []
+        for c in cells { for p in d.kids(c) { parts.push(p) } }
+        return "\n\n${caption}${d.md_turndown(parts)?}\n\n"
+    }
+    if spans {
+        let out = std.text.Builder.new()
+        d.md_push_html(n, false, true, mut out)
+        return "\n\n${out.finish()}\n\n"
+    }
+    let rows = d.md_rows(n)
+    if rows.is_empty() { rows = direct }
+    let columns: u64 = 0
+    let texts: Vec<Vec<str>> = []
+    for r in rows {
+        let line: Vec<str> = []
+        for c in d.kid_els(r) { if TABLE_CELLS.has(d.tag(c)) { line.push(md_cell(d.md_turndown(d.kids(c))?)) } }
+        columns = std.num.max(columns, line.len())
+        texts.push(line)
+    }
+    if columns == 0 { return d.md_rest(n, code, trim, seen)? }
+    let out = std.text.Builder.from_str("\n\n${caption}")
+    for i in 0..texts.len() {
+        out.push_str(if i > 0 { "\n| " } else { "| " })
+        for c in 0..columns {
+            if c > 0 { out.push_str(" | ") }
+            if c < texts[i].len() { out.push_str(texts[i][c]) }
+        }
+        out.push_str(" |")
+        if i > 0 { continue }
+        out.push_str("\n| ---")
+        for _ in 1..columns { out.push_str(" | ---") }
+        out.push_str(" |")
+    }
+    out.push_str("\n\n")
+    out.finish()
+}
+
+/// The rows as table.rows gives them: head, body, foot.
+priv fn Dom.md_rows(d: Dom, table: u32) -> Vec<u32> {
+    let v: Vec<u32> = []
+    for part in [T_THEAD, T_TBODY, T_TFOOT] {
+        for k in d.kid_els(table) {
+            if d.html_tag(k) != part { continue }
+            for r in d.kid_els(k) { if d.html_tag(r) == T_TR { v.push(r) } }
+        }
+    }
+    v
+}
+
+/// The text of a cell in one line: code and formulas joined, other lines with <br>.
+priv fn md_cell(move s: str) -> str {
+    let out = own(js_trim(s))
+    if out.contains("\n") {
+        let flat: str = ""
+        let done: u64 = 0
+        while MR_CELL_ONE_LINE.find(out, done) is .Some(f) {
+            flat.push(out[done..f.from])
+            flat.push(MR_BREAKS.replace_all(out[f.from..f.to], " "))
+            done = f.to
+        }
+        flat.push(out[done..])
+        out = ""
+        for line in flat.split("\n") {
+            if is_blank(line) { continue }
+            if !out.is_empty() { out.push("<br>") }
+            out.push(js_trim(line))
+        }
+    }
+    if out.contains("|") { out.replace("|", "\\|") } else { out }
+}
+
+/// A table that only lays out formulas.
+priv fn Dom.md_equations(d: Dom, n: u32) -> str {
+    let out: str = ""
+    let started = false
+    for m in d.all(n, Q_MATH_EL) {
+        if started { out.push("\n\n") }
+        started = true
+        let source = d.first_of(m, Q_TEX)
+        let latex: str = if source == NONE { "" } else { own(js_trim(d.text_of(source))) }
+        if latex.is_empty() { latex = own(js_trim(d.attr(m, A_ALTTEXT))) }
+        if !latex.is_empty() { out.push(md_math_text(latex, !d.within(m, MQ_INLINE_MATH))) }
+    }
+    out
+}
+
+// --- HTML that stays ---
+
+/// Writes an element as HTML without anything that runs, and with all characters encoded that
+/// Markdown would read. In tables only a few attributes stay.
+priv fn Dom.md_push_html(d: Dom, n: u32, in_math: bool, table: bool, mut out: std.text.Builder) {
+    let x = d.at(n)
+    if x.kind == .Text { md_push_encoded(d.data(n), mut out); return }
+    if x.kind != .Element { return }
+    let name: view str = if MS_AS_PRE.has(x.tag) { "pre" } else { d.name(x.tag) }
+    let good = MR_HTML_NAME.test(name)
+    if good {
+        out.push_byte('<')
+        out.push_str(name)
+        let i = x.attr
+        while i != NONE {
+            let a = d.attrs[i.to_u64()]
+            i = a.next
+            let key = d.name(a.name)
+            let value: view str = d.text[a.from.to_u64()..a.to.to_u64()]
+            if table && !MS_TABLE_ATTRS.has(a.name) { continue }
+            if a.name == A_SRCDOC || (key.len() >= 2 && std.text.eq_ignore_ascii_case(key[0..key.floor_char_boundary(2)], "on")) || !MR_HTML_ATTR.test(key) { continue }
+            if URL_ATTRS.has(a.name) && is_dangerous(value, !(a.name == A_SRC && x.tag == T_IFRAME)) { continue }
+            out.push_byte(' ')
+            out.push_str(key)
+            out.push_str("=\"")
+            md_push_encoded(value, mut out)
+            out.push_byte('"')
+        }
+        out.push_byte('>')
+    }
+    let k = x.first
+    while k != NONE {
+        let tag = d.tag(k)
+        let drop = d.is_el(k) && (MS_UNSAFE.has(tag) || MS_HIDDEN.has(tag) || (tag == T_TITLE && in_math) || (tag == T_SCRIPT && (table || !d.md_math_script(k))))
+        if !drop { d.md_push_html(k, in_math || tag == T_MATH, table, mut out) }
+        k = d.next(k)
+    }
+    if good && !MS_VOID_HTML.has(x.tag) {
+        out.push_str("</")
+        out.push_str(name)
+        out.push_byte('>')
+    }
+}
+
+priv fn Dom.md_math_script(d: Dom, n: u32) -> bool {
+    let kind: view str = d.attr(n, A_TYPE)
+    kind.len() >= 5 && std.text.eq_ignore_ascii_case(kind[0..kind.floor_char_boundary(5)], "math/")
+}
+
+priv fn md_push_encoded(s: str, mut out: std.text.Builder) {
+    let b: [u8] = s
+    let done: u64 = 0
+    for i in 0..b.len() {
+        let c = b[i]
+        if c == '\n' || c == '\r' || c == '&' || c == '<' || c == '>' || c == '"' || c == '\'' || c == '`' || c == '\\' || c == '[' || c == ']' {
+            out.push_str(s[done..i])
+            out.push_str("&#")
+            out.push_u64(c.to_u64())
+            out.push_byte(';')
+            done = i + 1
+        }
+    }
+    out.push_str(s[done..])
+}
+
+// --- Cleaning up ---
+
+/// What createMarkdownContent does after turndown.
+priv fn md_finish(raw: str) -> str {
+    let s: str = own(raw[md_title_end(raw)..])
+    let lines = s.split("\n")
+    let fenced = md_fenced(s, lines)
+    if !fenced.contains(true) { return own(js_trim(md_tidy(s))) }
+    // Code stays as it is; a mark holds its place.
+    let mark: str = "\u{e000}"
+    while s.contains(mark) { mark.push("\u{e000}") }
+    let blocks: Vec<str> = []
+    let outside: Vec<str> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        if !fenced[i] { outside.push(own(lines[i])); i += 1; continue }
+        let from = i
+        while i < lines.len() && fenced[i] { i += 1 }
+        outside.push("${mark}${blocks.len()}${mark}")
+        blocks.push(std.text.join(lines.slice(from, i), "\n"))
+    }
+    let out = std.text.Builder.with_capacity(s.len())
+    let started = false
+    for line in md_tidy(std.text.join(outside, "\n")).split("\n") {
+        if started { out.push_byte('\n') }
+        started = true
+        let id: i64 = if line.starts_with(mark) && line.ends_with(mark) && line.len() > mark.len() * 2 { parse_int(line[mark.len()..line.len() - mark.len()]) ?? -1 } else { -1 }
+        out.push_str(if id < 0 { line } else { blocks[id.to_u64()] })
+    }
+    own(js_trim(out.finish()))
+}
+
+/// Skips a heading at the very start, as the note has its title.
+priv fn md_title_end(s: str) -> u64 {
+    if !s.starts_with("# ") { return 0 }
+    let b: [u8] = s
+    let i: u64 = 3
+    while i < b.len() && !after_line_end(b, i) { i += 1 }
+    if i >= b.len() || i == 3 || b[i - 1] != '\n' { return 0 }
+    while i < b.len() && b[i] == '\n' { i += 1 }
+    i
+}
+
+priv fn md_tidy(s: str) -> str {
+    let t: str = own(s)
+    if md_has_empty_link(t) { t = MR_EMPTY_LINK.replace_all(MR_EMPTY_LINK_LINE.replace_all(t, ""), "") }
+    if t.contains("!![") || t.contains("![![") { t = MR_BANG.replace_all(t, "! ") }
+    if t.contains("\n\n\n") { t = R_NEWLINES.replace_all(t, "\n\n") }
+    if md_has_blank_quotes(t) { t = MR_BLANK_QUOTE.replace_all(t, "$1") }
+    t
+}
+
+// The two patterns are slow on long texts and rarely find anything, so these look first.
+
+priv fn md_has_empty_link(s: str) -> bool {
+    let i: u64 = 0
+    loop {
+        let at = s.find_from("[](", i) catch { std.NotFound { .. } => return false }
+        if at == 0 || s.byte(at - 1) != '!' { return true }
+        i = at + 3
+        continue()
+    }
+}
+
+/// Whether there are two lines in a row with nothing but quote marks.
+priv fn md_has_blank_quotes(s: str) -> bool {
+    let b: [u8] = s
+    let i = std.bytes.find_byte(b, 0, b.len(), '\n')
+    while i < b.len() {
+        let from = i
+        while from > 0 && md_quote_byte(b[from - 1]) { from -= 1 }
+        i += 1
+        let to = i
+        while to < b.len() && md_quote_byte(b[to]) { to += 1 }
+        if from < i - 1 && to > i && (to == b.len() || line_end(b, to)) { return true }
+        i = std.bytes.find_byte(b, i, b.len(), '\n')
+    }
+    false
+}
+
+priv fn md_quote_byte(c: u8) -> bool { c == '>' || c == ' ' || c == '\t' }

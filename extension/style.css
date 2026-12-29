@@ -1,0 +1,53 @@
+/* Shared by the popup, the setup page, the import page and the options page. */
+:root {
+	color-scheme: light dark;
+	--paper: light-dark(#ede7db, #161616);
+	--field: light-dark(#f8f5ef, #232323);
+	--ink: light-dark(#161616, #ede7db);
+	--quiet: light-dark(#53595f, #a6adb5);
+	--line: light-dark(#7c7a74, #767c83);
+	/* Text about a fault, and the red of Dr. Knips for areas like the progress bar. */
+	--red: light-dark(#a51d33, #ff6275);
+	--signal: light-dark(#d92840, #ec354b);
+	--mono: 'IBM Plex Mono', ui-monospace, monospace;
+	background: var(--paper);
+	color: var(--ink);
+	accent-color: var(--ink);
+	font-family: 'IBM Plex Sans', Inter, system-ui, sans-serif;
+}
+/* The browser has a font of its own for the body of such pages. */
+body { font-family: inherit; }
+[hidden] { display: none !important; }
+input, textarea, button, ::file-selector-button { box-sizing: border-box; border: 1px solid var(--line); border-radius: 3px; background: none; color: inherit; font: inherit; padding: 7px 10px; }
+input, textarea { background: var(--field); }
+input, textarea { width: 100%; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; vertical-align: -2px; }
+input[type=file] { padding: 7px; }
+::file-selector-button { margin-right: 10px; background: var(--paper); }
+::placeholder { color: var(--quiet); opacity: 1; }
+button, ::file-selector-button { cursor: pointer; font-weight: 600; }
+button:enabled:hover, ::file-selector-button:hover { border-color: var(--ink); }
+button.main:enabled { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+button.main:enabled:hover { border-color: var(--quiet); }
+button:disabled { color: var(--quiet); cursor: default; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+summary { width: fit-content; cursor: pointer; }
+a { color: inherit; text-underline-offset: 3px; }
+a:hover { color: var(--red); }
+code, kbd { font: 0.9em var(--mono); }
+.quiet, .state:not(.error, .done) { color: var(--quiet); }
+.done { font-weight: 600; }
+.error { color: var(--red); }
+/* Drawn in 72 x 56 pixels. Only whole multiples stay sharp. */
+.knips { display: block; flex: none; width: 72px; height: 56px; image-rendering: pixelated; }
+progress { width: 100%; height: 12px; }
+/* Blocks as in a pixel drawing. Without a value the browser draws its own moving bar. */
+progress[value] {
+	appearance: none;
+	border: 0;
+	background: var(--field);
+	box-shadow: 0 0 0 1px var(--line);
+}
+progress[value]::-webkit-progress-bar { background: none; }
+progress[value]::-webkit-progress-value { background: repeating-linear-gradient(90deg, var(--signal) 0 10px, transparent 10px 12px); }
+progress[value]::-moz-progress-bar { background: repeating-linear-gradient(90deg, var(--signal) 0 10px, transparent 10px 12px); }

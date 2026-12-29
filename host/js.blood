@@ -1,0 +1,300 @@
+/// Text helpers that follow JavaScript's rules, because the rules were written in it.
+namespace knips
+
+/// White space as JavaScript's trim() and \s see it.
+fn js_space(c: u32) -> bool {
+    if c < 128 { return c == 32 || (c >= 9 && c <= 13) }
+    c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff
+}
+
+/// Like toLowerCase() in JavaScript, which has two rules more than std.text.lower: İ becomes two
+/// characters, and Σ at the end of a word becomes ς.
+fn js_lower(s: str) -> str {
+    if !s.contains("Σ") && !s.contains("İ") { return std.text.lower(s) }
+    let out: str = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        let one: view str = s[i..i + c.len]
+        if c.c == 0x130 { out.push("i\u{307}") } else if c.c == 0x3a3 && js_ends_word(s, i, i + c.len) { out.push("ς") } else { out.push(std.text.lower(one)) }
+        i += c.len
+    }
+    out
+}
+
+/// Whether a letter with case comes before from and none at to, looking past accents and apostrophes.
+priv fn js_ends_word(s: str, from: u64, to: u64) -> bool {
+    let i = from
+    let before = false
+    while i > 0 && !before {
+        i -= 1
+        while i > 0 && s.byte(i) & 0xc0 == 0x80 { i -= 1 }
+        let c = scalar(s, i)
+        if js_is_silent(c) { continue }
+        if !js_has_case(c) { return false }
+        before = true
+    }
+    if !before { return false }
+    i = to
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        if !js_is_silent(c.c) { return !js_has_case(c.c) }
+        i += c.len
+    }
+    true
+}
+
+priv fn js_has_case(c: u32) -> bool {
+    let one: str = std.text.from_scalar(c)
+    std.text.lower(one) != one || std.text.upper(one) != one || c == 0xaa || c == 0xba || c == 0xdf || c == 0x390 || c == 0x3b0
+}
+
+/// The common characters Unicode calls case-ignorable.
+priv fn js_is_silent(c: u32) -> bool {
+    if c < 128 { return c == '\'' || c == '.' || c == ':' || c == '^' || c == '`' }
+    c == 0xa8 || c == 0xad || c == 0xaf || c == 0xb4 || c == 0xb7 || c == 0xb8 || (c >= 0x2b0 && c <= 0x36f) || c == 0x375 || c == 0x37a || c == 0x384 || c == 0x385 || c == 0x387 || (c >= 0x483 && c <= 0x489) || c == 0x2018 || c == 0x2019 || c == 0x2024 || c == 0x2027 || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) || (c >= 0xfe00 && c <= 0xfe0f) || c == 0xfeff
+}
+
+/// Copies a borrowed text; clone() would only copy the reference.
+fn own(s: str) -> str {
+    let t: str = ""
+    t.push(s)
+    t
+}
+
+fn scalar(s: str, at: u64) -> u32 { std.text.decode_char(s, at).c }
+
+fn is_blank(s: str) -> bool { trim_from(s) == s.len() }
+
+/// Where the first character that is not white space starts.
+fn trim_from(s: str) -> u64 {
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] < 128 {
+            if !js_space(b[i].to_u32()) { return i }
+            i += 1
+            continue
+        }
+        let c = std.text.decode_char(s, i)
+        if !js_space(c.c) { return i }
+        i += c.len
+    }
+    i
+}
+
+/// Where the last character that is not white space ends.
+fn trim_to(s: str, from: u64) -> u64 {
+    let b: [u8] = s
+    let i = b.len()
+    while i > from {
+        let start = i - 1
+        while start > from && b[start] & 0xc0 == 0x80 { start -= 1 }
+        let c = if b[start] < 128 { b[start].to_u32() } else { scalar(s, start) }
+        if !js_space(c) { return i }
+        i = start
+    }
+    i
+}
+
+/// Like trim() in JavaScript.
+fn js_trim(s: str) -> view str {
+    let from = trim_from(s)
+    s[from..trim_to(s, from)]
+}
+
+/// The length as JavaScript counts it, in UTF-16 units.
+fn js_len(s: str) -> u64 {
+    let n: u64 = 0
+    let b: [u8] = s
+    for c in b {
+        if c & 0xc0 != 0x80 { n += if c >= 0xf0 { 2 } else { 1 } }
+    }
+    n
+}
+
+/// parseInt(s, 10); None where JavaScript gives NaN.
+fn parse_int(s: str) -> Option<i64> {
+    let t = js_trim(s)
+    let b: [u8] = t
+    let i: u64 = 0
+    let minus = b.len() > 0 && b[0] == '-'
+    if b.len() > 0 && (b[0] == '-' || b[0] == '+') { i = 1 }
+    let from = i
+    let v: i64 = 0
+    while i < b.len() && std.text.is_ascii_digit(b[i]) {
+        if i - from > 17 { return .Some(if minus { -999_999_999_999_999_999 } else { 999_999_999_999_999_999 }) }
+        v = v * 10 + (b[i] - '0').to_i64()
+        i += 1
+    }
+    if i == from { return .None }
+    .Some(if minus { -v } else { v })
+}
+
+/// Joins runs of white space into one blank and trims: replace(/\s+/g, ' ').trim().
+fn squash(s: str) -> str {
+    let out: str = ""
+    let b: [u8] = s
+    let i: u64 = 0
+    let gap = false
+    let from: u64 = 0
+    while i < b.len() {
+        let c = if b[i] < 128 { b[i].to_u32() } else { scalar(s, i) }
+        let size: u64 = if b[i] < 128 { 1 } else { std.text.decode_char(s, i).len }
+        if js_space(c) {
+            if !gap && i > from {
+                if !out.is_empty() { out.push(" ") }
+                let part: view str = s[from..i]
+                out.push(part)
+            }
+            gap = true
+            i += size
+            from = i
+            continue
+        }
+        gap = false
+        i += size
+    }
+    if b.len() > from {
+        if !out.is_empty() { out.push(" ") }
+        let part: view str = s[from..]
+        out.push(part)
+    }
+    out
+}
+
+priv fn is_cjk(c: u32) -> bool {
+    (c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xac00 && c <= 0xd7af)
+}
+
+/// Counts words as the rules do: runs of characters above the blank, and every CJK character.
+pub struct WordCount {
+    pub n: u64
+    pub in_word: bool
+}
+
+fn WordCount.add(mut w: WordCount, s: str) {
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        let c = b[i]
+        if c < 0xe3 {
+            // Below the first CJK character, so only blanks matter.
+            if c <= 32 { w.in_word = false } else if !w.in_word { w.n += 1; w.in_word = true }
+            i += 1
+            continue
+        }
+        let x = std.text.decode_char(s, i)
+        if is_cjk(x.c) { w.n += 1; w.in_word = false } else if !w.in_word { w.n += 1; w.in_word = true }
+        i += x.len
+    }
+}
+
+fn count_words(s: str) -> u64 {
+    let w = WordCount { n: 0, in_word: false }
+    w.add(s)
+    w.n
+}
+
+const R_TAGS: Rx = rx(r"<[^>]*>")
+const R_ENTITY: Rx = rx(r"&#\d+;|&\w+;")
+
+/// Words of an HTML text without parsing it; the rules compare attempts with this number.
+fn count_html_words(html: str) -> u64 {
+    let t = R_TAGS.replace_all(html, " ")
+    if t.contains("&") {
+        for x in ENTITIES { t = replace_fold(t, x.0, x.1) }
+        t = R_ENTITY.replace_all(t, " ")
+    }
+    count_words(t)
+}
+
+const ENTITIES: Vec<(str, str)> = [("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\"")]
+
+/// Replaces every w in s, ignoring the case of ASCII letters.
+priv fn replace_fold(s: str, w: str, by: str) -> str {
+    let b: [u8] = s
+    let out: str = ""
+    let done: u64 = 0
+    let i: u64 = 0
+    while i + w.len() <= b.len() {
+        if b[i] == w.byte(0) && same(b[i..i + w.len()], w, true) {
+            let part: view str = s[done..i]
+            out.push(part)
+            out.push(by)
+            i += w.len()
+            done = i
+        } else { i += 1 }
+    }
+    let part: view str = s[done..]
+    out.push(part)
+    out
+}
+
+/// Makes titles comparable: plain quotes and dashes, single blanks, small letters.
+fn normalize_text(s: str) -> str {
+    let t: str = ""
+    for c in s.chars() {
+        match c {
+            0x2018 | 0x2019 | 0x201a | 0x201b => t.push("'")
+            0x2012 | 0x2013 | 0x2014 | 0x2015 => t.push("-")
+            0x201c | 0x201d | 0x201e | 0x201f => t.push("\"")
+            0x2026 => t.push("...")
+            _ => { let one: str = std.text.from_scalar(c); t.push(one) }
+        }
+    }
+    js_lower(squash(t))
+}
+
+/// The words of a text, separated by any white space.
+fn tokens(s: str) -> Vec<str> {
+    let v: Vec<str> = []
+    for w in squash(s).split(" ") { if !w.is_empty() { v.push(own(w)) } }
+    v
+}
+
+fn holds_any(s: str, list: Vec<str>) -> bool {
+    for w in list { if s.contains(w) { return true } }
+    false
+}
+
+const R_NUMBER: Rx = rx(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)", "i")
+
+/// parseFloat(s) || 0
+fn leading_number(s: str) -> f64 {
+    let .Some(f) = R_NUMBER.find(s) else { return 0.0 }
+    try { std.num.parse_f64(own(f.group(s, 1)))? } catch { std.Malformed => 0.0 }
+}
+
+/// The number in the first group of a match, or 0.
+priv fn number_in(r: Rx, s: str) -> i64 {
+    if r.find(s) is .Some(f) { parse_int(f.group(s, 1)) ?? 0 } else { 0 }
+}
+
+fn all_digits(s: str) -> bool {
+    let b: [u8] = s
+    for c in b { if !std.text.is_ascii_digit(c) { return false } }
+    true
+}
+
+/// The value of a text of digits; numbers too long for a footnote stay just that.
+fn digits(s: str) -> u64 {
+    let v: u64 = 0
+    let b: [u8] = s
+    for c in b { if v < 1_000_000_000 { v = v * 10 + (c - '0').to_u64() } }
+    v
+}
+
+/// The first n UTF-16 units of a text, like substring(0, n).
+fn js_cut(s: str, n: u64) -> view str {
+    let left = n
+    let i: u64 = 0
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        let w: u64 = if c.c > 0xffff { 2 } else { 1 }
+        if w > left { break }
+        left -= w
+        i += c.len
+    }
+    s[0..i]
+}

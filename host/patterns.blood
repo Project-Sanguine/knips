@@ -1,0 +1,1148 @@
+/// Removes what is recognized by its text and place: bylines, dates, reading times, tables of
+/// contents, related posts, newsletter boxes, share buttons.
+/// Port of removals/content-patterns.ts and content-boundary.ts from defuddle (MIT,
+/// Copyright (c) 2025 Steph Ango).
+///
+/// Lists of elements are taken before a rule starts, as in the source. An element inside a part
+/// that was removed meanwhile still has a parent, so rules go on with it there; that matters
+/// where a rule acts only once.
+namespace knips
+
+const PAT_H1_H2: Names = names("h1 h2")
+const PAT_H1: Names = names("h1")
+const PAT_H2: Names = names("h2")
+const PAT_DIV: Names = names("div")
+const PAT_IMG: Names = names("img")
+const PAT_LOWER_HEADINGS: Names = names("h2 h3 h4 h5 h6")
+const PAT_TOP: Names = names("h1 h2 h3")
+const PAT_ALL_LISTS: Names = names("ul ol dl")
+const PAT_MEDIA: Names = names("audio video")
+const PAT_PICTURES: Names = names("img picture")
+const PAT_VISUAL: Names = names("img picture video")
+const PAT_NOT_CRUMB: Names = names("img p figure blockquote")
+const PAT_CANDIDATES: Names = names("p span div time")
+const PAT_BLOCKS: Names = names("p div section article")
+const PAT_BOILER: Names = names("p div span section")
+const PAT_GRIDS: Names = names("div ul ol")
+const PAT_BOXES: Names = names("div section aside")
+const PAT_CONTACT: Names = names("div section")
+const PAT_LABELS: Names = names("div span p dt dd li")
+const PAT_WIDGETS: Names = names("p span div")
+const PAT_COUNTERS: Names = names("a p div span")
+const PAT_INLINE: Names = names("i em span b strong small")
+const PAT_LEAF: Names = names("p blockquote font")
+const PAT_WRAPPER: Names = names("div section article")
+const PAT_SOURCE_CODE: Names = names("script style")
+const PAT_LINK: Names = names("a")
+const PAT_INNER_BLOCKS: Names = names("p h1 h2 h3 h4 h5 h6")
+/// Containers the parser also leaves inside a drawing; p, div and blockquote end it.
+const PAT_ANYWHERE: Names = names("section article font")
+
+const Q_PAT_EYEBROW: Query = query("img, picture, video, iframe, figure, table, pre, code, time, [datetime], h1, h2, h3, h4, h5, h6, ul, ol, blockquote")
+const Q_PAT_SOURCE: Query = query("source")
+const Q_PAT_MAIL: Query = query("a[href^=\"mailto:\"]")
+const Q_PAT_HEAD_META: Query = query("h1, h2, h3, time, [aria-label]")
+const Q_PAT_DIALOG: Query = query("[role=\"dialog\"], [role=\"alertdialog\"]")
+const Q_PAT_SKIP: Query = query("aside, nav, header, footer, form, [role=\"dialog\"], [role=\"alertdialog\"]")
+const Q_PAT_CRUMB: Query = query("div, span, p, a[href]")
+const R_PAT_DATE: Rx = rx(r"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*|\d{4}[-/]\d{1,2}[-/]\d{1,2})", "i")
+const R_PAT_AGO: Rx = rx(r"\b\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\b", "i")
+const R_PAT_READ_TIME: Rx = rx(r"\d+\s*min(?:ute)?s?\s+read\b|(?:read(?:ing)?\s+time)\s*:?\s*\d+\s*min(?:ute)?s?\b", "i")
+const R_PAT_BY: Rx = rx(r"^(?:posted\s+)?by\s+\S", "i")
+const R_PAT_BYLINE: Rx = rx(r"^by\s+\S", "i")
+const R_PAT_LABEL: Rx = rx(r"^(?:date|published|updated|posted|from|to|subject)\s*:", "i")
+/// The boilerplate patterns that start at the beginning of the text, in one.
+const R_PAT_BOILER: Rx = rx(r"^(?:This (?:article|story|piece) (?:appeared|was published|originally appeared) in\b|A version of this (?:article|story) (?:appeared|was published) in\b|Originally (?:published|appeared) (?:in|on|at)\b|Any re-?use permitted\b|©\s*(?:Copyright\s+)?\d{4}|Comments$|Leave a (?:comment|reply)$|Affiliate links\b.*\b(?:earn|commission)|Thank you for (?:being part of|joining) our community\b)", "i")
+const R_PAT_POLICY: Rx = rx(r"\bRead our Comment Policy\b", "i")
+const R_PAT_NEWSLETTER: Rx = rx(r"\bsubscribe\b[\s\S]{0,40}\bnewsletter\b|\bnewsletter\b[\s\S]{0,40}\bsubscribe\b|\bsign[- ]up\b[\s\S]{0,80}\b(?:newsletter|email alert)|\b(?:don[\u2019']?t (?:want to )?miss|never miss)\b[\s\S]{0,80}\b(?:latest|best|exclusive|reports?|updates?|source)", "i")
+const R_PAT_COUNTER: Rx = rx(r"^\d+\s+(?:Likes?|Comments?|Shares?|Retweets?|Reposts?|Restacks?)$", "i")
+const R_PAT_CONTACT: Rx = rx(r"^(?:written by|(?:author|contact|reporter|correspondent)s?)$", "i")
+const R_PAT_SHARE: Rx = rx(r"^(?:share|follow|authors?|written\s+by)$", "i")
+const R_PAT_EMAIL: Rx = rx(r"[\w.-]+@[\w.-]+\.\w+")
+const R_PAT_PHONE: Rx = rx(r"\(?\d{3}\)?[\s.‑–-]?\d{3}[\s.‑–-]?\d{4}")
+const R_PAT_RELATED: Rx = rx(r"^(?:related (?:posts?|articles?|content|stories|reads?|reading)|you (?:might|may|could) (?:also )?(?:like|enjoy|be interested in)|read (?:next|more|also)|further reading|see also|more (?:from .*|from|articles?|posts?|like this)|more to (?:read|explore)|explore more|about (?:the )?author|latest (?:news|events?|posts?|articles?|stories)(?:\s*[&+]\s*(?:news|events?|posts?|articles?|stories))?)$", "i")
+const R_PAT_CTA: Rx = rx(r"^(?:subscribe|sign up|follow us|share this|stay (?:updated|connected)|join (?:us|our)|search (?:the |our )?(?:site|blog|archives?|newsroom|website|catalog|store|shop|database))$", "i")
+const R_PAT_INTRO: Rx = rx(r"^for more (?:on|about)\b", "i")
+const R_PAT_LISTEN: Rx = rx(r"\blisten\s+to\s+(?:this\s+)?(?:article|story|post|episode|podcast)\b", "i")
+const R_PAT_SENTENCE: Rx = rx(r"[.!?]\s")
+const R_PAT_SHALLOW: Rx = rx(r"^\/[a-zA-Z0-9_-]+\/?$")
+const R_PAT_INDEX: Rx = rx(r"^index\.(html?|php)$", "i")
+const R_PAT_HIDDEN: Rx = rx(r"\b(?:isHidden(?:-[A-Za-z0-9_]+)?|is-hidden)\b")
+
+const R_PAT_MONTH: Rx = rx(r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b", "i")
+const R_PAT_WEEKDAY: Rx = rx(r"\b(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:rs(?:day)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\b", "i")
+const R_PAT_NUMBER: Rx = rx(r"\b\d+(?:st|nd|rd|th)?\b")
+const R_PAT_ISO: Rx = rx(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}")
+const R_PAT_MINUTES: Rx = rx(r"\bmin(?:ute)?s?\b", "i")
+const R_PAT_READ: Rx = rx(r"\bread(?:ing)?\b", "i")
+const R_PAT_TIME: Rx = rx(r"\btime\b", "i")
+const R_PAT_ESTIMATED: Rx = rx(r"\bestimated\b", "i")
+const R_PAT_READ_SEP: Rx = rx(r"[/|·•—–\-,:.\s]+")
+const R_PAT_BY_WORD: Rx = rx(r"\bby\b", "i")
+const R_PAT_BY_SEP: Rx = rx(r"[/|·•—–\-,]+")
+const R_PAT_DATE_SEP: Rx = rx(r"[,\s/\-]+")
+
+// --- Text ---
+
+/// The trimmed text of an element and its number of words. When there are more words than asked
+/// for, words is one more than that and the text is empty.
+priv struct PatBrief {
+    text: str
+    words: u64
+}
+
+/// Counts words below n but stops when there are more than max. With trim, white space at both
+/// ends does not count: a no-break space is a word for the counter and nothing for trim().
+priv fn Dom.pat_count(d: Dom, n: u32, max: u64, trim: bool) -> u64 {
+    let words: u64 = 0
+    let seen: u64 = 0
+    let in_word = false
+    let begun = !trim
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Text {
+            let s: view str = d.data(k)
+            let b: [u8] = s
+            let i: u64 = 0
+            if !begun {
+                i = trim_from(s)
+                begun = i < b.len()
+            }
+            while i < b.len() {
+                let c = b[i]
+                if c < 128 {
+                    i += 1
+                    if c > 32 {
+                        if !in_word { seen += 1; in_word = true }
+                        words = seen
+                        if words > max { return max + 1 }
+                        continue
+                    }
+                    in_word = false
+                    if !js_space(c.to_u32()) { words = seen }
+                    continue
+                }
+                let x = std.text.decode_char(s, i)
+                i += x.len
+                if is_cjk(x.c) { seen += 1; in_word = false } else if !in_word { seen += 1; in_word = true }
+                if !trim || !js_space(x.c) {
+                    words = seen
+                    if words > max { return max + 1 }
+                }
+            }
+        }
+        k = d.step(n, k)
+    }
+    words
+}
+
+priv fn Dom.pat_brief(d: Dom, n: u32, max: u64) -> PatBrief {
+    let words = d.pat_words(n, max)
+    PatBrief { text: if words > max { "" } else { d.trimmed(n) }, words }
+}
+
+/// Words of the trimmed text, at most max + 1.
+priv fn Dom.pat_words(d: Dom, n: u32, max: u64) -> u64 { d.pat_count(n, max, true) }
+
+/// Words of the text as it is, at most max + 1.
+priv fn Dom.pat_raw_words(d: Dom, n: u32, max: u64) -> u64 { d.pat_count(n, max, false) }
+
+/// The first byte of the trimmed text in small letters, 0 if there is none. Tells most elements
+/// apart from what a rule looks for without reading them.
+priv fn Dom.pat_initial(d: Dom, n: u32) -> u8 {
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Text {
+            let s = d.data(k)
+            let i = trim_from(s)
+            if i < s.len() { return std.text.ascii_lower(s.byte(i)) }
+        }
+        k = d.step(n, k)
+    }
+    0
+}
+
+/// Whether the trimmed text of n is this one.
+priv fn Dom.pat_says(d: Dom, n: u32, text: str, words: u64) -> bool {
+    let b = d.pat_brief(n, words)
+    b.words == words && b.text == text
+}
+
+/// A text to look up places in; places count as in JavaScript, in UTF-16 units.
+priv struct PatText {
+    s: str
+    plain: bool
+    len: i64
+}
+
+priv fn pat_whole(move s: str) -> PatText {
+    let plain = std.text.is_ascii(s)
+    let len = if plain { s.len() } else { js_len(s) }
+    PatText { s, plain, len: len.to_i64() }
+}
+
+priv fn PatText.units(w: PatText, at: u64) -> i64 {
+    if w.plain { return at.to_i64() }
+    let part: view str = w.s[0..at]
+    js_len(part).to_i64()
+}
+
+/// Like indexOf(text).
+priv fn PatText.pos(w: PatText, text: str) -> i64 {
+    let b: [u8] = w.s
+    if text.is_empty() { return 0 }
+    let at = std.bytes.find(b, 0, b.len(), text)
+    if at >= b.len() { -1 } else { w.units(at) }
+}
+
+/// Like indexOf(text.substring(0, size)). The cut can go through a character of two units; then
+/// any character with the same first unit fits.
+priv fn PatText.pos_cut(w: PatText, text: str, size: u64) -> i64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    let half: u32 = 0
+    while i < text.len() && n < size {
+        let c = std.text.decode_char(text, i)
+        if c.c >= 0x10000 && n + 1 == size { half = pat_first_unit(c.c); break }
+        n += if c.c >= 0x10000 { 2 } else { 1 }
+        i += c.len
+    }
+    let head: view str = text[0..i]
+    if half == 0 { return w.pos(head) }
+    let b: [u8] = w.s
+    let from: u64 = 0
+    loop {
+        let at = std.bytes.find(b, from, b.len(), head)
+        if at >= b.len() { return -1 }
+        let next = at + i
+        if next < b.len() && pat_first_unit(scalar(w.s, next)) == half { return w.units(at) }
+        from = at + 1
+        continue()
+    }
+}
+
+priv fn pat_first_unit(c: u32) -> u32 { if c >= 0x10000 { 0xd800 + ((c - 0x10000) >> 10) } else { 0 } }
+
+/// Characters between a text at this place and the end.
+priv fn PatText.left(w: PatText, pos: i64, text: str) -> i64 { w.len - (pos + js_len(text).to_i64()) }
+
+priv fn pat_has_stop(s: str) -> bool { s.contains(".") || s.contains("!") || s.contains("?") }
+
+priv fn pat_ends_stop(s: str) -> bool { s.ends_with(".") || s.ends_with("!") || s.ends_with("?") }
+
+/// Every pattern for dates and times needs a digit, and most texts have none.
+priv fn pat_has_digit(s: str) -> bool {
+    let b: [u8] = s
+    for c in b { if std.text.is_ascii_digit(c) { return true } }
+    false
+}
+
+/// Capital letters without a small counterpart: letterlike symbols and mathematical alphabets.
+const PAT_CAPITALS: Vec<(u32, u32)> = [
+    (0x3d2, 0x3d4), (0x2102, 0x2102), (0x2107, 0x2107), (0x210b, 0x210d), (0x2110, 0x2112), (0x2115, 0x2115),
+    (0x2119, 0x211d), (0x2124, 0x2124), (0x2128, 0x2128), (0x212c, 0x212d), (0x2130, 0x2131), (0x2133, 0x2133),
+    (0x213e, 0x213f), (0x2145, 0x2145), (0x1d400, 0x1d419), (0x1d434, 0x1d44d), (0x1d468, 0x1d481), (0x1d49c, 0x1d49c),
+    (0x1d49e, 0x1d49f), (0x1d4a2, 0x1d4a2), (0x1d4a5, 0x1d4a6), (0x1d4a9, 0x1d4ac), (0x1d4ae, 0x1d4b5), (0x1d4d0, 0x1d4e9),
+    (0x1d504, 0x1d505), (0x1d507, 0x1d50a), (0x1d50d, 0x1d514), (0x1d516, 0x1d51c), (0x1d538, 0x1d539), (0x1d53b, 0x1d53e),
+    (0x1d540, 0x1d544), (0x1d546, 0x1d546), (0x1d54a, 0x1d550), (0x1d56c, 0x1d585), (0x1d5a0, 0x1d5b9), (0x1d5d4, 0x1d5ed),
+    (0x1d608, 0x1d621), (0x1d63c, 0x1d655), (0x1d670, 0x1d689), (0x1d6a8, 0x1d6c0), (0x1d6e2, 0x1d6fa), (0x1d71c, 0x1d734),
+    (0x1d756, 0x1d76e), (0x1d790, 0x1d7a8), (0x1d7ca, 0x1d7ca),
+]
+
+/// \p{Lu}: capital letters, without title case letters, Roman numerals and circled letters.
+fn is_capital(c: u32) -> bool {
+    if c < 128 { return c >= 'A' && c <= 'Z' }
+    let small: u32 = std.text.lower_char(std.text.Char(c))
+    if small != c {
+        return !(c == 0x1c5 || c == 0x1c8 || c == 0x1cb || c == 0x1f2 || (c >= 0x1f88 && c <= 0x1faf && c & 8 != 0) || c == 0x1fbc || c == 0x1fcc || c == 0x1ffc || (c >= 0x2160 && c <= 0x216f) || (c >= 0x24b6 && c <= 0x24cf))
+    }
+    for r in PAT_CAPITALS { if c >= r.0 && c <= r.1 { return true } }
+    false
+}
+
+// --- Elements ---
+
+/// Every element below root with one of these tags, in document order.
+priv fn Dom.pat_listed(d: Dom, root: u32, tags: Names) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = d.step(root, root)
+    while k != NONE {
+        let x = d.at(k)
+        if x.kind == .Element && tags.has(x.tag) { v.push(k) }
+        k = d.step(root, k)
+    }
+    v
+}
+
+/// The first element below root with one of these tags, or NONE.
+priv fn Dom.pat_first_in(d: Dom, root: u32, tags: Names) -> u32 {
+    let k = d.step(root, root)
+    while k != NONE {
+        let x = d.at(k)
+        if x.kind == .Element && tags.has(x.tag) { return k }
+        k = d.step(root, k)
+    }
+    NONE
+}
+
+priv fn Dom.pat_has_in(d: Dom, root: u32, tags: Names) -> bool { d.pat_first_in(root, tags) != NONE }
+
+/// SVG and MathML elements have small tag names in the scripts, so they never equal "A".
+priv fn Dom.pat_foreign(d: Dom, n: u32) -> bool {
+    let k = d.parent_el(n)
+    while k != NONE {
+        if DRAWN.has(d.tag(k)) { return true }
+        if HTML_INSIDE.has(d.tag(k)) { return false }
+        k = d.parent_el(k)
+    }
+    false
+}
+
+priv fn Dom.pat_has_heading(d: Dom, n: u32) -> bool { HEADINGS.has(d.tag(n)) || d.pat_has_in(n, HEADINGS) }
+
+/// The parent, but NONE at the main element and at the top of a removed part.
+priv fn Dom.pat_up(d: Dom, n: u32, main: u32) -> u32 {
+    let p = d.parent_el(n)
+    if p == main { NONE } else { p }
+}
+
+/// Goes up while the element is an only child.
+priv fn Dom.pat_lone_wrapper(d: Dom, n: u32, main: u32) -> u32 {
+    let k = n
+    loop {
+        let p = d.pat_up(k, main)
+        if p == NONE || d.count_els(p) != 1 { return k }
+        k = p
+        continue()
+    }
+}
+
+/// Goes up while the parent has no other text.
+priv fn Dom.pat_same_text_wrapper(d: Dom, n: u32, text: str, words: u64, main: u32) -> u32 {
+    let k = n
+    loop {
+        let p = d.pat_up(k, main)
+        if p == NONE || !d.pat_says(p, text, words) { return k }
+        k = p
+        continue()
+    }
+}
+
+/// Goes up while hardly any text comes before the element within its parent.
+priv fn Dom.pat_isolated(d: Dom, n: u32, main: u32) -> u32 {
+    let k = n
+    loop {
+        let p = d.pat_up(k, main)
+        if p == NONE { return k }
+        let words: u64 = 0
+        let s = d.prev_el(k)
+        while s != NONE {
+            words += d.pat_raw_words(s, 10)
+            if words > 10 { return k }
+            s = d.prev_el(s)
+        }
+        k = p
+        continue()
+    }
+}
+
+/// Whether a later sibling holds a real paragraph, so n stands in the middle of the article.
+priv fn Dom.pat_prose_follows(d: Dom, n: u32) -> bool {
+    let s = d.next_el(n)
+    while s != NONE {
+        if d.tag(s) == T_P && d.pat_raw_words(s, 24) > 24 { return true }
+        for p in d.tagged(s, T_P) { if d.pat_raw_words(p, 24) > 24 { return true } }
+        s = d.next_el(s)
+    }
+    false
+}
+
+/// Words in the paragraphs before n.
+priv fn Dom.pat_prose_before(d: Dom, n: u32, main: u32) -> u64 {
+    let words: u64 = 0
+    let k = n
+    while k != NONE && k != main {
+        let s = d.prev_el(k)
+        while s != NONE {
+            if d.tag(s) == T_P { words += d.words(s) } else { for p in d.tagged(s, T_P) { words += d.words(p) } }
+            s = d.prev_el(s)
+        }
+        k = d.parent_el(k)
+    }
+    words
+}
+
+/// UTF-16 length of the trimmed texts of all links below n; None if there is no link.
+priv fn Dom.pat_link_size(d: Dom, n: u32) -> Option<u64> {
+    let links = d.all(n, Q_LINK_HREF)
+    if links.is_empty() { return .None }
+    let size: u64 = 0
+    for a in links { size += js_len(d.trimmed(a)) }
+    .Some(size)
+}
+
+/// size / (text.length || 1)
+priv fn pat_share_of(size: u64, text: str) -> f64 {
+    let len = js_len(text)
+    size.to_f64() / (if len == 0 { 1 } else { len }).to_f64()
+}
+
+/// A date in a row with a label ("Published: …") belongs to that row.
+priv fn Dom.pat_labeled(d: Dom, n: u32, main: u32) -> bool {
+    let k = n
+    while k != NONE && k != main {
+        let b = d.pat_brief(k, 15)
+        if b.words > 15 { return false }
+        if R_PAT_LABEL.test(b.text) { return true }
+        k = d.parent_el(k)
+    }
+    false
+}
+
+priv fn Dom.pat_drop_trailing(mut d: Dom, n: u32) {
+    let s = d.next_el(n)
+    while s != NONE {
+        let next = d.next_el(s)
+        if !d.pat_is_notes(s) { d.remove(s) }
+        s = next
+    }
+}
+
+priv fn Dom.pat_is_notes(d: Dom, n: u32) -> bool { d.attr(n, A_ID) == "footnotes" }
+
+/// Removes n and everything after it up to the end of the main element.
+priv fn Dom.pat_drop_rest(mut d: Dom, n: u32, main: u32) {
+    let around: Vec<u32> = []
+    let k = d.pat_up(n, main)
+    while k != NONE { around.push(k); k = d.pat_up(k, main) }
+    d.pat_drop_trailing(n)
+    d.remove(n)
+    for k in around { d.pat_drop_trailing(k) }
+}
+
+/// A short block right before a related section is an advertisement, unless it has a heading.
+priv fn Dom.pat_drop_thin_before(mut d: Dom, n: u32) {
+    let s = d.prev_el(n)
+    if s == NONE || d.pat_raw_words(s, 49) > 49 || d.any(s, Q_CONTENT) { return }
+    let before = d.prev_el(s)
+    if before != NONE && d.pat_has_heading(before) { return }
+    d.remove(s)
+}
+
+// --- Where the article begins ---
+
+priv fn Dom.pat_is_prose(d: Dom, n: u32) -> bool {
+    if d.tag(n) == T_DIV && !d.pat_has_in(n, MS_P) { return false }
+    let text = d.trimmed(n)
+    if !pat_has_stop(text) { return false }
+    let words = count_words(text)
+    if words < 7 || (words < 15 && R_PAT_BYLINE.test(text)) || (words < 20 && pat_has_digit(text) && R_PAT_DATE.test(text)) { return false }
+    if d.within(n, Q_PAT_SKIP) || R_PAT_HIDDEN.test(d.class(n)) || d.any(n, Q_PAT_DIALOG) || d.pat_has_in(n, PAT_SOURCE_CODE) || (PAT_ANYWHERE.has(d.tag(n)) && d.pat_foreign(n)) { return false }
+    let links: u64 = 0
+    for a in d.tagged(n, T_A) { links += js_len(d.text_of(a)) }
+    links.to_f64() <= js_len(text).to_f64() * 0.7
+}
+
+/// The first real paragraph after the title, or NONE. What stands before it can be metadata.
+priv fn Dom.pat_content_start(d: Dom, main: u32, title: str) -> u32 {
+    if !title.is_empty() {
+        for h in d.pat_listed(main, PAT_H1_H2) {
+            if normalize_text(d.text_of(h)) == title {
+                let found = d.pat_start_after(main, h)
+                if found != NONE { return found }
+                break
+            }
+        }
+    }
+    d.pat_start_after(main, main)
+}
+
+priv fn Dom.pat_start_after(d: Dom, main: u32, from: u32) -> u32 {
+    let k = d.step(main, from)
+    while k != NONE {
+        if d.is_el(k) && PAT_LEAF.has(d.tag(k)) && d.pat_is_prose(k) { return k }
+        k = d.step(main, k)
+    }
+    // No paragraph: take the innermost wrapper that alone holds the text.
+    k = d.step(main, from)
+    while k != NONE && !(d.is_el(k) && PAT_WRAPPER.has(d.tag(k)) && d.pat_is_prose(k)) { k = d.step(main, k) }
+    while k != NONE {
+        let only: u32 = NONE
+        for c in d.kid_els(k) {
+            if !PAT_WRAPPER.has(d.tag(c)) || !d.pat_is_prose(c) { continue }
+            if only != NONE { return k }
+            only = c
+        }
+        if only == NONE { return k }
+        k = only
+    }
+    NONE
+}
+
+/// Answers whether elements stand before the start of the article. Asked in document order, so
+/// after the first one behind the start all others are behind it too.
+priv struct PatBorder {
+    start: u32
+    passed: bool
+}
+
+priv fn PatBorder.above(mut b: PatBorder, d: Dom, n: u32) -> bool {
+    if b.passed || b.start == NONE { return false }
+    if d.before(n, b.start) { return true }
+    b.passed = n == b.start || d.before(b.start, n)
+    false
+}
+
+// --- Rules ---
+
+/// Removes a short category label right before the first heading.
+fn Dom.remove_eyebrow(mut d: Dom, main: u32) {
+    let k = d.pat_first_in(main, PAT_H1)
+    if k == NONE { k = d.pat_first_in(main, PAT_H2) }
+    if k == NONE { return }
+    while d.pat_up(k, main) != NONE && d.prev_el(k) == NONE { k = d.parent_el(k) }
+    let label = d.prev_el(k)
+    if label == NONE { return }
+    let b = d.pat_brief(label, 6)
+    if b.words < 1 || b.words > 6 || js_len(b.text) > 40 || pat_has_stop(b.text) || R_PAT_DATE.test(b.text) || d.any(label, Q_PAT_EYEBROW) { return }
+    d.remove(label)
+}
+
+/// url is the address of the page; title and description come from the metadata.
+fn Dom.remove_patterns(mut d: Dom, main: u32, url: str, title: str, description: str) {
+    let title_text = normalize_text(title)
+    let start = d.pat_content_start(main, title_text)
+    d.pat_drop_crumb_list(main)
+    d.pat_drop_banner_links(main)
+    d.pat_drop_hero(main, start)
+    d.pat_drop_players(main, start)
+    let text = pat_whole(d.text_of(main))
+    let page: Option<std.url.Url> = try { .Some(std.url.parse(url)?) } catch { std.Malformed { .. } => .None }
+    d.pat_drop_toc(main, text, page)
+    d.pat_drop_metadata(main, text, PatBorder { start, passed: false }, title_text, normalize_text(description))
+    d.pat_drop_edge_times(main, text)
+    d.pat_drop_metadata_lists(main, text)
+    if page is .Some(at) {
+        d.pat_drop_back_links(main, at)
+        d.pat_drop_outside_links(main, at)
+    }
+    d.pat_drop_last_links(main)
+    d.pat_drop_thin_end(main)
+    d.pat_drop_boilerplate(main)
+    d.pat_drop_related(main, text)
+    d.pat_drop_intros(main)
+    d.pat_drop_cards(main, text)
+    d.pat_drop_newsletter(main)
+    d.pat_drop_contact(main, text)
+    d.pat_drop_share(main)
+    d.pat_drop_counters(main, text)
+    d.pat_drop_tags(main, text)
+}
+
+/// A breadcrumb as the first list: Home › Posts › Title.
+priv fn Dom.pat_drop_crumb_list(mut d: Dom, main: u32) {
+    let list = d.pat_first_in(main, LISTS)
+    if list == NONE || !d.pat_is_crumb_list(list) { return }
+    d.remove(d.pat_lone_wrapper(list, main))
+}
+
+priv fn Dom.pat_is_crumb_list(d: Dom, list: u32) -> bool {
+    let items = d.pat_listed(list, LIST_ITEM)
+    if items.len() < 2 || items.len() > 8 { return false }
+    let links = d.pat_listed(list, PAT_LINK)
+    if links.is_empty() || links.len() >= items.len() || d.pat_has_in(list, PAT_NOT_CRUMB) { return false }
+    for i in items { if d.pat_raw_words(i, 8) > 8 { return false } }
+    let shallow = false
+    for a in links {
+        let href = d.attr(a, A_HREF)
+        if href.starts_with("http") || href.starts_with("//") { return false }
+        if href == "/" || R_PAT_SHALLOW.test(href) { shallow = true }
+        if tokens(d.text_of(a)).len() > 5 { return false }
+    }
+    shallow
+}
+
+/// Announcements before the title: a link around whole blocks.
+priv fn Dom.pat_drop_banner_links(mut d: Dom, main: u32) {
+    let title = d.pat_first_in(main, PAT_H1)
+    if title == NONE { return }
+    for a in d.all(main, Q_LINK_HREF) {
+        if d.parent(a) == NONE || !d.pat_has_in(a, PAT_DIV) || d.pat_has_in(a, PAT_VISUAL) || !d.before(a, title) { continue }
+        let b = d.pat_brief(a, 25)
+        if b.words > 25 || R_PAT_SENTENCE.test(b.text) { continue }
+        d.remove(a)
+    }
+}
+
+/// The block around title, date and picture above the article.
+priv fn Dom.pat_drop_hero(mut d: Dom, main: u32, start: u32) {
+    if start == NONE { return }
+    for time in d.tagged(main, T_TIME) {
+        if !d.before(time, start) { continue }
+        let best: u32 = NONE
+        let k = d.pat_up(time, main)
+        while k != NONE {
+            if d.pat_has_in(k, PAT_H1_H2) {
+                let meta: u64 = 0
+                let n = d.first(k)
+                while n != NONE {
+                    // What stands inside another one is counted with it.
+                    if d.is_el(n) && d.matches(n, Q_PAT_HEAD_META) { meta += d.words(n); n = d.after(k, n) } else { n = d.step(k, n) }
+                }
+                if d.pat_words(k, meta + 29) >= meta + 30 { break }
+                best = k
+            }
+            k = d.pat_up(k, main)
+        }
+        if best != NONE { d.remove(best); return }
+    }
+}
+
+/// "Listen to this article", and players above the article.
+priv fn Dom.pat_drop_players(mut d: Dom, main: u32, start: u32) {
+    for media in d.pat_listed(main, PAT_MEDIA) {
+        if d.parent(media) == NONE || (d.attr(media, A_SRC).is_empty() && !d.any(media, Q_PAT_SOURCE)) { continue }
+        let box = media
+        while d.pat_up(box, main) != NONE && d.pat_words(d.parent_el(box), 25) <= 25 { box = d.parent_el(box) }
+        if R_PAT_LISTEN.test(d.trimmed(box)) || (start != NONE && d.pat_words(box, 25) <= 25 && d.before(box, start)) { d.remove(box) }
+    }
+}
+
+/// A table of contents: a list of links into the same page near the top.
+priv fn Dom.pat_drop_toc(mut d: Dom, main: u32, whole: PatText, page: Option<std.url.Url>) {
+    for list in d.pat_listed(main, LISTS) {
+        if d.parent(list) == NONE { continue }
+        let links = d.all(list, Q_LINK_HREF)
+        if links.len() < 3 || d.within(list, Q_FOOTNOTES) || d.any(list, Q_CONTENT) { continue }
+        let anchors: u64 = 0
+        for a in links { if d.pat_leads_here(a, page) { anchors += 1 } }
+        if anchors < 3 || anchors.to_f64() / links.len().to_f64() < 0.8 { continue }
+        let pos = whole.pos_cut(d.trimmed(list), 60)
+        if pos < 0 || pos.to_f64() > whole.len.to_f64() * 0.3 { continue }
+
+        let target = d.pat_lone_wrapper(list, main)
+        let label = d.prev_el(target)
+        if label != NONE && HEADINGS.has(d.tag(label)) && R_TOC.test(d.trimmed(label)) { d.remove(label) }
+        let above = d.prev_el(target)
+        let below = d.next_el(target)
+        d.remove(target)
+        if above != NONE && d.tag(above) == T_HR { d.remove(above) }
+        if below != NONE && d.tag(below) == T_HR { d.remove(below) }
+        return
+    }
+}
+
+priv fn Dom.pat_leads_here(d: Dom, a: u32, page: Option<std.url.Url>) -> bool {
+    let href = d.attr(a, A_HREF)
+    if href.starts_with("#") { return true }
+    let .Some(here) = page else { return false }
+    if !href.contains("#") { return false }
+    if pat_target(href, here) is .Some(to) { to.path == here.path && to.host == here.host } else { false }
+}
+
+priv struct PatTarget {
+    host: str
+    path: str
+}
+
+/// Host and path a link leads to, None if it is no valid address. Plain links are read here,
+/// because the full rules take a few microseconds for each.
+priv fn pat_target(href: str, page: std.url.Url) -> Option<PatTarget> {
+    let b: [u8] = href
+    let from: u64 = if href.starts_with("https://") { 8 } else if href.starts_with("http://") { 7 } else { 0 }
+    let i = from
+    let label = from
+    while from > 0 && i < b.len() && (std.text.is_ascii_lower(b[i]) || std.text.is_ascii_digit(b[i]) || b[i] == '-' || b[i] == '.') {
+        if b[i] == '.' { label = i + 1 }
+        i += 1
+    }
+    let stop = i
+    // A host ending in a number could be an IP address in disguise. Local files have no host and
+    // rules of their own.
+    let named = if from > 0 { label < stop && std.text.is_ascii_lower(b[label]) } else { b.len() > 0 && b[0] == '/' && (b.len() < 2 || b[1] != '/') && !page.host.is_empty() }
+    while named && i < b.len() && pat_plain_in_path(b[i]) && !(b[i] == '.' && b[i - 1] == '/') { i += 1 }
+    if named && (i == stop || b[stop] == '/') && (i == b.len() || b[i] == '?' || b[i] == '#') {
+        return .Some(PatTarget { host: if from > 0 { own(href[from..stop]) } else { page.host.clone() }, path: if i == stop { "/" } else { own(href[stop..i]) } })
+    }
+    try {
+        let to = page.resolve(href)?
+        .Some(PatTarget { host: to.host.clone(), path: to.path.clone() })
+    } catch { std.Malformed { .. } => .None }
+}
+
+/// Dates, bylines, reading times, badges and repeated titles: one look at every short element.
+priv fn Dom.pat_drop_metadata(mut d: Dom, main: u32, whole: PatText, move border: PatBorder, title: str, description: str) {
+    let byline_found = false
+    let author_date_found = false
+    for n in d.pat_listed(main, PAT_CANDIDATES) {
+        if d.parent(n) == NONE { continue }
+        let b = d.pat_brief(n, 15)
+        let words = b.words
+        if words > 15 || words == 0 || d.up_to_any(n, CODE) != NONE { continue }
+        let text = b.text
+        let digit = pat_has_digit(text)
+        let has_date = digit && R_PAT_DATE.test(text)
+        if has_date && d.pat_labeled(n, main) { continue }
+
+        if words == 3 && std.text.eq_ignore_ascii_case(text, "current time in") && whole.pos(text) <= 300 {
+            let p = d.pat_up(n, main)
+            d.remove(if p == NONE { n } else { p })
+            continue
+        }
+        if words == 1 && std.text.eq_ignore_ascii_case(text, "pinned") { d.remove(n); continue }
+
+        let above = border.above(d, n)
+        if above && words >= 3 && (!title.is_empty() || !description.is_empty()) {
+            let plain = normalize_text(text)
+            if plain == title || plain == description { d.remove(n); continue }
+        }
+        let stop = pat_has_stop(text)
+        let tag = d.tag(n)
+        if above && words <= 10 && !stop && (tag == T_DIV || tag == T_P) && (has_date || (digit && R_PAT_AGO.test(text))) && !R_PAT_LABEL.test(text) {
+            let long = false
+            for k in d.pat_listed(n, PAT_INNER_BLOCKS) { if d.pat_raw_words(k, 8) > 8 { long = true; break } }
+            if !long { d.remove(n); continue }
+        }
+        if above && words <= 5 && !stop && tag == T_DIV && d.pat_has_in(n, PAT_IMG) {
+            if d.pat_link_size(n) is .Some(size) { if pat_share_of(size, text) >= 0.8 { d.remove(n); continue } }
+        }
+        if above && !byline_found && words >= 2 && !pat_ends_stop(text) && R_PAT_BY.test(text) {
+            d.remove(d.pat_same_text_wrapper(n, text, words, main))
+            byline_found = true
+            continue
+        }
+        if digit && R_PAT_READ_TIME.test(text) && (if has_date { !d.pat_has_in(n, PAT_BLOCKS) } else { words <= 5 && above }) && pat_only_read_time(text) {
+            d.remove(if has_date { n } else { d.pat_same_text_wrapper(n, text, words, main) })
+            continue
+        }
+        if !above || !has_date { continue }
+        if !author_date_found && words >= 2 && words <= 10 && !R_PAT_LABEL.test(text) && pat_only_name(text) {
+            d.remove(d.pat_same_text_wrapper(n, text, words, main))
+            author_date_found = true
+            continue
+        }
+        if words <= 5 && R_PAT_DATE_SEP.replace_all(pat_without_date(text), "").is_empty() { d.remove(d.pat_same_text_wrapper(n, text, words, main)) }
+    }
+}
+
+priv fn pat_without_date(text: str) -> str {
+    let s = R_PAT_MONTH.replace_all(text, "")
+    s = R_PAT_WEEKDAY.replace_all(s, "")
+    s = R_PAT_NUMBER.replace_all(s, "")
+    R_PAT_ISO.replace_all(s, "")
+}
+
+/// Whether nothing is left besides date and reading time.
+priv fn pat_only_read_time(text: str) -> bool {
+    let s = pat_without_date(text)
+    s = R_PAT_MINUTES.replace_all(s, "")
+    s = R_PAT_READ.replace_all(s, "")
+    s = R_PAT_TIME.replace_all(s, "")
+    s = R_PAT_ESTIMATED.replace_all(s, "")
+    R_PAT_READ_SEP.replace_all(s, "").is_empty()
+}
+
+/// Whether one to four capitalized words are left besides the date.
+priv fn pat_only_name(text: str) -> bool {
+    let s = R_PAT_BY_WORD.replace_all(pat_without_date(text), "")
+    let left = tokens(R_PAT_BY_SEP.replace_all(s, ""))
+    if left.is_empty() || left.len() > 4 { return false }
+    for w in left { if !is_capital(scalar(w, 0)) { return false } }
+    true
+}
+
+/// A time on its own at the start or end is the date of publication.
+priv fn Dom.pat_drop_edge_times(mut d: Dom, main: u32, whole: PatText) {
+    for time in d.tagged(main, T_TIME) {
+        if d.parent(time) == NONE { continue }
+        let b = d.pat_brief(time, 10)
+        if b.words > 10 { continue }
+        let target = time
+        loop {
+            let p = d.pat_up(target, main)
+            if p == NONE { break }
+            let leaf = d.tag(p) == T_P
+            if (!leaf && !PAT_INLINE.has(d.tag(p))) || !d.pat_says(p, b.text, b.words) { break }
+            target = p
+            if leaf { break }
+            continue()
+        }
+        let pos = whole.pos(b.text)
+        if pos > 200 && whole.left(pos, b.text) > 200 { continue }
+        d.remove(target)
+    }
+}
+
+/// Short lists of labels and values near the start or end.
+priv fn Dom.pat_drop_metadata_lists(mut d: Dom, main: u32, whole: PatText) {
+    for list in d.pat_listed(main, PAT_ALL_LISTS) {
+        if d.parent(list) == NONE { continue }
+        let pairs = d.tag(list) == T_DL
+        let least: u64 = if pairs { 1 } else { 2 }
+        let count: u64 = 0
+        let short = true
+        let k = d.first_el(list)
+        while k != NONE && short {
+            if d.tag(k) == (if pairs { T_DD } else { T_LI }) {
+                count += 1
+                let b = d.pat_brief(k, 8)
+                short = count <= 8 && b.words <= 8 && !pat_ends_stop(b.text)
+            }
+            k = d.next_el(k)
+        }
+        if !short || count < least || d.within(list, Q_FOOTNOTES) || d.up_to_any(list, TABLE_CELLS) != NONE { continue }
+        let p = d.parent_el(list)
+        if p != NONE && d.up_to_any(p, LIST_ITEM) != NONE { continue }
+        let b = d.pat_brief(list, 30)
+        if b.words > 30 { continue }
+        let above = d.prev_el(list)
+        if above != NONE && (d.pat_has_heading(above) || d.trimmed(above).ends_with(":")) { continue }
+        let pos = whole.pos(b.text)
+        if pos > 500 && whole.left(pos, b.text) > 500 { continue }
+        d.remove(d.pat_same_text_wrapper(list, b.text, b.words, main))
+    }
+}
+
+priv fn pat_bare_host(host: str) -> str { if host.starts_with("www.") { own(host[4..]) } else { own(host) } }
+
+/// Characters a path keeps as they are. A dot at the start of a part could mean "up".
+priv fn pat_plain_in_path(c: u8) -> bool {
+    std.text.is_ascii_alnum(c) || match c {
+        '/' | '-' | '_' | '.' | ',' | ':' | '~' | '+' | '=' | '&' | '(' | ')' | '!' | '@' => true
+        _ => false
+    }
+}
+
+/// Links to a section above this page.
+priv fn Dom.pat_drop_back_links(mut d: Dom, main: u32, page: std.url.Url) {
+    if page.path.is_empty() { return }
+    let host = pat_bare_host(page.host)
+    let heading = d.pat_first_in(main, PAT_TOP)
+    for n in d.all(main, Q_PAT_CRUMB) {
+        if d.parent(n) == NONE { continue }
+        if d.pat_words(n, 10) > 10 { continue }
+        let itself = d.tag(n) == T_A
+        let link = if itself { n } else { d.first_of(n, Q_LINK_HREF) }
+        if link == NONE || d.pat_has_in(n, PAT_BLOCKS) { continue }
+        if itself && d.pat_up(n, main) != NONE {
+            let b = d.pat_brief(n, 10)
+            // A link among other words counts only above the title, never within a paragraph.
+            if !d.pat_says(d.parent_el(n), b.text, b.words) && (d.up_to_any(n, MS_P) != NONE || heading == NONE || !d.before(n, heading)) { continue }
+        }
+        if !pat_leads_up(d.attr(link, A_HREF), page, host) { continue }
+        d.remove(n)
+    }
+}
+
+priv fn pat_leads_up(href: str, page: std.url.Url, host: str) -> bool {
+    if href.starts_with("#") { return false }
+    let .Some(to) = pat_target(href, page) else { return false }
+    let path = to.path
+    if pat_bare_host(to.host) != host || path == "/" || path == page.path { return false }
+    if page.path.starts_with(if path.ends_with("/") { path.clone() } else { "$path/" }) { return true }
+    let cut = (path.rfind("/") catch { NotFound => return false }) + 1
+    let folder: view str = path[0..cut]
+    let file: view str = path[cut..]
+    R_PAT_INDEX.test(file) && page.path.starts_with(folder)
+}
+
+/// A heading with a list of links to other sites at the very end.
+priv fn Dom.pat_drop_outside_links(mut d: Dom, main: u32, page: std.url.Url) {
+    let host = pat_bare_host(page.host)
+    if host.is_empty() { return }
+    for h in d.pat_listed(main, PAT_LOWER_HEADINGS) {
+        if d.parent(h) == NONE { continue }
+        let list = d.next_el(h)
+        if list == NONE || !LISTS.has(d.tag(list)) || d.pat_text_follows(list, main) { continue }
+        let items: u64 = 0
+        let outside = true
+        for k in d.kid_els(list) {
+            if d.tag(k) != T_LI { continue }
+            items += 1
+            if !d.pat_is_outside_link(k, page, host) { outside = false; break }
+        }
+        if !outside || items < 2 { continue }
+        d.remove(list)
+        d.remove(h)
+    }
+}
+
+priv fn Dom.pat_text_follows(d: Dom, n: u32, main: u32) -> bool {
+    let k = n
+    while k != NONE && k != main {
+        let s = d.next_el(k)
+        while s != NONE {
+            if d.has_text(s) { return true }
+            s = d.next_el(s)
+        }
+        k = d.parent_el(k)
+    }
+    false
+}
+
+/// Whether an item is mostly links, none of them to this site.
+priv fn Dom.pat_is_outside_link(d: Dom, item: u32, page: std.url.Url, host: str) -> bool {
+    let links = d.all(item, Q_LINK_HREF)
+    if links.is_empty() { return false }
+    let size: u64 = 0
+    for a in links {
+        size += js_len(d.trimmed(a))
+        if pat_target(d.attr(a, A_HREF), page) is .Some(to) { if pat_bare_host(to.host) == host { return false } }
+    }
+    size.to_f64() >= js_len(d.trimmed(item)).to_f64() * 0.6
+}
+
+/// A last block of short paragraphs that are nearly only links.
+priv fn Dom.pat_drop_last_links(mut d: Dom, main: u32) {
+    let last = d.last_el(main)
+    while last != NONE && (d.tag(last) == T_HR || d.tag(last) == T_BR) { last = d.prev_el(last) }
+    if last == NONE || !PAT_BOXES.has(d.tag(last)) { return }
+    let count: u64 = 0
+    for k in d.kid_els(last) {
+        if !d.has_text(k) || d.tag(k) == T_BR { continue }
+        if d.tag(k) != T_P || !d.pat_is_link_line(k) { return }
+        count += 1
+    }
+    if count >= 2 { d.remove(last) }
+}
+
+priv fn Dom.pat_is_link_line(d: Dom, p: u32) -> bool {
+    let links = d.all(p, Q_LINK_HREF)
+    if links.is_empty() { return false }
+    let text = squash(d.text_of(p))
+    let rest = own(text)
+    let size: u64 = 0
+    for a in links {
+        let t = d.trimmed(a)
+        size += js_len(t)
+        if !t.is_empty() { rest = rest.replace(t, "") }
+    }
+    pat_share_of(size, text) > 0.6 && !pat_has_stop(rest)
+}
+
+/// The last blocks, if they have a heading but hardly any text.
+priv fn Dom.pat_drop_thin_end(mut d: Dom, main: u32) {
+    let end: Vec<u32> = []
+    let words: i64 = 0
+    let k = d.last_el(main)
+    while k != NONE {
+        if d.pat_is_notes(k) { k = d.prev_el(k); continue }
+        if d.tag(k) == T_HR { end.push(k); break }
+        // Text in drawings is not prose.
+        let drawn: u64 = 0
+        for s in d.tagged(k, T_SVG) { drawn += d.words(s) }
+        if d.pat_words(k, drawn + 25) > drawn + 25 { break }
+        words += d.pat_words(k, drawn + 25).to_i64() - drawn.to_i64()
+        end.push(k)
+        k = d.prev_el(k)
+    }
+    if end.is_empty() { return }
+    let heading = false
+    let paragraphs: u64 = 0
+    for n in end {
+        if d.any(n, Q_CONTENT) { return }
+        heading = heading || d.pat_has_heading(n)
+        if d.tag(n) == T_P && d.pat_raw_words(n, 5) > 5 { paragraphs += 1 }
+    }
+    if !heading || paragraphs > 1 { return }
+    let total = d.words(main)
+    if total > 300 && words.to_f64() < total.to_f64() * 0.15 { for n in end { d.remove(n) } }
+}
+
+priv fn pat_is_boilerplate(text: str) -> bool {
+    if R_PAT_BOILER.test(text) || text == "Loading..." { return true }
+    // The last pattern can start anywhere; its rare ending "cy" is found faster.
+    let b: [u8] = text
+    for i in 1..b.len() { if b[i] | 32 == 'y' && b[i - 1] | 32 == 'c' { return R_PAT_POLICY.test(text) } }
+    false
+}
+
+/// Sentences that end an article; everything after them goes too.
+priv fn Dom.pat_drop_boilerplate(mut d: Dom, main: u32) {
+    let full: Option<PatText> = .None
+    for n in d.pat_listed(main, PAT_BOILER) {
+        if d.parent(n) == NONE { continue }
+        let b = d.pat_brief(n, 50)
+        if b.words > 50 || b.words < 1 || !pat_is_boilerplate(b.text) || d.up_to_any(n, CODE) != NONE { continue }
+        if full is .None { full = .Some(pat_whole(d.text_of(main))) }
+        let .Some(text) = full else { return }
+        let target = n
+        while d.pat_up(target, main) != NONE && d.next_el(target) == NONE { target = d.parent_el(target) }
+        if text.pos(d.text_of(target)) >= 200 { d.pat_drop_rest(target, main) } else if target != n && d.next_el(n) == NONE { d.remove(n) }
+    }
+}
+
+/// Sections named "Related posts", "Read next", "About the author", "Subscribe".
+priv fn Dom.pat_drop_related(mut d: Dom, main: u32, whole: PatText) {
+    for h in d.pat_listed(main, PAT_LOWER_HEADINGS) {
+        if d.parent(h) == NONE { continue }
+        let text = d.trimmed(h)
+        let call = R_PAT_CTA.test(text)
+        if (!call && !R_PAT_RELATED.test(text)) || whole.pos(text) < 500 { continue }
+        let target = d.pat_isolated(h, main)
+        if d.pat_prose_follows(target) {
+            // In the middle of the article only the section itself goes.
+            if target != h { d.remove(target) }
+            continue
+        }
+        if target == h {
+            if !call { continue }
+            d.pat_drop_trailing(h)
+            d.remove(h)
+        } else {
+            d.pat_drop_thin_before(target)
+            d.pat_drop_rest(target, main)
+        }
+        return
+    }
+}
+
+/// "For more on …" without the list it introduced.
+priv fn Dom.pat_drop_intros(mut d: Dom, main: u32) {
+    for p in d.tagged(main, T_P) {
+        if d.parent(p) == NONE || d.pat_initial(p) != 'f' { continue }
+        let b = d.pat_brief(p, 20)
+        if b.words > 20 || !R_PAT_INTRO.test(b.text) || d.any(p, Q_CONTENT) { continue }
+        d.remove(p)
+    }
+}
+
+/// A grid of cards with pictures after the article.
+priv fn Dom.pat_drop_cards(mut d: Dom, main: u32, whole: PatText) {
+    if d.pat_listed(main, PAT_PICTURES).len() < 2 { return }
+    let total: u64 = 0
+    for n in d.pat_listed(main, PAT_GRIDS) {
+        let kids = d.kid_els(n)
+        if kids.len() < 2 { continue }
+        let cards: u64 = 0
+        let linked = true
+        for k in kids {
+            let link = d.any(k, Q_LINK_HREF)
+            linked = linked && link
+            if d.pat_has_in(k, PAT_PICTURES) && (link || d.pat_has_in(k, HEADINGS_2_4)) { cards += 1 }
+        }
+        if cards < 2 || cards.to_f64() < kids.len().to_f64() * 0.7 { continue }
+        let target = d.pat_isolated(n, main)
+        if target == n { continue }
+        let first = d.trimmed(kids[0])
+        if !(if js_len(first) >= 5 { whole.pos_cut(first, 30) >= 500 } else { linked && d.pat_prose_before(n, main) >= 100 }) { continue }
+        let words = d.words(n)
+        if total == 0 { total = count_words(whole.s) }
+        if total > 0 && words.to_f64() / total.to_f64() > 0.3 { continue }
+        if d.words(target) > words * 2 + 15 || d.pat_prose_follows(target) { continue }
+        d.pat_drop_thin_before(target)
+        d.pat_drop_trailing(target)
+        d.remove(target)
+        return
+    }
+}
+
+priv fn Dom.pat_is_newsletter(d: Dom, n: u32, max: u64) -> bool {
+    let b = d.pat_brief(n, max)
+    b.words >= 2 && b.words <= max && pat_asks_to_subscribe(b.text) && !d.any(n, Q_CONTENT)
+}
+
+/// Texts of neighbours stick together ("NewsletterSubscribe"), so capitals start a new word here.
+priv fn pat_asks_to_subscribe(text: str) -> bool {
+    let b: [u8] = text
+    let s: str = ""
+    let done: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if i > 0 && std.text.is_ascii_upper(b[i]) && std.text.is_ascii_lower(b[i - 1]) {
+            let part: view str = text[done..i]
+            s.push(part)
+            s.push(" ")
+            done = i
+        }
+        if b[i] >= 0xf0 {
+            // The pattern counts UTF-16 units, so this character needs to be two.
+            let part: view str = text[done..i]
+            s.push(part)
+            s.push("\u{fffd}\u{fffd}")
+            i += 4
+            done = i
+            continue
+        }
+        i += 1
+    }
+    let part: view str = text[done..]
+    s.push(part)
+    R_PAT_NEWSLETTER.test(s.replace("\u{2018}", "'").replace("\u{2019}", "'"))
+}
+
+priv fn Dom.pat_drop_newsletter(mut d: Dom, main: u32) {
+    for n in d.pat_listed(main, PAT_BOXES) {
+        if d.parent(n) == NONE || !d.pat_is_newsletter(n, 60) || d.up_to_any(n, CODE) != NONE { continue }
+        let most = d.pat_words(n, 60) * 2 + 15
+        let target = n
+        while d.pat_up(target, main) != NONE && d.pat_words(d.parent_el(target), most) <= most { target = d.parent_el(target) }
+        d.remove(target)
+        break
+    }
+    for n in d.tagged(main, T_UL) {
+        if d.parent(n) != NONE && d.pat_is_newsletter(n, 30) { d.remove(n); return }
+    }
+}
+
+/// Name, address and telephone of the author near the end.
+priv fn Dom.pat_drop_contact(mut d: Dom, main: u32, whole: PatText) {
+    for n in d.pat_listed(main, PAT_CONTACT) {
+        if d.parent(n) == NONE { continue }
+        let b = d.pat_brief(n, 40)
+        if b.words < 2 || b.words > 40 { continue }
+        let label = false
+        for k in d.pat_listed(n, PAT_LABELS) {
+            let l = d.pat_brief(k, 2)
+            if l.words <= 2 && R_PAT_CONTACT.test(l.text) { label = true; break }
+        }
+        if !label || !(R_PAT_EMAIL.test(b.text) || R_PAT_PHONE.test(b.text) || d.any(n, Q_PAT_MAIL)) { continue }
+        let pos = whole.pos_cut(b.text, 60)
+        if pos < 0 || whole.left(pos, b.text) > 300 { continue }
+        d.remove(d.pat_isolated(n, main))
+        return
+    }
+}
+
+/// Small boxes around "Share", "Follow" or "Written by".
+priv fn Dom.pat_drop_share(mut d: Dom, main: u32) {
+    for n in d.pat_listed(main, PAT_WIDGETS) {
+        if d.parent(n) == NONE { continue }
+        let c = d.pat_initial(n)
+        if c != 's' && c != 'f' && c != 'a' && c != 'w' { continue }
+        // Two words, but a no-break space between them counts too.
+        let b = d.pat_brief(n, 20)
+        if b.words > 20 || !R_PAT_SHARE.test(b.text) || d.up_to_any(n, CODE) != NONE || d.pat_has_in(n, CODE) { continue }
+        let box = n
+        while d.pat_up(box, main) != NONE && d.pat_words(d.parent_el(box), 15) <= 15 { box = d.parent_el(box) }
+        if !d.any(box, Q_CONTENT_NO_IMG) { d.remove(box) }
+    }
+}
+
+/// "9 Likes", "3 Comments".
+priv fn Dom.pat_drop_counters(mut d: Dom, main: u32, whole: PatText) {
+    for n in d.pat_listed(main, PAT_COUNTERS) {
+        if d.parent(n) == NONE { continue }
+        if !std.text.is_ascii_digit(d.pat_initial(n)) { continue }
+        let b = d.pat_brief(n, 20)
+        if b.words > 20 || !R_PAT_COUNTER.test(b.text) || d.up_to_any(n, CODE) != NONE || d.pat_has_in(n, CODE) { continue }
+        if d.tag(n) == T_A && !d.pat_foreign(n) {
+            if !d.attr(n, A_HREF).is_empty() { continue }
+        } else if whole.left(whole.pos(b.text), b.text) > 200 { continue }
+        d.remove(d.pat_same_text_wrapper(n, b.text, b.words, main))
+    }
+}
+
+/// Tags and categories after the article.
+priv fn Dom.pat_drop_tags(mut d: Dom, main: u32, whole: PatText) {
+    for n in d.tagged(main, T_DIV) {
+        if d.parent(n) == NONE { continue }
+        let b = d.pat_brief(n, 10)
+        if b.words < 1 || b.words > 10 || pat_has_stop(b.text) { continue }
+        let .Some(size) = d.pat_link_size(n) else { continue }
+        if pat_share_of(size, b.text) < 0.8 || d.any(n, Q_CONTENT) { continue }
+        let pos = whole.pos(b.text)
+        if pos < 0 || whole.left(pos, b.text) > 300 { continue }
+        d.remove(n)
+    }
+}

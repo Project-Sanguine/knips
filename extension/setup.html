@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Set up knips</title>
+<link rel="icon" href="icon32.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="setup.css">
+<main>
+	<div id="top">
+		<img id="knips" class="knips" src="art/sleep.png" alt="">
+		<div>
+			<h1 id="head">Set up knips</h1>
+			<p id="summary" role="status">Checking …</p>
+		</div>
+	</div>
+
+	<section>
+		<header><h2>1. Host program</h2><p id="host" class="state">Checking …</p></header>
+		<div id="install" hidden>
+			<p id="why"></p>
+			<p>A browser extension may not write into your folders, so a small program on your computer saves the notes. It runs on Linux.</p>
+			<ol>
+				<li><a id="releases" target="_blank" rel="noopener">Download the newest release</a> and unpack it.</li>
+				<li>Open a terminal in the unpacked folder and run:<br><code id="command">./install.sh</code> <button id="copy">Copy</button></li>
+				<li>Come back to this page.</li>
+			</ol>
+			<button id="again" class="main">Check again</button>
+		</div>
+	</section>
+
+	<section>
+		<header><h2>2. Folder for the notes</h2><p id="folder" class="state">Checking …</p></header>
+		<div id="choose" hidden>
+			<p id="path"></p>
+			<details>
+				<summary>Choose a folder</summary>
+				<div id="suggested">
+					<p>In a vault of Obsidian on this computer:</p>
+					<div id="vaults"></div>
+				</div>
+				<form>
+					<label for="input">Any folder</label>
+					<div><input id="input" required spellcheck="false" autocomplete="off" placeholder="~/Documents/Notes" aria-describedby="hint problem"> <button>Use this folder</button></div>
+					<p id="problem" class="error" role="alert"></p>
+					<p id="hint" class="quiet">If the last folder in the path does not exist yet, knips creates it.</p>
+				</form>
+			</details>
+		</div>
+	</section>
+
+	<section>
+		<header><h2>3. Try it</h2><p id="try" class="state">Checking …</p></header>
+		<p>Open any web page. Click the knips icon, the red drop next to the address bar, or press <kbd>Alt+Shift+K</kbd>. The page is now a note in your folder.</p>
+		<p id="pin">You do not see the drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
+		<p>A badge on the icon tells what happened:</p>
+		<dl>
+			<dt>OK</dt><dd>Saved. Click again while the badge shows to undo. The note goes to the trash.</dd>
+			<dt>=</dt><dd>You already have a note of this page. Click again to save another copy.</dd>
+			<dt>↶</dt><dd>The note was taken back.</dd>
+			<dt class="bad">!</dt><dd>Not saved. Point at the icon to read why.</dd>
+		</dl>
+		<p>To see and change a note before it is saved, right-click the icon and tick “Preview and open in Obsidian”.</p>
+	</section>
+</main>
+<script type="module" src="setup.js"></script>
+</html>

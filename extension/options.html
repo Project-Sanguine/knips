@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Options of knips</title>
+<link rel="icon" href="icon32.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="setup.css">
+<main>
+	<div id="top">
+		<img class="knips" src="art/cut.png" alt="">
+		<div>
+			<h1>Options of knips</h1>
+			<p id="summary">Where Obsidian saves your notes, and with which tags.</p>
+		</div>
+	</div>
+
+	<form novalidate>
+		<section>
+			<label for="vault">Vault</label>
+			<input id="vault" spellcheck="false" autocomplete="off" placeholder="The vault you used last" aria-describedby="vault-problem vault-hint">
+			<p id="vault-problem" class="error" role="alert"></p>
+			<p id="vault-hint" class="quiet">The name, exactly as in Obsidian’s list of vaults. If this is empty, the notes go to the vault you used last.</p>
+		</section>
+		<section>
+			<label for="folder">Folder in the vault</label>
+			<input id="folder" spellcheck="false" autocomplete="off" placeholder="The top of the vault" aria-describedby="folder-problem folder-hint">
+			<p id="folder-problem" class="error" role="alert"></p>
+			<p id="folder-hint" class="quiet">For a folder in a folder write Clippings/Web. If this is empty, the notes go to the top of the vault.</p>
+		</section>
+		<section>
+			<label for="tags">Tags</label>
+			<input id="tags" spellcheck="false" autocomplete="off" placeholder="No tags" aria-describedby="tags-problem tags-hint">
+			<p id="tags-problem" class="error" role="alert"></p>
+			<p id="tags-hint" class="quiet">Every new note gets them. Put commas between several tags.</p>
+		</section>
+		<button class="main">Save</button>
+		<p id="status" role="status"></p>
+		<p id="try" hidden><a>Open this vault</a> to see whether the name is right. If Obsidian says “Vault not found”, no note would be saved.</p>
+	</form>
+</main>
+<script type="module" src="options.js"></script>
+</html>

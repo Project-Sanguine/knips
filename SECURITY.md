@@ -1,0 +1,53 @@
+# Security
+
+## Report a problem
+
+Please report security problems privately through GitHub: the **Security** tab of this repository, then
+**Report a vulnerability**. Do not open a public issue for them.
+
+## Threat model
+
+- **The web page is hostile.** Everything that comes from a page, its text, title, address and properties, is
+  treated as untrusted.
+- **The extension is trusted.** The host program only accepts the extension named in its native messaging
+  manifest, and does what that extension asks.
+- Your computer, your settings and your templates are trusted.
+
+## What the host program may write
+
+- New `.md` files in the folders of your settings, and in folders below them that are named after a YouTube
+  playlist or a folder of your bookmarks. While saving, a temporary file `.knips-*.tmp` lies next to the note.
+- The trash of the desktop, when you undo a note. With the last note of a playlist or bookmark folder the folder is
+  removed too, if it is empty.
+- Its own settings in `~/.config/knips`, through the setup page. There you can also have it create the last
+  folder of the path you choose.
+
+A note is never overwritten: if the name is taken, the new note gets a number.
+
+## Save many links
+
+- The list of links is hostile too. Only `http` and `https` addresses are opened. Addresses with a password, files, and
+  addresses in your own network or on your computer are left out.
+- A page can lead on to an address in your own network. The browser then loads it once, but knips does not save it. knips
+  also cannot see if the name of a public website stands for an address in your own network.
+- The access to all websites is asked for at the start and given back at the end, also if the page of knips is closed. If
+  it crashes, the background script gives the access back and closes the tabs the next time it starts.
+- Nothing runs unless you click Start, and nothing goes on after a restart of the browser.
+- In the version from a store knips writes into the folder you choose and nowhere else. Undo only deletes notes that
+  have not changed since.
+
+## Pages that take for ever
+
+- The host program ends after 20 seconds.
+- In the version from a store a page can be made to keep the button busy. In a test Chromium ended the script by itself
+  within a minute, and the next click starts it again. Firefox was not tested with this.
+
+## Plugins that run text of notes
+
+Some Obsidian plugins execute what stands in a note, and the text of a note comes from the web.
+
+- **Templater:** if "Trigger Templater on new file creation" is on in the vault you save to, knips breaks `<%`
+  in the text, so that commands on a page are not run.
+- **Dataview:** knips turns `dataviewjs` blocks, however they are fenced, into `js` blocks.
+- The version from a store does not know the settings of the vault, so it always breaks `<%`.
+- Other plugins that execute note text, and other settings of these two, are your own risk.

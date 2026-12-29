@@ -1,0 +1,828 @@
+/// Gives the tree a browser would build from the HTML of another tree. The rules move and rename
+/// elements, so a paragraph may hold a list or a link a link; written as HTML and read again, as
+/// the scripts do it, such places come out differently. This follows the tree construction rules of
+/// the HTML standard (section 13.2.6), with the old tree in the place of the tokenizer.
+namespace knips
+
+/// Where the reader is in a table; outside of tables it is always Body.
+@derive(Copy, Eq)
+priv enum ReparseMode {
+    Body
+    Table
+    Caption
+    Columns
+    Rows
+    Row
+    Cell
+}
+
+/// In trees made here, `from` of an element is one of these namespaces.
+const NS_HTML: u32 = 0
+const NS_SVG: u32 = 1
+const NS_MATH: u32 = 2
+
+priv struct Reparse {
+    /// Open elements; the first is the new root.
+    open: Vec<u32>
+    /// Formatting elements to open again after a block ends them; NONE is a marker.
+    format: Vec<u32>
+    mode: ReparseMode
+    /// Puts what does not belong into a table in front of it.
+    foster: bool
+    form: u32
+    /// Neighbouring text nodes, which will be one.
+    text: Vec<u32>
+    skip_newline: bool
+    /// After </body>, comments end up outside.
+    after_body: bool
+    loose: bool
+}
+
+const MS_TR: Names = names("tr")
+const MS_RUBY: Names = names("ruby")
+const MS_NOBR: Names = names("nobr")
+const MS_FORM: Names = names("form")
+const MS_TABLE: Names = names("table")
+const MS_BUTTON: Names = names("button")
+const MS_CAPTION: Names = names("caption")
+const MS_TERMS: Names = names("dd dt")
+const MS_ROWS: Names = names("tbody thead tfoot")
+const MS_PARTS: Names = names("caption col colgroup tbody td tfoot th thead tr")
+const MS_TABULAR: Names = names("table tbody thead tfoot tr")
+const MS_PRE: Names = names("pre listing")
+const MS_PAGE: Names = names("html body")
+const MS_IGNORED: Names = names("html head body caption col colgroup tbody td tfoot th thead tr")
+/// Start tags that end an open paragraph; the first group also closes itself by its end tag.
+const MS_BLOCKS: Names = names("address article aside blockquote button center details dialog dir div dl fieldset figcaption figure footer header hgroup listing main menu nav ol pre search section summary ul")
+const MS_END_P: Names = names("address article aside blockquote center details dialog dir div dl fieldset figcaption figure footer header hgroup listing main menu nav ol pre search section summary ul p h1 h2 h3 h4 h5 h6 li dd dt form hr xmp")
+const MS_FORMAT: Names = names("a b big code em font i nobr s small strike strong tt u")
+const MS_OBJECTS: Names = names("applet marquee object")
+const MS_IMPLIED: Names = names("dd dt li optgroup option p rb rp rt rtc")
+const MS_SPECIAL: Names = names("address applet area article aside base blockquote body br button caption center col colgroup dd details dir div dl dt embed fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html iframe img input keygen li link listing main marquee menu meta nav noembed noframes noscript object ol p param plaintext pre script search section select source style summary table tbody td template textarea tfoot th thead title tr track ul wbr xmp")
+/// These go where they stand, without opening formatting elements again.
+const MS_PLAIN: Names = names("base link meta title style script noframes template param source track textarea iframe noembed rb rtc rp rt p div ul ol li dl dd dt h1 h2 h3 h4 h5 h6 address article aside blockquote center details dialog dir fieldset figcaption figure footer header hgroup listing main menu nav pre search section summary form hr table")
+/// Only text up to the end tag.
+const MS_TEXT_ONLY: Names = names("title textarea style script iframe noembed noframes xmp")
+const MS_RAW: Names = names("iframe noembed noframes xmp")
+const MS_REFUSED: Names = names("frameset frame plaintext image keygen")
+const MS_SCOPE: Names = names("applet caption html marquee object table td template th")
+const MS_BUTTON_SCOPE: Names = names("applet caption html marquee object table td template th button")
+const MS_LIST_SCOPE: Names = names("applet caption html marquee object table td template th ol ul")
+const MS_TABLE_SCOPE: Names = names("html table template")
+const MS_SVG_HTML: Names = names("foreignObject desc title")
+const MS_MATH_TEXT: Names = names("mi mo mn ms mtext")
+const MS_MATH_SCOPE: Names = names("mi mo mn ms mtext annotation-xml")
+const MS_GLYPHS: Names = names("mglyph malignmark")
+/// HTML tags that end an svg or math element.
+const MS_LEAVE: Names = names("b big blockquote body br center code dd div dl dt em embed h1 h2 h3 h4 h5 h6 head hr i img li listing menu meta nobr ol p pre ruby s small span strong strike sub sup table tt u ul var")
+const MS_FONT_ATTRS: Names = names("color face size")
+/// Longer texts are cut into several nodes by Chromium.
+const MAX_TEXT_NODE: u64 = 65536
+
+/// The tag of an HTML element in a tree made here, 0 for anything else.
+@inline
+fn Dom.html_tag(d: Dom, n: u32) -> u16 {
+    let x = d.at(n)
+    if x.kind == .Element && x.from == NS_HTML { x.tag } else { 0 }
+}
+
+/// Reads the HTML of these nodes again and returns the new tree, below a fragment. The new nodes
+/// share text and attributes with the old ones, which stay as they are. In a page without a doctype
+/// (loose) a table does not end a paragraph; what a template element reads has never this mode.
+fn Dom.reparse(mut d: Dom, from: Vec<u32>, drop_wbr: bool = false, loose: bool = false) -> u32 fails { Refuse } {
+    let root = d.new_fragment()
+    let r = Reparse { loose, open: [root], format: [], mode: .Body, foster: false, form: NONE, text: [], skip_newline: false, after_body: false }
+    // A template that starts with a part of a table keeps it, unlike the body of a page.
+    if !loose && d.starts_with_part(from) { fail Refuse { why: "part of a table without its table" } }
+    for n in from { r.read(mut d, n, drop_wbr)? }
+    r.flush(mut d)?
+    root
+}
+
+/// Whether the first element here is a part of a table.
+priv fn Dom.starts_with_part(d: Dom, from: Vec<u32>) -> bool {
+    for n in from {
+        match d.at(n).kind {
+            .Element => return MS_PARTS.has(d.tag(n))
+            .Fragment => for k in d.kids(n) { if d.at(k).kind == .Element { return MS_PARTS.has(d.tag(k)) } }
+            _ => {}
+        }
+    }
+    false
+}
+
+priv fn Reparse.read(mut r: Reparse, mut d: Dom, n: u32, drop_wbr: bool) fails { Refuse } {
+    let x = d.at(n)
+    match x.kind {
+        .Text => { r.text.push(n); return }
+        .Comment => {
+            r.flush(mut d)?
+            let body: view str = d.data(n)
+            if body.starts_with(">") || body.starts_with("->") || body.contains("--!>") { fail Refuse { why: "odd comment" } }
+            if r.after_body { return }
+            let c = d.add(Node { kind: .Comment, from: x.from, to: x.to, ..NO_NODE })
+            d.append(r.top(), c)
+            return
+        }
+        .Fragment => {
+            for k in d.kids(n) { r.read(mut d, k, drop_wbr)? }
+            return
+        }
+        .Element => {}
+    }
+    if drop_wbr && x.tag == T_WBR && x.attr == NONE { return }
+    r.flush(mut d)?
+    if r.open.len() > 500 { fail Refuse { why: "nested too deep" } }
+    r.after_body = r.after_body && x.tag == T_HTML
+    let foreign = r.start(mut d, n)?
+    if MS_REFUSED.has(x.tag) && !foreign { fail Refuse { why: "element ${d.name(x.tag)}" } }
+    if VOID.has(x.tag) {
+        if foreign { fail Refuse { why: "${d.name(x.tag)} in svg" } }
+        return
+    }
+    if x.tag == T_TEMPLATE {
+        if foreign { fail Refuse { why: "template in svg" } }
+        r.open.truncate(r.open.len() - 1)
+        return
+    }
+    if MS_TEXT_ONLY.has(x.tag) && !foreign {
+        // The tokenizer sees no markup here, so nothing else can end the element.
+        let k = d.first(n)
+        if k != NONE {
+            if d.next(k) != NONE || !d.is_text(k) { fail Refuse { why: "markup in ${d.name(x.tag)}" } }
+            if d.data(k).contains("<wbr") { fail Refuse { why: "wbr as text" } }
+            r.text.push(k)
+            let (from, to) = r.take_text(mut d)
+            if to > from { d.place_text(r.top(), NONE, from, to)? }
+        }
+        r.skip_newline = false
+        r.open.truncate(r.open.len() - 1)
+        return
+    }
+    if x.tag == T_SELECT && !foreign { rp_check_select(d, n)? }
+    if x.tag == T_NOSCRIPT || (foreign && MS_RAW.has(x.tag)) {
+        // Text in the page, because scripts ran or outside of the svg; read again it is markup.
+        let k = d.first(n)
+        if k != NONE && d.is_text(k) && (d.data(k).contains("<") || d.data(k).contains("&")) { fail Refuse { why: "markup in ${d.name(x.tag)}" } }
+    }
+    let k = x.first
+    while k != NONE { r.read(mut d, k, drop_wbr)?; k = d.next(k) }
+    r.flush(mut d)?
+    r.end(mut d, x.tag)?
+}
+
+/// Browsers are changing how they read a select, so only the plain form passes.
+priv fn rp_check_select(d: Dom, n: u32) fails { Refuse } {
+    let k = d.step(n, n)
+    while k != NONE {
+        let up = d.tag(d.parent(k))
+        let fine = match d.at(k).kind {
+            .Text => true
+            .Element => (d.tag(k) == T_OPTION && up != T_OPTION) || (d.tag(k) == T_OPTGROUP && up == T_SELECT)
+            _ => false
+        }
+        if !fine { fail Refuse { why: "select with other content" } }
+        k = d.step(n, k)
+    }
+}
+
+@inline
+priv fn Reparse.top(r: Reparse) -> u32 { r.open[r.open.len() - 1] }
+
+@inline
+priv fn Reparse.pop(mut r: Reparse) { if r.open.len() > 1 { r.open.truncate(r.open.len() - 1) } }
+
+// --- Text ---
+
+/// The waiting text as one range, with the line ends the parser would give it.
+priv fn Reparse.take_text(mut r: Reparse, mut d: Dom) -> (u32, u32) {
+    let first = d.at(r.text[0])
+    let from = first.from
+    let to = first.to
+    if r.text.len() > 1 {
+        let all: str = ""
+        for n in r.text { all.push(d.data(n)) }
+        from = d.text.len().to_u32()
+        d.text.push(all)
+        to = d.text.len().to_u32()
+    }
+    r.text.clear()
+    let b: [u8] = d.text
+    if std.bytes.find_byte(b, from.to_u64(), to.to_u64(), '\r') < to.to_u64() {
+        let fixed: str = own(d.text[from.to_u64()..to.to_u64()]).replace("\r\n", "\n").replace("\r", "\n")
+        from = d.text.len().to_u32()
+        d.text.push(fixed)
+        to = d.text.len().to_u32()
+    }
+    if r.skip_newline && to > from && d.text.byte(from.to_u64()) == '\n' { from += 1 }
+    r.skip_newline = false
+    (from, to)
+}
+
+/// Puts a text into parent in front of a node, joined with a text already there.
+priv fn Dom.place_text(mut d: Dom, parent: u32, ref: u32, from: u32, to: u32) fails { Refuse } {
+    let t = if ref == NONE { d.last(parent) } else { d.prev(ref) }
+    if d.is_text(t) {
+        let all: str = own(d.data(t))
+        let more: view str = d.text[from.to_u64()..to.to_u64()]
+        all.push(more)
+        d.set_data(t, all)
+    } else {
+        t = d.add(Node { kind: .Text, from, to, ..NO_NODE })
+        d.insert(parent, ref, t)
+    }
+    if d.data(t).len() > MAX_TEXT_NODE && js_len(d.data(t)) > MAX_TEXT_NODE { fail Refuse { why: "very long text" } }
+}
+
+priv fn Reparse.flush(mut r: Reparse, mut d: Dom) fails { Refuse } {
+    if r.text.is_empty() { r.skip_newline = false; return }
+    let (from, to) = r.take_text(mut d)
+    if from == to { return }
+    let top = r.top()
+    let blank = rp_blank_from(d.text, from.to_u64(), to.to_u64())
+    if blank < to.to_u64() { r.after_body = false }
+    if d.at(top).from != NS_HTML && !d.takes_html(top) { d.place_text(top, NONE, from, to)?; return }
+    if r.mode == .Columns {
+        // White space may stay in a colgroup, the rest ends it.
+        if blank.to_u32() > from { d.place_text(top, NONE, from, blank.to_u32())? }
+        from = blank.to_u32()
+        if from == to { return }
+        r.pop()
+        r.mode = .Table
+    }
+    let foster = false
+    if r.mode == .Table || r.mode == .Rows || r.mode == .Row {
+        if blank == to.to_u64() && MS_TABULAR.has(d.html_tag(r.top())) { d.place_text(r.top(), NONE, from, to)?; return }
+        foster = true
+    }
+    r.foster = foster
+    r.reopen(mut d)?
+    let (parent, ref) = r.spot(d, r.top())
+    r.foster = false
+    d.place_text(parent, ref, from, to)?
+}
+
+/// The first byte that is not white space for HTML.
+priv fn rp_blank_from(s: str, from: u64, to: u64) -> u64 {
+    let b: [u8] = s
+    let i = from
+    while i < to && is_space(b[i]) { i += 1 }
+    i
+}
+
+// --- Stack ---
+
+/// Where a new node goes: into the target, or in front of the table for things a table cannot hold.
+priv fn Reparse.spot(r: Reparse, d: Dom, target: u32) -> (u32, u32) {
+    if !r.foster || !MS_TABULAR.has(d.html_tag(target)) { return (target, NONE) }
+    let i = r.open.len() - 1
+    while i > 0 && d.html_tag(r.open[i]) != T_TABLE { i -= 1 }
+    if i == 0 { return (r.open[0], NONE) }
+    let p = d.parent(r.open[i])
+    if p != NONE { (p, r.open[i]) } else { (r.open[i - 1], NONE) }
+}
+
+/// Adds an element like src, or a bare one for a tag the parser invents, and opens it.
+priv fn Reparse.put(mut r: Reparse, mut d: Dom, src: u32, tag: u16, space: u32) -> u32 fails { Refuse } {
+    let like = if src == NONE { NO_NODE } else { d.at(src) }
+    if src != NONE { d.check_names(like, space)? }
+    let id = d.add(Node { tag, attr: like.attr, sig: like.sig, has: like.has, from: space, ..NO_NODE })
+    let (parent, ref) = r.spot(d, r.top())
+    d.insert(parent, ref, id)
+    r.open.push(id)
+    id
+}
+
+/// What the parser writes with capitals in an svg.
+const SVG_TAGS: str = " altGlyph altGlyphDef altGlyphItem animateColor animateMotion animateTransform clipPath feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence foreignObject glyphRef linearGradient radialGradient textPath "
+const SVG_ATTRS: str = " attributeName attributeType baseFrequency baseProfile calcMode clipPathUnits diffuseConstant edgeMode filterUnits glyphRef gradientTransform gradientUnits kernelMatrix kernelUnitLength keyPoints keySplines keyTimes lengthAdjust limitingConeAngle markerHeight markerUnits markerWidth maskContentUnits maskUnits numOctaves pathLength patternContentUnits patternTransform patternUnits pointsAtX pointsAtY pointsAtZ preserveAlpha preserveAspectRatio primitiveUnits refX refY repeatCount repeatDur requiredExtensions requiredFeatures specularConstant specularExponent spreadMethod startOffset stdDeviation stitchTiles surfaceScale systemLanguage tableValues targetX targetY textLength viewBox viewTarget xChannelSelector yChannelSelector zoomAndPan "
+const SVG_TAGS_SMALL: str = std.text.lower(SVG_TAGS)
+const SVG_ATTRS_SMALL: str = std.text.lower(SVG_ATTRS)
+
+/// HTML names are read in small letters and svg names in their proper form. Names from a page
+/// already are like that, unless a script moved something in or out of an svg.
+priv fn Dom.check_names(mut d: Dom, x: Node, space: u32) fails { Refuse } {
+    let svg = space == NS_SVG
+    let bad = rp_renamed(d.name(x.tag), svg, SVG_TAGS, SVG_TAGS_SMALL)
+    let i = x.attr
+    while i != NONE && !bad {
+        let a = d.attrs[i.to_u64()]
+        bad = rp_renamed(d.name(a.name), svg, SVG_ATTRS, SVG_ATTRS_SMALL) || (space == NS_MATH && d.name(a.name) == "definitionurl")
+        let v: view str = d.text[a.from.to_u64()..a.to.to_u64()]
+        if v.contains("\r") {
+            let fixed: str = own(v).replace("\r\n", "\n").replace("\r", "\n")
+            d.attrs[i.to_u64()].from = d.text.len().to_u32()
+            d.text.push(fixed)
+            d.attrs[i.to_u64()].to = d.text.len().to_u32()
+        }
+        i = a.next
+    }
+    if bad { fail Refuse { why: "capital letters in a name" } }
+}
+
+/// Whether the parser would write this name in another way.
+priv fn rp_renamed(name: str, svg: bool, proper: str, small: str) -> bool {
+    let b: [u8] = name
+    let capital = for c in b { if c >= 'A' && c <= 'Z' { break true } } else { false }
+    if !svg { return capital }
+    if capital { !proper.contains(" ${name} ") } else { small.contains(" ${name} ") }
+}
+
+/// Whether one of these is open with nothing in between that hides it. The body always is open.
+priv fn Reparse.has_open(r: Reparse, d: Dom, tags: Names, stops: Names) -> bool {
+    let i = r.open.len() - 1
+    while i > 0 {
+        let x = d.at(r.open[i])
+        if x.from == NS_HTML {
+            if tags.has(x.tag) { return true }
+            if stops.has(x.tag) { return false }
+        } else if x.from == NS_SVG { if MS_SVG_HTML.has(x.tag) { return false } } else if MS_MATH_SCOPE.has(x.tag) { return false }
+        i -= 1
+    }
+    tags.has(T_BODY)
+}
+
+/// The same for parts of a table, where svg and math hide nothing.
+priv fn Reparse.has_part(r: Reparse, d: Dom, tags: Names) -> bool {
+    let i = r.open.len() - 1
+    while i > 0 {
+        let tag = d.html_tag(r.open[i])
+        if tags.has(tag) { return true }
+        if MS_TABLE_SCOPE.has(tag) { return false }
+        i -= 1
+    }
+    false
+}
+
+priv fn Reparse.close_through(mut r: Reparse, d: Dom, tags: Names) {
+    while r.open.len() > 1 {
+        let tag = d.html_tag(r.top())
+        r.pop()
+        if tags.has(tag) { return }
+    }
+}
+
+/// Leaves elements until one of these is the innermost.
+priv fn Reparse.back_to(mut r: Reparse, d: Dom, tags: Names) {
+    while r.open.len() > 1 && !tags.has(d.html_tag(r.top())) { r.pop() }
+}
+
+/// Closes elements whose end tag may be left out.
+priv fn Reparse.imply(mut r: Reparse, d: Dom, except: u16) {
+    loop {
+        let tag = d.html_tag(r.top())
+        if !MS_IMPLIED.has(tag) || tag == except { return }
+        r.pop()
+        continue()
+    }
+}
+
+priv fn Reparse.close_p(mut r: Reparse, d: Dom) {
+    if r.has_open(d, MS_P, MS_BUTTON_SCOPE) {
+        r.imply(d, T_P)
+        r.close_through(d, MS_P)
+    }
+}
+
+priv fn Reparse.reset_mode(mut r: Reparse, d: Dom) {
+    let i = r.open.len() - 1
+    r.mode = .Body
+    while i > 0 {
+        let tag = d.html_tag(r.open[i])
+        if MS_PARTS.has(tag) || tag == T_TABLE {
+            r.mode = if tag == T_TABLE { .Table } else if tag == T_TR { .Row } else if MS_ROWS.has(tag) { .Rows } else if TABLE_CELLS.has(tag) { .Cell } else if tag == T_CAPTION { .Caption } else { .Columns }
+            return
+        }
+        i -= 1
+    }
+}
+
+// --- Formatting elements ---
+
+priv fn rp_at_last(v: Vec<u32>, x: u32) -> Option<u64> {
+    let i = v.len()
+    while i > 0 {
+        i -= 1
+        if v[i] == x { return .Some(i) }
+    }
+    .None
+}
+
+priv fn rp_drop_last(mut v: Vec<u32>, x: u32) {
+    if rp_at_last(v, x) is .Some(i) {
+        for k in i + 1..v.len() { v[k - 1] = v[k] }
+        v.truncate(v.len() - 1)
+    }
+}
+
+priv fn rp_add_at(mut v: Vec<u32>, i: u64, x: u32) {
+    v.push(x)
+    let k = v.len() - 1
+    while k > i { v[k] = v[k - 1]; k -= 1 }
+    v[i] = x
+}
+
+/// The innermost formatting element with this tag since the last marker.
+priv fn Reparse.formatting(r: Reparse, d: Dom, tag: u16) -> u32 {
+    let i = r.format.len()
+    while i > 0 && r.format[i - 1] != NONE {
+        i -= 1
+        if d.tag(r.format[i]) == tag { return r.format[i] }
+    }
+    NONE
+}
+
+priv fn Reparse.clear_format(mut r: Reparse) {
+    let i = r.format.len()
+    while i > 0 && r.format[i - 1] != NONE { i -= 1 }
+    r.format.truncate(if i > 0 { i - 1 } else { 0 })
+}
+
+/// Remembers a formatting element; of equal ones the list keeps three.
+priv fn Reparse.remember(mut r: Reparse, d: Dom, n: u32) {
+    let i = r.format.len()
+    let same: u64 = 0
+    let oldest: u32 = NONE
+    while i > 0 && r.format[i - 1] != NONE {
+        i -= 1
+        if d.tag(r.format[i]) == d.tag(n) && d.same_attrs(r.format[i], n) { same += 1; oldest = r.format[i] }
+    }
+    if same >= 3 { rp_drop_last(mut r.format, oldest) }
+    r.format.push(n)
+}
+
+priv fn Dom.same_attrs(d: Dom, a: u32, b: u32) -> bool {
+    if d.at(a).attr == d.at(b).attr { return true }
+    if d.at(a).has != d.at(b).has { return false }
+    let count: i64 = 0
+    let i = d.at(a).attr
+    while i != NONE {
+        let x = d.attrs[i.to_u64()]
+        if !d.has(b, x.name) || d.attr(b, x.name) != d.attr(a, x.name) { return false }
+        count += 1
+        i = x.next
+    }
+    i = d.at(b).attr
+    while i != NONE { count -= 1; i = d.attrs[i.to_u64()].next }
+    count == 0
+}
+
+/// Opens formatting elements again that a block has ended.
+priv fn Reparse.reopen(mut r: Reparse, mut d: Dom) fails { Refuse } {
+    let i = r.format.len()
+    while i > 0 && r.format[i - 1] != NONE && rp_at_last(r.open, r.format[i - 1]).is_none() { i -= 1 }
+    for k in i..r.format.len() {
+        let old = r.format[k]
+        r.format[k] = r.put(mut d, old, d.tag(old), NS_HTML)?
+    }
+}
+
+priv fn Reparse.is_special(r: Reparse, d: Dom, n: u32) -> bool {
+    let x = d.at(n)
+    if x.kind == .Fragment { return false }
+    if x.from == NS_HTML { MS_SPECIAL.has(x.tag) } else if x.from == NS_SVG { MS_SVG_HTML.has(x.tag) } else { MS_MATH_SCOPE.has(x.tag) }
+}
+
+priv fn Reparse.end_other(mut r: Reparse, d: Dom, tag: u16) {
+    let i = r.open.len() - 1
+    while i > 0 {
+        if d.html_tag(r.open[i]) == tag {
+            r.imply(d, tag)
+            if r.open.len() > i { r.open.truncate(i) }
+            return
+        }
+        if r.is_special(d, r.open[i]) { return }
+        i -= 1
+    }
+}
+
+/// The "adoption agency": ends a formatting element even when blocks inside it are still open.
+priv fn Reparse.end_format(mut r: Reparse, mut d: Dom, tag: u16) fails { Refuse } {
+    for _ in 0u64..8 {
+        let f = r.formatting(d, tag)
+        if f == NONE { r.end_other(d, tag); return }
+        let .Some(at) = rp_at_last(r.open, f) else { rp_drop_last(mut r.format, f); return }
+        if d.html_tag(r.top()) == tag && rp_at_last(r.format, r.top()).is_none() { fail Refuse { why: "tangled formatting" } }
+        // Hidden by an element such as a table cell?
+        let i = r.open.len() - 1
+        while i > at {
+            let x = d.at(r.open[i])
+            if (x.from == NS_HTML && MS_SCOPE.has(x.tag)) || (x.from != NS_HTML && r.is_special(d, r.open[i])) { return }
+            i -= 1
+        }
+        let block = at + 1
+        while block < r.open.len() && !r.is_special(d, r.open[block]) { block += 1 }
+        if block >= r.open.len() {
+            r.open.truncate(at)
+            rp_drop_last(mut r.format, f)
+            return
+        }
+        // Browsers differ in how they untangle more than this.
+        if block > at + 4 { fail Refuse { why: "tangled formatting" } }
+        let furthest = r.open[block]
+        let last = furthest
+        let mark = f
+        i = block
+        while i - 1 > at {
+            i -= 1
+            let node = r.open[i]
+            let .Some(slot) = rp_at_last(r.format, node) else { rp_drop_last(mut r.open, node); continue }
+            let twin = d.duplicate(node, false)
+            r.format[slot] = twin
+            r.open[i] = twin
+            if last == furthest { mark = twin }
+            d.append(twin, last)
+            last = twin
+        }
+        let (parent, ref) = r.spot(d, r.open[at - 1])
+        d.insert(parent, ref, last)
+        let twin = d.duplicate(f, false)
+        d.move_kids(furthest, twin)
+        d.append(furthest, twin)
+        // The new one takes the place of the old, or follows the last one made above.
+        let place = rp_at_last(r.format, mark) ?? 0
+        rp_add_at(mut r.format, place + 1, twin)
+        rp_drop_last(mut r.format, f)
+        rp_drop_last(mut r.open, f)
+        rp_add_at(mut r.open, (rp_at_last(r.open, furthest) ?? 0) + 1, twin)
+    }
+}
+
+// --- Tags ---
+
+/// Whether an svg or math element takes HTML inside.
+priv fn Dom.takes_html(d: Dom, n: u32) -> bool {
+    let x = d.at(n)
+    if x.from == NS_SVG { return MS_SVG_HTML.has(x.tag) }
+    MS_MATH_TEXT.has(x.tag) || d.is_html_note(n)
+}
+
+priv fn Dom.is_html_note(d: Dom, n: u32) -> bool {
+    if d.at(n).from != NS_MATH || d.tag(n) != T_ANNOTATION_XML { return false }
+    let kind = d.attr(n, A_ENCODING)
+    std.text.eq_ignore_ascii_case(kind, "text/html") || std.text.eq_ignore_ascii_case(kind, "application/xhtml+xml")
+}
+
+/// Opens what a start tag opens; true if that became part of an svg or math element. Tags that
+/// take no content are closed again at once.
+priv fn Reparse.start(mut r: Reparse, mut d: Dom, n: u32) -> bool fails { Refuse } {
+    let tag = d.tag(n)
+    let top = r.top()
+    let space = d.at(top).from
+    if space != NS_HTML {
+        let inside = if space == NS_SVG || d.is_html_note(top) { d.takes_html(top) } else if MS_MATH_TEXT.has(d.tag(top)) { !MS_GLYPHS.has(tag) } else { d.tag(top) == T_ANNOTATION_XML && tag == T_SVG }
+        if !inside {
+            let leave = MS_LEAVE.has(tag) || (tag == T_FONT && d.has_any(n, MS_FONT_ATTRS))
+            if !leave { let _ = r.put(mut d, n, tag, space)?; return true }
+            while d.at(r.top()).from != NS_HTML && !d.takes_html(r.top()) { r.pop() }
+        }
+    }
+    r.start_html(mut d, n, tag)?
+    false
+}
+
+priv fn Reparse.start_html(mut r: Reparse, mut d: Dom, n: u32, tag: u16) fails { Refuse } {
+    loop {
+        match r.mode {
+            .Body => return r.start_in_body(mut d, n, tag)?
+            .Caption | .Cell => {
+                if !MS_PARTS.has(tag) { return r.start_in_body(mut d, n, tag)? }
+                r.leave_cell(d)
+                continue()
+            }
+            .Columns => {
+                if tag == T_COL { let _ = r.put(mut d, n, tag, NS_HTML)?; r.pop(); return }
+                if tag == T_TEMPLATE { let _ = r.put(mut d, n, tag, NS_HTML)?; return }
+                if tag == T_HTML { return }
+                r.pop()
+                r.mode = .Table
+                continue()
+            }
+            .Row => {
+                if TABLE_CELLS.has(tag) {
+                    r.back_to(d, MS_TR)
+                    let _ = r.put(mut d, n, tag, NS_HTML)?
+                    r.mode = .Cell
+                    r.format.push(NONE)
+                    return
+                }
+                if MS_PARTS.has(tag) {
+                    r.back_to(d, MS_TR)
+                    r.pop()
+                    r.mode = .Rows
+                    continue()
+                }
+            }
+            .Rows => {
+                if tag == T_TR || TABLE_CELLS.has(tag) {
+                    r.back_to(d, MS_ROWS)
+                    let _ = r.put(mut d, if tag == T_TR { n } else { NONE }, T_TR, NS_HTML)?
+                    r.mode = .Row
+                    if tag == T_TR { return }
+                    continue()
+                }
+                if MS_PARTS.has(tag) {
+                    r.back_to(d, MS_ROWS)
+                    r.pop()
+                    r.mode = .Table
+                    continue()
+                }
+            }
+            .Table => {
+                if MS_PARTS.has(tag) {
+                    r.back_to(d, MS_TABLE)
+                    if tag == T_CAPTION { r.format.push(NONE) }
+                    let implied: u16 = if tag == T_COL { T_COLGROUP } else if tag == T_TR || TABLE_CELLS.has(tag) { T_TBODY } else { 0 }
+                    let _ = r.put(mut d, if implied == 0 { n } else { NONE }, if implied == 0 { tag } else { implied }, NS_HTML)?
+                    r.reset_mode(d)
+                    if implied == 0 { return }
+                    continue()
+                }
+            }
+        }
+        // Anything else between the parts of a table.
+        if tag == T_TABLE {
+            r.close_through(d, MS_TABLE)
+            r.reset_mode(d)
+            continue()
+        }
+        if tag == T_FORM {
+            if r.form == NONE { r.form = r.put(mut d, n, tag, NS_HTML)?; r.pop() }
+            return
+        }
+        r.foster = !MS_IN_TABLE.has(tag) && !(tag == T_INPUT && std.text.eq_ignore_ascii_case(d.attr(n, A_TYPE), "hidden"))
+        if r.foster { r.start_in_body(mut d, n, tag)? } else {
+            let _ = r.put(mut d, n, tag, NS_HTML)?
+            if tag == T_INPUT { r.pop() }
+        }
+        r.foster = false
+        return
+    }
+}
+
+const MS_IN_TABLE: Names = names("style script template")
+
+priv fn Dom.has_any(d: Dom, n: u32, tags: Names) -> bool {
+    let i = d.at(n).attr
+    while i != NONE {
+        if tags.has(d.attrs[i.to_u64()].name) { return true }
+        i = d.attrs[i.to_u64()].next
+    }
+    false
+}
+
+/// Ends a table cell or caption.
+priv fn Reparse.leave_cell(mut r: Reparse, d: Dom) {
+    r.imply(d, 0)
+    if r.mode == .Cell { r.close_through(d, TABLE_CELLS); r.mode = .Row } else { r.close_through(d, MS_CAPTION); r.mode = .Table }
+    r.clear_format()
+}
+
+priv fn Reparse.start_in_body(mut r: Reparse, mut d: Dom, n: u32, tag: u16) fails { Refuse } {
+    if MS_IGNORED.has(tag) { return }
+    if MS_END_P.has(tag) {
+        if tag == T_FORM && r.form != NONE { return }
+        if tag == T_LI || MS_TERMS.has(tag) { r.end_item(d, if tag == T_LI { LIST_ITEM } else { MS_TERMS }) }
+        r.close_p(d)
+        if HEADINGS.has(tag) && HEADINGS.has(d.html_tag(r.top())) { r.pop() }
+    } else if tag == T_TABLE {
+        if !r.loose { r.close_p(d) }
+    } else if tag == T_BUTTON {
+        if r.has_open(d, MS_BUTTON, MS_SCOPE) { r.imply(d, 0); r.close_through(d, MS_BUTTON) }
+    } else if tag == T_A {
+        let a = r.formatting(d, T_A)
+        if a != NONE {
+            r.end_format(mut d, T_A)?
+            rp_drop_last(mut r.open, a)
+            rp_drop_last(mut r.format, a)
+        }
+    } else if tag == T_NOBR {
+        r.reopen(mut d)?
+        if r.has_open(d, MS_NOBR, MS_SCOPE) { r.end_format(mut d, T_NOBR)? }
+    } else if tag == T_OPTION || tag == T_OPTGROUP {
+        if d.html_tag(r.top()) == T_OPTION { r.pop() }
+    } else if MS_RUBY_PARTS.has(tag) && r.has_open(d, MS_RUBY, MS_SCOPE) {
+        r.imply(d, if MS_RUBY_TEXT.has(tag) { T_RTC } else { 0 })
+    }
+    if !MS_PLAIN.has(tag) { r.reopen(mut d)? }
+    let id = r.put(mut d, n, tag, if tag == T_SVG { NS_SVG } else if tag == T_MATH { NS_MATH } else { NS_HTML })?
+    if VOID.has(tag) { r.pop() } else if MS_FORMAT.has(tag) { r.remember(d, id) } else if MS_OBJECTS.has(tag) { r.format.push(NONE) } else if tag == T_TABLE { r.mode = .Table } else if tag == T_FORM { r.form = id }
+    r.skip_newline = MS_PRE.has(tag) || tag == T_TEXTAREA
+}
+
+const MS_RUBY_PARTS: Names = names("rb rtc rp rt")
+const MS_RUBY_TEXT: Names = names("rp rt")
+const MS_ITEM_PASSES: Names = names("address div p")
+
+/// A new list item ends the one before it in the same list.
+priv fn Reparse.end_item(mut r: Reparse, d: Dom, tags: Names) {
+    let i = r.open.len() - 1
+    while i > 0 {
+        let tag = d.html_tag(r.open[i])
+        if tags.has(tag) {
+            r.imply(d, tag)
+            r.open.truncate(i)
+            return
+        }
+        if r.is_special(d, r.open[i]) && !MS_ITEM_PASSES.has(tag) { return }
+        i -= 1
+    }
+}
+
+priv fn Reparse.end(mut r: Reparse, mut d: Dom, tag: u16) fails { Refuse } {
+    r.after_body = r.after_body && MS_PAGE.has(tag)
+    if d.at(r.top()).from != NS_HTML {
+        if tag == T_P { while d.at(r.top()).from != NS_HTML && !d.takes_html(r.top()) { r.pop() } } else {
+            let i = r.open.len() - 1
+            while d.at(r.open[i]).from != NS_HTML {
+                if d.tag(r.open[i]) == tag { r.open.truncate(i); return }
+                i -= 1
+            }
+        }
+    }
+    loop {
+        match r.mode {
+            .Body => return r.end_in_body(mut d, tag)?
+            .Caption | .Cell => {
+                let own_end = if r.mode == .Cell { TABLE_CELLS } else { MS_CAPTION }
+                if own_end.has(tag) {
+                    if r.has_part(d, only(tag)) { r.leave_cell(d) }
+                    return
+                }
+                if tag == T_TABLE || (r.mode == .Cell && (tag == T_TR || MS_ROWS.has(tag))) {
+                    if tag != T_TABLE && !r.has_part(d, only(tag)) { return }
+                    r.leave_cell(d)
+                    continue()
+                }
+                if MS_PARTS.has(tag) || MS_PAGE.has(tag) { return }
+                return r.end_in_body(mut d, tag)?
+            }
+            .Columns => {
+                if tag == T_COL { return }
+                r.pop()
+                r.mode = .Table
+                if tag == T_COLGROUP { return }
+                continue()
+            }
+            .Row => {
+                if tag == T_TR || tag == T_TABLE || MS_ROWS.has(tag) {
+                    if MS_ROWS.has(tag) && !r.has_part(d, only(tag)) { return }
+                    r.back_to(d, MS_TR)
+                    r.pop()
+                    r.mode = .Rows
+                    if tag == T_TR { return }
+                    continue()
+                }
+            }
+            .Rows => {
+                if tag == T_TABLE || MS_ROWS.has(tag) {
+                    if MS_ROWS.has(tag) && !r.has_part(d, only(tag)) { return }
+                    r.back_to(d, MS_ROWS)
+                    r.pop()
+                    r.mode = .Table
+                    if tag != T_TABLE { return }
+                    continue()
+                }
+            }
+            .Table => {
+                if tag == T_TABLE {
+                    r.close_through(d, MS_TABLE)
+                    r.reset_mode(d)
+                    return
+                }
+            }
+        }
+        if MS_PARTS.has(tag) || MS_PAGE.has(tag) { return }
+        r.foster = true
+        r.end_in_body(mut d, tag)?
+        r.foster = false
+        return
+    }
+}
+
+priv fn Reparse.end_in_body(mut r: Reparse, mut d: Dom, tag: u16) fails { Refuse } {
+    if MS_PAGE.has(tag) { r.after_body = r.has_open(d, MS_PAGE, MS_SCOPE); return }
+    if MS_FORMAT.has(tag) { r.end_format(mut d, tag)?; return }
+    if tag == T_P {
+        if !r.has_open(d, MS_P, MS_BUTTON_SCOPE) { let _ = r.put(mut d, NONE, T_P, NS_HTML)? }
+        r.close_p(d)
+        return
+    }
+    if tag == T_FORM {
+        let form = r.form
+        r.form = NONE
+        if form == NONE || rp_at_last(r.open, form).is_none() || !r.has_open(d, MS_FORM, MS_SCOPE) { return }
+        r.imply(d, 0)
+        rp_drop_last(mut r.open, form)
+        return
+    }
+    let one: Names = if HEADINGS.has(tag) { HEADINGS } else if tag == T_LI { LIST_ITEM } else { only(tag) }
+    if MS_BLOCKS.has(tag) || HEADINGS.has(tag) || MS_OBJECTS.has(tag) || tag == T_LI || MS_TERMS.has(tag) {
+        if !r.has_open(d, one, if tag == T_LI { MS_LIST_SCOPE } else { MS_SCOPE }) { return }
+        r.imply(d, if tag == T_LI || MS_TERMS.has(tag) { tag } else { 0 })
+        r.close_through(d, one)
+        if MS_OBJECTS.has(tag) { r.clear_format() }
+        return
+    }
+    r.end_other(d, tag)
+}

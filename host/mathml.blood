@@ -1,0 +1,813 @@
+/// LaTeX for formulas that a page gives only as MathML. Port of mathml-to-latex 1.8.0 (MIT,
+/// Copyright (c) 2020 Alexandre Nunes). The script writes the element as HTML and reads that again
+/// as XML with @xmldom/xmldom 0.9.12; here everything happens on the tree, and Mml.read does what
+/// the detour changes on the way.
+namespace knips
+
+@derive(Copy, Eq)
+priv enum MmlKind {
+    /// Without a rule of its own: only the elements in it count.
+    Other
+    Math
+    Mi
+    Mo
+    Mn
+    Mtext
+    Mspace
+    Mrow
+    Mfrac
+    Msqrt
+    Mroot
+    Msub
+    Msup
+    Msubsup
+    Munder
+    Mover
+    Munderover
+    Mmultiscripts
+    Mprescripts
+    None
+    Mtable
+    Mtr
+    Mtd
+    Mfenced
+    Menclose
+    Merror
+    Maction
+    /// Gives nothing: mphantom and void.
+    Nothing
+}
+
+@derive(Copy)
+priv struct MmlNode {
+    kind: MmlKind
+    /// The element with the attributes; NONE if the node was made here.
+    el: u32
+    /// The text, if there is nothing but text inside.
+    from: u32 = 0
+    to: u32 = 0
+    /// An mi with nothing but white space.
+    blank: bool = false
+    first: u32 = NONE
+    next: u32 = NONE
+    count: u32 = 0
+    /// The signs around an mfenced made here.
+    open: u32 = NONE
+    close: u32 = NONE
+}
+
+/// A row of nodes, and the opening sign it follows.
+@derive(Copy)
+priv struct MmlRow {
+    opener: u32
+    first: u32 = NONE
+    last: u32 = NONE
+    count: u32 = 0
+}
+
+priv struct Mml {
+    /// In document order; the ones made here come after them.
+    nodes: Vec<MmlNode>
+    text: str
+    /// Nodes with an opening sign or a bar among their children, inner ones first.
+    fenced: Vec<u32>
+    tables: bool
+    /// The XML parser gives up on this element, so there is no result.
+    broken: bool
+}
+
+const MMT_ELEMENTS: Vec<(str, MmlKind)> = [("math", .Math), ("mi", .Mi), ("mo", .Mo), ("mn", .Mn), ("mtext", .Mtext), ("mspace", .Mspace), ("mrow", .Mrow), ("mfrac", .Mfrac), ("msqrt", .Msqrt), ("mroot", .Mroot), ("msub", .Msub), ("msup", .Msup), ("msubsup", .Msubsup), ("munder", .Munder), ("mover", .Mover), ("munderover", .Munderover), ("mmultiscripts", .Mmultiscripts), ("mprescripts", .Mprescripts), ("none", .None), ("mtable", .Mtable), ("mtr", .Mtr), ("mtd", .Mtd), ("mfenced", .Mfenced), ("menclose", .Menclose), ("merror", .Merror), ("maction", .Maction), ("mphantom", .Nothing), ("void", .Nothing)]
+/// The kind of each listed name.
+const MML_KINDS: Vec<MmlKind> = mml_kinds()
+const MML_NAMES: u16 = NAMES.len().to_u16()
+
+const MMA_OPEN: u16 = known("open")
+const MMA_CLOSE: u16 = known("close")
+const MMA_XLINK: u16 = known("xlink:href")
+const MMA_ACTION: u16 = known("actiontype")
+const MMA_VARIANT: u16 = known("mathvariant")
+const MMA_BEVELLED: u16 = known("bevelled")
+const MMA_NOTATION: u16 = known("notation")
+const MMA_THICKNESS: u16 = known("linethickness")
+const MMA_LINEBREAK: u16 = known("linebreak")
+const MMA_SEPARATORS: u16 = known("separators")
+const MMA_COLUMNALIGN: u16 = known("columnalign")
+
+/// The script looks elements up in a JavaScript object, which has a constructor; XML reserves the
+/// other two.
+const MML_ODD_NAMES: Vec<str> = ["constructor", "xmlns:xml", "xmlns:xmlns"]
+const MML_XMLNS: str = "http://www.w3.org/2000/xmlns/"
+
+priv fn mml_kinds() -> Vec<MmlKind> {
+    let v: Vec<MmlKind> = Vec.filled(NAMES.len() + 1, .Other)
+    for x in MMT_ELEMENTS { v[known(x.0).to_u64()] = x.1 }
+    v
+}
+
+/// MathMLToLaTeX.convert for a formula, or "" where the script fails and gives nothing.
+fn Dom.mathml_latex(d: Dom, n: u32) -> str fails { Refuse } {
+    let m = Mml { nodes: [], text: "", fenced: [], tables: false, broken: false }
+    let _ = m.read(d, n, n)?
+    if m.broken { return "" }
+    while (try m.fenced.pop()).ok() is .Some(row) { m.pair(row) }
+    for x in m.nodes { if x.lacks_parts() { return "" } }
+    let out = std.text.Builder.with_capacity(m.text.len() * 4 + 32)
+    // The script looks for math elements, and so also takes those inside another once more.
+    for i in 0..m.nodes.len() { if m.nodes[i].kind == .Math { m.write(d, i.to_u32(), false, false, mut out)? } }
+    own(js_trim(out.finish()))
+}
+
+// --- Reading ---
+
+/// Adds an element and everything in it.
+priv fn Mml.read(mut m: Mml, d: Dom, n: u32, root: u32) -> u32 fails { Refuse } {
+    let kind = m.check(d, n, root)?
+    let id = m.add(MmlNode { kind, el: n })
+    let row = MmlRow { opener: NONE }
+    let opens = false
+    let only_text = true
+    let k = d.first(n)
+    while k != NONE {
+        match d.at(k).kind {
+            .Text => {}
+            .Element => {
+                only_text = false
+                let part = m.read(d, k, root)?
+                m.put(mut row, part)
+                opens = opens || m.is_one_of(part, "([{") || m.is_bar(part)
+            }
+            .Comment => { only_text = false; if !mml_good_comment(d.data(k)) { m.broken = true } }
+            .Fragment => fail Refuse { why: "template in a formula" }
+        }
+        k = d.next(k)
+    }
+    let i = id.to_u64()
+    m.nodes[i].first = row.first
+    m.nodes[i].count = row.count
+    if opens { m.fenced.push(id) }
+    if kind == .Mtable { m.tables = true }
+    if only_text && (kind == .Mi || kind == .Mo || kind == .Mn || kind == .Mtext) && d.first(n) != NONE {
+        let s: str = if d.first(n) == d.last(n) { mml_clean(d.data(d.first(n)), false) } else { mml_clean(d.text_of(n), false) }
+        m.nodes[i].from = m.text.len().to_u32()
+        if kind == .Mtext { m.text.push(s) } else {
+            mml_squeeze(js_trim(s), mut m.text)
+            m.nodes[i].blank = !s.is_empty() && m.text.len().to_u32() == m.nodes[i].from
+        }
+        m.nodes[i].to = m.text.len().to_u32()
+    }
+    id
+}
+
+priv fn Mml.add(mut m: Mml, x: MmlNode) -> u32 {
+    m.nodes.push(x)
+    (m.nodes.len() - 1).to_u32()
+}
+
+/// Appends a node to a row.
+priv fn Mml.put(mut m: Mml, mut row: MmlRow, n: u32) {
+    m.nodes[n.to_u64()].next = NONE
+    if row.last == NONE { row.first = n } else { m.nodes[row.last.to_u64()].next = n }
+    row.last = n
+    row.count += 1
+}
+
+/// The kind of an element. Refuses names that XML reads in another way, and notes what the XML
+/// parser does not accept.
+priv fn Mml.check(mut m: Mml, d: Dom, n: u32, root: u32) -> MmlKind fails { Refuse } {
+    let x = d.at(n)
+    if RAW.has(x.tag) || x.tag == T_TEMPLATE { fail Refuse { why: "${d.name(x.tag)} in a formula" } }
+    // Without an end tag it stays open until the end tag of another element comes.
+    if VOID.has(x.tag) { m.broken = true }
+    let i = x.attr
+    while i != NONE {
+        let a = d.attrs[i.to_u64()]
+        if a.name > MML_NAMES || a.name == MMA_XLINK {
+            let name = d.name(a.name)
+            if name.contains("mml:") { fail Refuse { why: "odd name in a formula" } }
+            m.check_name(d, n, root, name)?
+            if name.starts_with("xmlns") && mml_clean(d.text[a.from.to_u64()..a.to.to_u64()], true) == MML_XMLNS { fail Refuse { why: "odd name space in a formula" } }
+        }
+        i = a.next
+    }
+    if x.tag <= MML_NAMES { return MML_KINDS[x.tag.to_u64()] }
+    let name: str = own(d.name(x.tag)).replace("mml:", "")
+    if name.starts_with("xmlns:") { fail Refuse { why: "odd name in a formula" } }
+    m.check_name(d, n, root, name)?
+    MML_KINDS[name_id(name).to_u64()]
+}
+
+priv fn Mml.check_name(mut m: Mml, d: Dom, n: u32, root: u32, name: str) fails { Refuse } {
+    let b: [u8] = name
+    let colon = b.len()
+    let start = true
+    for i in 0..b.len() {
+        let c = b[i]
+        let fine = std.text.is_ascii_alpha(c) || c == '_' || (!start && (std.text.is_ascii_digit(c) || c == '-' || c == '.')) || (!start && c == ':' && colon == b.len())
+        if !fine { fail Refuse { why: "odd name in a formula" } }
+        start = c == ':'
+        if start { colon = i }
+    }
+    if start || MML_ODD_NAMES.contains(name) { fail Refuse { why: "odd name in a formula" } }
+    if colon == b.len() || name.starts_with("xmlns:") || name.starts_with("xml:") { return }
+    // The name space has to be declared, here or further out.
+    let k = n
+    loop {
+        let i = d.at(k).attr
+        while i != NONE {
+            let a = d.attrs[i.to_u64()]
+            let key = d.name(a.name)
+            if key.starts_with("xmlns:") && std.bytes.eq(key[6..], b[0..colon]) {
+                if mml_clean(d.text[a.from.to_u64()..a.to.to_u64()], true).is_empty() { m.broken = true }
+                return
+            }
+            i = a.next
+        }
+        if k == root { break }
+        k = d.parent(k)
+        continue()
+    }
+    m.broken = true
+}
+
+/// XML allows no "--" in a comment and few control characters.
+priv fn mml_good_comment(s: str) -> bool {
+    let t = mml_clean(s, false)
+    if t.contains("--") || t.ends_with("-") || t.contains("\u{fffe}") || t.contains("\u{ffff}") { return false }
+    let b: [u8] = t
+    for c in b { if c < ' ' && c != '\t' && c != '\n' { return false } }
+    true
+}
+
+/// A text or value as it comes out after writing and reading: the script turns a visible "&nbsp;"
+/// into the blank, joins lines and drops the prefix Word uses; the parser knows more line ends.
+priv fn mml_clean(s: str, attr: bool) -> str {
+    let b: [u8] = s
+    let last: u8 = 0
+    let plain = for c in b {
+        if c == '\n' || c == '\r' || c == '&' || c == ':' || (c == '\t' && attr) || (c == 0x85 && last == 0xc2) || (c == 0x80 && last == 0xe2) { break false }
+        last = c
+    } else { true }
+    if plain { return own(s) }
+    let t: str = own(s).replace("&nbsp;", "\u{a0}").replace("\n", "").replace("\r", "").replace("mml:", "")
+    t = t.replace("\u{85}", "\n").replace("\u{2028}", "\n").replace("\u{2029}", "\n")
+    if attr { t.replace("\t", " ").replace("\n", " ") } else { t }
+}
+
+/// Appends s with each run of white space as one blank: replace(/\s+/g, ' ').
+priv fn mml_squeeze(s: str, mut out: str) {
+    let b: [u8] = s
+    let i: u64 = 0
+    let done: u64 = 0
+    let gap = false
+    while i < b.len() {
+        let c = b[i]
+        if c > ' ' && c < 0xc2 { gap = false; i += 1; continue }
+        let x = std.text.decode_char(s, i)
+        if !js_space(x.c) { gap = false; i += x.len; continue }
+        if gap || c != ' ' {
+            let part: view str = s[done..i]
+            out.push(part)
+            if !gap { out.push(" ") }
+            done = i + x.len
+        }
+        gap = true
+        i += x.len
+    }
+    let part: view str = s[done..]
+    out.push(part)
+}
+
+/// An attribute as the script sees it. A value like the name counts as empty.
+priv fn mml_attr(d: Dom, n: u32, name: u16) -> str {
+    if n == NONE || !d.has(n, name) { return "" }
+    let s = mml_clean(d.attr(n, name), true)
+    if s == d.name(name) { "" } else { s }
+}
+
+// --- Fences ---
+
+@inline
+priv fn Mml.at(m: Mml, n: u32) -> MmlNode { m.nodes[n.to_u64()] }
+
+priv fn Mml.value(m: Mml, n: u32) -> view str {
+    let x = m.nodes[n.to_u64()]
+    m.text[x.from.to_u64()..x.to.to_u64()]
+}
+
+/// Whether a node is an operator of just one of these signs.
+priv fn Mml.is_one_of(m: Mml, n: u32, signs: str) -> bool { m.at(n).kind == .Mo && m.value(n).len() == 1 && signs.contains(m.value(n)) }
+
+/// A bar looks the same on both sides.
+priv fn Mml.is_bar(m: Mml, n: u32) -> bool { m.at(n).kind == .Mo && (m.value(n) == "|" || mml_double_bar(m.value(n))) }
+
+priv fn mml_double_bar(s: str) -> bool { s == "||" || s == "‖" || s == "∥" }
+
+/// Makes an mfenced of each pair of fences among the children of a node. A sign without a partner
+/// stays as it is.
+priv fn Mml.pair(mut m: Mml, n: u32) {
+    let rows: Vec<MmlRow> = [MmlRow { opener: NONE }]
+    let k = m.at(n).first
+    while k != NONE {
+        let next = m.at(k).next
+        let top = rows.len() - 1
+        let opener = rows[top].opener
+        let bar = m.is_bar(k)
+        let open_bar = opener != NONE && m.is_bar(opener)
+        if (open_bar && bar && m.value(k) == m.value(opener)) || (opener != NONE && !open_bar && m.is_one_of(k, ")]}")) {
+            let pair = m.fence(rows[top], k)
+            rows.truncate(top)
+            m.put(mut rows[top - 1], pair)
+        } else if bar || m.is_one_of(k, "([{") { rows.push(MmlRow { opener: k }) } else {
+            let closer = if open_bar { m.bar_below(k) } else { NONE }
+            if closer != NONE && m.value(closer) == m.value(opener) {
+                // The norm of something with an index: the bar at the end carries the index.
+                let pair = m.fence(rows[top], closer)
+                m.nodes[pair.to_u64()].next = m.at(m.at(k).first).next
+                m.nodes[k.to_u64()].first = pair
+                rows.truncate(top)
+                m.put(mut rows[top - 1], k)
+            } else { m.put(mut rows[top], k) }
+        }
+        k = next
+    }
+    let all = rows[0]
+    for i in 1..rows.len() {
+        m.put(mut all, rows[i].opener)
+        if rows[i].count == 0 { continue }
+        m.nodes[all.last.to_u64()].next = rows[i].first
+        all.last = rows[i].last
+        all.count += rows[i].count
+    }
+    m.nodes[n.to_u64()].first = all.first
+    m.nodes[n.to_u64()].count = all.count
+}
+
+/// The operator that is the whole base of a sub- or superscript.
+priv fn Mml.bar_below(m: Mml, n: u32) -> u32 {
+    let x = m.at(n)
+    if (x.kind != .Msub && x.kind != .Msup && x.kind != .Msubsup) || x.count == 0 { return NONE }
+    let base = m.at(x.first)
+    let bar = if base.kind == .Mrow && base.count == 1 { base.first } else { x.first }
+    if m.at(bar).kind == .Mo { bar } else { NONE }
+}
+
+priv fn Mml.fence(mut m: Mml, row: MmlRow, close: u32) -> u32 {
+    let inner = if row.count == 1 { row.first } else { m.add(MmlNode { kind: .Mrow, el: NONE, first: row.first, count: row.count }) }
+    m.add(MmlNode { kind: .Mfenced, el: NONE, first: inner, count: 1, open: row.opener, close })
+}
+
+/// Whether the script fails because of a wrong number of children.
+priv fn MmlNode.lacks_parts(x: MmlNode) -> bool {
+    match x.kind {
+        .Mfrac | .Mroot | .Msub | .Msup | .Munder | .Mover => x.count != 2
+        .Msubsup | .Munderover => x.count != 3
+        .Mmultiscripts => x.count == 0
+        _ => false
+    }
+}
+
+// --- Writing ---
+
+/// Appends the LaTeX of a node. In a table the rows have an environment around them already;
+/// wrapped means something else gives a table its environment.
+priv fn Mml.write(m: Mml, d: Dom, n: u32, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    let x = m.at(n)
+    let second = if x.count > 1 { m.at(x.first).next } else { NONE }
+    match x.kind {
+        .Mi => {
+            if x.blank { out.push_str(r"\textrm{ }"); return }
+            let font = mml_math_font(mml_attr(d, x.el, MMA_VARIANT))
+            out.push_str(font)
+            mml_look(m.value(n), 1, mut out)
+            mml_close(font, mut out)
+        }
+        .Mo => mml_look(m.value(n), 0, mut out)
+        .Mn => mml_look(m.value(n), 2, mut out)
+        .Mtext => mml_write_text(m.value(n), mml_attr(d, x.el, MMA_VARIANT), mut out)
+        .Mspace => out.push_str(if mml_attr(d, x.el, MMA_LINEBREAK) == "newline" { r" \\ " } else { " " })
+        .Nothing => {}
+        .Math => {
+            let from = out.len()
+            m.join(d, x, " ", in_table, wrapped, mut out)?
+            let all: str = std.text.from_utf8_slice(out.view_of()[from..]) ?? ""
+            let flat = std.text.with_capacity(all.len())
+            mml_squeeze(all, mut flat)
+            out.truncate(from)
+            out.push_str(flat)
+        }
+        .Mrow => {
+            if !m.is_system(x) { return m.join(d, x, " ", in_table, wrapped, mut out)? }
+            out.push_str(r"\begin{cases} ")
+            m.join(d, m.at(second), r" \\ ", true, wrapped, mut out)?
+            out.push_str(r" \end{cases}")
+        }
+        .Mfrac => {
+            if !mml_attr(d, x.el, MMA_BEVELLED).is_empty() {
+                m.write_group(d, x.first, in_table, wrapped, mut out)?
+                out.push_byte('/')
+                return m.write_group(d, second, in_table, wrapped, mut out)?
+            }
+            let line = mml_thickness(mml_attr(d, x.el, MMA_THICKNESS))?
+            if line.is_empty() { out.push_str(r"\frac") } else { out.push_str(r"\genfrac{}{}{"); out.push_str(line); out.push_str("}{}") }
+            m.braced(d, x.first, in_table, wrapped, mut out)?
+            m.braced(d, second, in_table, wrapped, mut out)?
+        }
+        .Msqrt => m.around(d, x, r"\sqrt{", "}", in_table, wrapped, mut out)?
+        .Merror => m.around(d, x, r"\color{red}{", "}", in_table, wrapped, mut out)?
+        .Mroot => {
+            out.push_str(r"\sqrt[")
+            m.write(d, second, in_table, wrapped, mut out)?
+            out.push_byte(']')
+            m.braced(d, x.first, in_table, wrapped, mut out)?
+        }
+        .Msub | .Msup | .Msubsup => {
+            if m.at(x.first).count > 1 { m.write_group(d, x.first, in_table, wrapped, mut out)? } else { m.write(d, x.first, in_table, wrapped, mut out)? }
+            out.push_byte(if x.kind == .Msup { '^' } else { '_' })
+            m.braced(d, second, in_table, wrapped, mut out)?
+            if x.kind == .Msubsup {
+                out.push_byte('^')
+                m.braced(d, m.at(second).next, in_table, wrapped, mut out)?
+            }
+        }
+        .Munderover => {
+            m.write(d, x.first, in_table, wrapped, mut out)?
+            out.push_byte('_')
+            m.braced(d, second, in_table, wrapped, mut out)?
+            out.push_byte('^')
+            m.braced(d, m.at(second).next, in_table, wrapped, mut out)?
+        }
+        .Munder | .Mover => {
+            let start = out.len()
+            out.push_str(if x.kind == .Munder { r"\underset{" } else { r"\overset{" })
+            let from = out.len()
+            m.write(d, second, in_table, wrapped, mut out)?
+            let accent = mml_accent(out.view_of()[from..])
+            if accent.is_empty() { out.push_byte('}') } else {
+                out.truncate(start)
+                out.push_str(accent)
+            }
+            m.braced(d, x.first, in_table, wrapped, mut out)?
+        }
+        .Mmultiscripts => m.write_scripts(d, x, in_table, wrapped, mut out)?
+        .Mtable => {
+            let name = if in_table { "matrix" } else if wrapped { "" } else if m.is_aligned(d, x) { "aligned" } else { "matrix" }
+            if !name.is_empty() { out.push_str(r"\begin{"); out.push_str(name); out.push_byte('}') }
+            m.join(d, x, " \\\\\n", true, wrapped, mut out)?
+            if !name.is_empty() { out.push_str(r"\end{"); out.push_str(name); out.push_byte('}') }
+        }
+        .Mtr => {
+            if in_table { return m.join(d, x, " & ", in_table, wrapped, mut out)? }
+            out.push_str(r"\begin{matrix}")
+            m.join(d, x, " & ", in_table, wrapped, mut out)?
+            out.push_str(r"\end{matrix}")
+        }
+        .Mfenced => m.write_fenced(d, x, in_table, mut out)?
+        .Menclose => {
+            let (open, close) = mml_notation(mml_attr(d, x.el, MMA_NOTATION))
+            m.around(d, x, open, close, in_table, wrapped, mut out)?
+        }
+        .Maction => {
+            let kind = mml_attr(d, x.el, MMA_ACTION)
+            if kind.is_empty() || kind == "toggle" { m.join(d, x, r" \Longrightarrow ", in_table, wrapped, mut out)? } else if x.count > 0 { m.write(d, x.first, in_table, wrapped, mut out)? }
+        }
+        .Other | .Mprescripts | .None | .Mtd => m.join(d, x, " ", in_table, wrapped, mut out)?
+    }
+}
+
+/// The children of a node with something in between.
+priv fn Mml.join(m: Mml, d: Dom, x: MmlNode, between: str, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    let k = x.first
+    while k != NONE {
+        if k != x.first { out.push_str(between) }
+        m.write(d, k, in_table, wrapped, mut out)?
+        k = m.at(k).next
+    }
+}
+
+priv fn Mml.around(m: Mml, d: Dom, x: MmlNode, open: str, close: str, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    out.push_str(open)
+    m.join(d, x, " ", in_table, wrapped, mut out)?
+    out.push_str(close)
+}
+
+priv fn Mml.braced(m: Mml, d: Dom, n: u32, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    out.push_byte('{')
+    m.write(d, n, in_table, wrapped, mut out)?
+    out.push_byte('}')
+}
+
+/// Puts parentheses around anything longer than one character.
+priv fn Mml.write_group(m: Mml, d: Dom, n: u32, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    let start = out.len()
+    out.push_str(r"\left(")
+    let from = out.len()
+    m.write(d, n, in_table, wrapped, mut out)?
+    let size = mml_units(out.view_of()[from..])
+    if size > 1 { out.push_str(r"\right)"); return }
+    let short: str = std.text.from_utf8_slice(out.view_of()[from..]) ?? ""
+    out.truncate(start)
+    out.push_str(short)
+}
+
+/// The length in UTF-16 units, but 2 for all longer texts.
+priv fn mml_units(b: [u8]) -> u64 {
+    if b.len() < 2 { return b.len() }
+    if (b.len() == 2 && b[0] >= 0xc0) || (b.len() == 3 && b[0] >= 0xe0) { 1 } else { 2 }
+}
+
+/// base (sub sup)* [mprescripts (sub sup)*]; the scripts after the mark go in front.
+priv fn Mml.write_scripts(m: Mml, d: Dom, x: MmlNode, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    let after = m.at(x.first).next
+    let mark = after
+    while mark != NONE && m.at(mark).kind != .Mprescripts { mark = m.at(mark).next }
+    if mark != NONE { m.write_pairs(d, m.at(mark).next, NONE, false, in_table, wrapped, mut out)? }
+    let start = out.len()
+    out.push_byte('{')
+    m.write(d, x.first, in_table, wrapped, mut out)?
+    if mml_units(out.view_of()[start + 1..]) == 1 {
+        let one: str = std.text.from_utf8_slice(out.view_of()[start + 1..]) ?? ""
+        out.truncate(start)
+        out.push_str(one)
+    } else { out.push_byte('}') }
+    m.write_pairs(d, after, mark, true, in_table, wrapped, mut out)?
+}
+
+/// Every pair hangs on an empty atom of its own, except the first one after the base.
+priv fn Mml.write_pairs(m: Mml, d: Dom, from: u32, to: u32, on_base: bool, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    let k = from
+    let free = on_base
+    while k != to {
+        let start = out.len()
+        if !free { out.push_str("{}") }
+        let empty = out.len()
+        m.write_script(d, k, "_{", in_table, wrapped, mut out)?
+        k = m.at(k).next
+        if k != to {
+            m.write_script(d, k, "^{", in_table, wrapped, mut out)?
+            k = m.at(k).next
+        }
+        if out.len() == empty { out.truncate(start) } else { free = false }
+    }
+}
+
+priv fn Mml.write_script(m: Mml, d: Dom, n: u32, open: str, in_table: bool, wrapped: bool, mut out: std.text.Builder) fails { Refuse } {
+    if m.at(n).kind == .None { return }
+    let start = out.len()
+    out.push_str(open)
+    m.write(d, n, in_table, wrapped, mut out)?
+    if out.len() == start + open.len() { out.truncate(start) } else { out.push_byte('}') }
+}
+
+priv fn Mml.write_fenced(m: Mml, d: Dom, x: MmlNode, in_table: bool, mut out: std.text.Builder) fails { Refuse } {
+    let open: str = if x.el == NONE { own(m.value(x.open)) } else { mml_attr(d, x.el, MMA_OPEN) }
+    let close: str = if x.el == NONE { own(m.value(x.close)) } else { mml_attr(d, x.el, MMA_CLOSE) }
+    if m.tables && m.has_table(x) {
+        let name = if open == "(" && close == ")" { "pmatrix" } else if open == "{" && close == "}" { "Bmatrix" } else if open == "|" && close == "|" { "vmatrix" } else if open == close && mml_double_bar(open) { "Vmatrix" } else if open != close && !(open == "[" && close == "]") { "matrix" } else { "bmatrix" }
+        if name == "matrix" { out.push_str(r"\left"); out.push_str(mml_delimiter(open)) }
+        out.push_str("\\begin{${name}}\n")
+        m.join(d, x, "", in_table, true, mut out)?
+        out.push_str("\n\\end{${name}}")
+        if name == "matrix" { out.push_str(r"\right"); out.push_str(mml_delimiter(close)) }
+        return
+    }
+    out.push_str(r"\left")
+    if open.is_empty() { out.push_byte('(') } else { out.push_str(mml_delimiter(open)) }
+    let marks = mml_attr(d, x.el, MMA_SEPARATORS)
+    if marks.is_empty() && (x.el == NONE || !d.has(x.el, MMA_SEPARATORS)) { marks = "," }
+    let at: u64 = 0
+    let k = x.first
+    while k != NONE {
+        m.write(d, k, in_table, true, mut out)?
+        k = m.at(k).next
+        if k == NONE || marks.is_empty() { continue }
+        // The last sign repeats.
+        let size = std.text.decode_char(marks, at).len
+        out.push_str(marks[at..at + size])
+        if at + size < marks.len() { at += size }
+    }
+    out.push_str(r"\right")
+    if close.is_empty() { out.push_byte(')') } else { out.push_str(mml_delimiter(close)) }
+}
+
+priv fn Mml.has_table(m: Mml, x: MmlNode) -> bool {
+    let k = x.first
+    while k != NONE {
+        let y = m.at(k)
+        if y.kind == .Mtable || m.has_table(y) { return true }
+        k = y.next
+    }
+    false
+}
+
+priv fn mml_delimiter(s: str) -> view str { if s == "{" { r"\{" } else if s == "}" { r"\}" } else if mml_double_bar(s) { r"\|" } else { s } }
+
+/// An opening brace and a table, and at most an empty operator behind: a system of equations.
+priv fn Mml.is_system(m: Mml, x: MmlNode) -> bool {
+    if x.count != 2 && x.count != 3 { return false }
+    if m.at(x.first).kind != .Mo || m.value(x.first) != "{" { return false }
+    let table = m.at(m.at(x.first).next)
+    table.kind == .Mtable && (table.next == NONE || (m.at(table.next).kind == .Mo && m.value(table.next).is_empty()))
+}
+
+/// Whether the table, its rows and cells have columns aligned to the right and to the left.
+priv fn Mml.is_aligned(m: Mml, d: Dom, x: MmlNode) -> bool {
+    let words = tokens(mml_attr(d, x.el, MMA_COLUMNALIGN))
+    let row = x.first
+    while row != NONE {
+        let r = m.at(row)
+        row = r.next
+        if r.kind != .Mtr { continue }
+        words.append_move(tokens(mml_attr(d, r.el, MMA_COLUMNALIGN)))
+        let cell = r.first
+        while cell != NONE {
+            let c = m.at(cell)
+            cell = c.next
+            if c.kind == .Mtd { words.append_move(tokens(mml_attr(d, c.el, MMA_COLUMNALIGN))) }
+        }
+    }
+    words.contains("right") && words.contains("left")
+}
+
+/// One of the accents that go right in front of their argument, or "".
+priv fn mml_accent(s: [u8]) -> str {
+    for a in [r"\hat", r"\bar", r"\underbrace", r"\overbrace"] { if std.bytes.eq(s, a) { return own(a) } }
+    ""
+}
+
+/// What stands before and after the content of an menclose.
+priv fn mml_notation(name: str) -> (str, str) {
+    match name {
+        "actuarial" => (r"\overline{\left.", r"\right|}")
+        "radical" => (r"\sqrt{", "}")
+        "box" | "roundedbox" | "circle" => (r"\boxed{", "}")
+        "left" => (r"\left|", "")
+        "right" => ("", r"\right|")
+        "top" => (r"\overline{", "}")
+        "bottom" => (r"\underline{", "}")
+        "updiagonalstrike" => (r"\cancel{", "}")
+        "downdiagonalstrike" => (r"\bcancel{", "}")
+        "updiagonalarrow" => (r"\cancelto{}{", "}")
+        "verticalstrike" | "horizontalstrike" => (r"\hcancel{", "}")
+        "madruwb" => (r"\underline{", r"\right|}")
+        "phasorangle" => (r"{\angle \underline{", "}}")
+        _ => (r"\overline{\left.\right)", "}")
+    }
+}
+
+priv fn mml_math_font(variant: str) -> str {
+    match variant {
+        "bold" => r"\mathbf{"
+        "italic" => r"\mathit{"
+        "bold-italic" => r"\mathbf{\mathit{"
+        "double-struck" => r"\mathbb{"
+        "bold-fraktur" => r"\mathbf{\mathfrak{"
+        "script" => r"\mathcal{"
+        "bold-script" => r"\mathbf{\mathcal{"
+        "fraktur" => r"\mathfrak{"
+        "sans-serif" => r"\mathsf{"
+        "bold-sans-serif" => r"\mathbf{\mathsf{"
+        "sans-serif-italic" => r"\mathsf{\mathit{"
+        "sans-serif-bold-italic" => r"\mathbf{\mathsf{\mathit{"
+        "monospace" => r"\mathtt{"
+        _ => ""
+    }
+}
+
+priv fn mml_text_font(variant: str) -> str {
+    match variant {
+        "bold" => r"\textbf{"
+        "italic" => r"\textit{"
+        "bold-italic" => r"\textbf{\textit{"
+        "double-struck" => r"\mathbb{"
+        "monospace" => r"\mathtt{"
+        "bold-fraktur" | "fraktur" => r"\mathfrak{"
+        _ => r"\text{"
+    }
+}
+
+/// Closes the braces a font opened.
+priv fn mml_close(font: str, mut out: std.text.Builder) {
+    let b: [u8] = font
+    for c in b { if c == '{' { out.push_byte('}') } }
+}
+
+/// Letters, digits and blanks as text, everything else as if it stood in an mi.
+priv fn mml_write_text(s: str, variant: str, mut out: std.text.Builder) {
+    let font = mml_text_font(variant)
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        let from = i
+        while i < b.len() && (std.text.is_ascii_alnum(b[i]) || b[i] == ' ') { i += 1 }
+        if i > from {
+            out.push_str(font)
+            out.push_str(s[from..i])
+            mml_close(font, mut out)
+            continue
+        }
+        let c = std.text.decode_char(s, i)
+        if js_space(c.c) { out.push_str(r"\textrm{ }") } else { mml_look(s[i..i + c.len], 1, mut out) }
+        i += c.len
+    }
+}
+
+// --- Line of a fraction ---
+
+/// The thickness as TeX writes it, or "" for the usual line.
+priv fn mml_thickness(raw: str) -> str fails { Refuse } {
+    let s = js_lower(js_trim(raw))
+    if s == "thin" { return "0.2pt" }
+    if s == "thick" { return "0.8pt" }
+    // A number like -1.5 or .5, white space, a unit.
+    let b: [u8] = s
+    let i: u64 = 0
+    let minus = b.len() > 0 && b[0] == '-'
+    if minus { i = 1 }
+    let whole: u64 = 0
+    let digits: u64 = 0
+    let places: u64 = 0
+    let dot = false
+    while i < b.len() {
+        if b[i] == '.' && !dot && i + 1 < b.len() && std.text.is_ascii_digit(b[i + 1]) { dot = true; i += 1; continue }
+        if !std.text.is_ascii_digit(b[i]) { break }
+        if digits > 0 || b[i] != '0' { digits += 1 }
+        if digits > 15 || places > 20 { fail Refuse { why: "odd linethickness" } }
+        whole = whole * 10 + (b[i] - '0').to_u64()
+        if dot { places += 1 }
+        i += 1
+    }
+    if i == 0 || (minus && i == 1) { return "" }
+    let unit: str = own(js_trim(s[i..]))
+    let u: [u8] = unit
+    for c in u { if !std.text.is_ascii_lower(c) && c != '%' { return "" } }
+    if whole == 0 { return "0pt" }
+    let size = whole.to_f64() / mml_ten(places)
+    if minus { size = 0.0 - size }
+    match unit {
+        "" => if size == 1.0 { "" } else { mml_points(size * 0.4)? }
+        "px" => mml_points(size * 0.75)?
+        "%" => mml_points(size / 100.0 * 0.4)?
+        "pt" | "pc" | "in" | "cm" | "mm" | "em" | "ex" | "bp" | "dd" | "cc" => {
+            // JavaScript writes smaller numbers with an exponent.
+            if whole.to_f64() / mml_ten(places) < 0.000001 { fail Refuse { why: "odd linethickness" } }
+            "${if minus { "-" } else { "" }}${mml_decimal(whole, places)}${unit}"
+        }
+        _ => ""
+    }
+}
+
+priv fn mml_ten(n: u64) -> f64 {
+    let x: f64 = 1.0
+    for _ in 0..n { x *= 10.0 }
+    x
+}
+
+/// Math.round(x * 10000) / 10000 with the unit.
+priv fn mml_points(x: f64) -> str fails { Refuse } {
+    let y = x * 10000.0
+    let low = y.floor()
+    let n = if y - low >= 0.5 { low + 1.0 } else { low }
+    if n > 1000000000000000.0 || n < -1000000000000000.0 { fail Refuse { why: "odd linethickness" } }
+    let size = if n < 0.0 { 0.0 - n } else { n }
+    "${if n < 0.0 { "-" } else { "" }}${mml_decimal(size.to_u64(), 4)}pt"
+}
+
+/// n / 10^places without needless zeros.
+priv fn mml_decimal(n: u64, places: u64) -> str {
+    let rest: str = "${n}"
+    while rest.len() <= places { rest = "0${rest}" }
+    let at = rest.len() - places
+    let to = rest.len()
+    while to > at && rest.byte(to - 1) == '0' { to -= 1 }
+    if to == at { own(rest[0..at]) } else { "${rest[0..at]}.${rest[at..to]}" }
+}
+
+// --- Tables ---
+
+/// Appends what a text becomes in mo (column 0), mi (1) or mn (2).
+priv fn mml_look(s: str, column: u64, mut out: std.text.Builder) {
+    // No entry starts with a letter or digit.
+    if s.is_empty() || std.text.is_ascii_alnum(s.byte(0)) { out.push_str(s); return }
+    let first = std.text.decode_char(s, 0)
+    let to: u16 = 0
+    if first.len == s.len() {
+        let low: u64 = 0
+        let high = MML_SIGNS.len()
+        while low < high {
+            let mid = (low + high) / 2
+            if MML_SIGNS[mid] < first.c { low = mid + 1 } else { high = mid }
+        }
+        if low < MML_SIGNS.len() && MML_SIGNS[low] == first.c { to = MML_SIGN_TO[low * 3 + column] }
+    } else if column < 2 {
+        let low: u64 = 0
+        let high = MML_WORD_ENDS.len() - 1
+        while low < high {
+            let mid = (low + high) / 2
+            let word: view str = MML_WORDS[MML_WORD_ENDS[mid].to_u64()..MML_WORD_ENDS[mid + 1].to_u64()]
+            if word == s { to = MML_WORD_TO[mid * 2 + column]; break }
+            if word < s { low = mid + 1 } else { high = mid }
+        }
+    }
+    if to == 0 { out.push_str(s); return }
+    out.push_str(MML_RESULTS[MML_RESULT_ENDS[to.to_u64() - 1].to_u64()..MML_RESULT_ENDS[to.to_u64()].to_u64()])
+}

@@ -1,0 +1,200 @@
+/// The HTML that the rules of single sites build from posts and comments, and small helpers for
+/// them. Port of utils/comments.ts and extractors/_base.ts from defuddle
+/// (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const Q_ARTICLE: Query = query("article")
+const Q_TIME: Query = query("time")
+const Q_OG_TITLE: Query = query("meta[property=\"og:title\"]")
+const Q_OG_ABOUT: Query = query("meta[property=\"og:description\"]")
+const Q_OG_SITE: Query = query("meta[property=\"og:site_name\"]")
+const Q_DIV: Query = query("div")
+const Q_FIRST_TITLE: Query = query("h1")
+
+/// What the rules of a site make of a page: either HTML they put together, or the place of the text.
+pub struct Story {
+    pub html: str = ""
+    /// The page is cleaned up as usual, but only here.
+    pub place: Option<Query> = .None
+    pub medium: bool = false
+    /// The description is the start of the HTML's text.
+    pub about_text: bool = false
+    /// Goes before what the page says about itself, as far as it is not empty.
+    pub meta: Meta
+}
+
+pub struct Comment {
+    pub author: str
+    pub date: str
+    pub content: str
+    pub depth: i64 = 0
+    pub score: str = ""
+    pub url: str = ""
+}
+
+fn story_meta(title: str, author: str, site: str, description: str, published: str = "") -> Meta {
+    Meta { title: own(title), author: own(author), site: own(site), description: own(description), published: own(published), image: "", language: "" }
+}
+
+/// Text for a place in HTML, also within an attribute.
+fn esc(s: str) -> str {
+    let out: str = ""
+    push_escaped(mut out, s, true)
+    out
+}
+
+/// The white space of these texts is that of the original: it can show up between inline elements.
+fn build_content(site: str, post: str, comments: str) -> str {
+    let out: str = "<article data-defuddle=\"\">\n\t\t\t<div class=\"$site post\">\n\t\t\t\t<div class=\"post-content\">\n\t\t\t\t\t"
+    out.push(post)
+    out.push("\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t")
+    if !comments.is_empty() {
+        out.push("\n\t\t\t\t<hr>\n\t\t\t\t<div class=\"$site comments\">\n\t\t\t\t\t<h2>Comments</h2>\n\t\t\t\t\t")
+        out.push(comments)
+        out.push("\n\t\t\t\t</div>\n\t\t\t")
+    }
+    out.push("\n\t\t</article>")
+    out
+}
+
+/// Replies are quotes within quotes.
+fn build_comments(list: Vec<Comment>) -> str {
+    let out: str = ""
+    let open: Vec<i64> = []
+    for c in list {
+        if c.depth == 0 {
+            for _ in open { out.push("</blockquote>") }
+            out.push("<blockquote>")
+            open = [0]
+        } else {
+            if !open.is_empty() && c.depth < open[open.len() - 1] {
+                while !open.is_empty() && open[open.len() - 1] >= c.depth {
+                    out.push("</blockquote>")
+                    open.truncate(open.len() - 1)
+                }
+            }
+            if open.is_empty() || c.depth > open[open.len() - 1] {
+                out.push("<blockquote>")
+                open.push(c.depth)
+            }
+        }
+        push_comment(mut out, c)
+    }
+    for _ in open { out.push("</blockquote>") }
+    out
+}
+
+fn push_comment(mut out: str, c: Comment) {
+    out.push("<div class=\"comment\">\n\t<div class=\"comment-metadata\">\n\t\t<span class=\"comment-author\"><strong>${esc(c.author)}</strong></span> · ")
+    if c.url.is_empty() || is_dangerous(c.url) { out.push("<span class=\"comment-date\">${esc(c.date)}</span>") } else {
+        out.push("<a href=\"${esc(c.url)}\" class=\"comment-link\">${esc(c.date)}</a>")
+    }
+    if !c.score.is_empty() { out.push(" · <span class=\"comment-points\">${esc(c.score)}</span>") }
+    out.push("\n\t</div>\n\t<div class=\"comment-content\">")
+    out.push(c.content)
+    out.push("</div>\n</div>")
+}
+
+fn build_quote(author: str, date: str, content: str) -> str {
+    let out: str = "<blockquote class=\"quoted-post\">"
+    if !author.is_empty() {
+        out.push("<p><strong>${esc(author)}</strong>")
+        if !date.is_empty() { out.push(" · ${esc(date)}") }
+        out.push("</p>")
+    }
+    out.push(content)
+    out.push("</blockquote>")
+    out
+}
+
+/// "Name @handle", or just the one that is there.
+fn full_name(name: str, handle: str) -> str { if name.is_empty() { own(handle) } else { "$name $handle" } }
+
+/// The parts that are not empty, joined.
+fn join_parts(parts: Vec<str>, by: str) -> str {
+    let kept: Vec<str> = []
+    for p in parts { if !p.is_empty() { kept.push(p.clone()) } }
+    std.text.join(kept, by)
+}
+
+/// The first n characters after trimming, as trim().slice(0, n). An emoji cut in half would be
+/// written in a way of its own.
+fn opening(s: str, n: u64) -> str fails { Refuse } {
+    let t = js_trim(s)
+    let cut = js_cut(t, n)
+    if cut.len() < t.len() && js_len(cut) < n { fail Refuse { why: "cut in the middle of a character" } }
+    own(cut)
+}
+
+/// The text of the first match below n, trimmed.
+fn Dom.said(d: Dom, n: u32, q: Query) -> str {
+    let k = d.first_of(n, q)
+    if k == NONE { "" } else { own(js_trim(d.text_of(k))) }
+}
+
+/// The text of a script. Refuses if the extension left it out.
+fn Dom.script_text(d: Dom, n: u32) -> str fails { Refuse } {
+    if n != NONE && d.has(n, A_DATA_KNIPS_CUT) { fail Refuse { why: "script was left out" } }
+    d.text_of(n)
+}
+
+/// An attribute of the first match below n.
+fn Dom.noted(d: Dom, n: u32, q: Query, name: u16) -> str {
+    let k = d.first_of(n, q)
+    if k == NONE { "" } else { own(d.attr(k, name)) }
+}
+
+/// a || b for strings.
+fn or(s: str, other: str) -> str { if s.is_empty() { own(other) } else { own(s) } }
+
+fn Dom.inner_html(d: Dom, n: u32) -> str {
+    let out: str = ""
+    if n == NONE { return out }
+    let k = d.first(n)
+    while k != NONE { d.push_html(k, mut out); k = d.next(k) }
+    out
+}
+
+/// Scheme, host and port of an address.
+fn origin_of(url: str) -> str {
+    let b: [u8] = url
+    let from = std.bytes.find(b, 0, b.len(), "://")
+    if from >= b.len() { return "" }
+    own(url[0..std.bytes.find_byte(b, from + 3, b.len(), '/')])
+}
+
+/// Puts the text of small pictures such as emojis in their place.
+fn Dom.show_emojis(mut d: Dom, root: u32, q: Query, drop: bool) {
+    for n in d.all(root, q) {
+        let alt = own(d.attr(n, A_ALT))
+        if alt.is_empty() {
+            if drop { d.remove(n) }
+            continue
+        }
+        let t = d.new_text(alt)
+        d.replace(n, t)
+    }
+}
+
+/// One paragraph for each line of an HTML text that is not blank.
+fn paragraphs(html: str) -> str {
+    let kept: Vec<str> = []
+    for line in html.split("\n") {
+        let t = js_trim(line)
+        if !t.is_empty() { kept.push("<p>$t</p>") }
+    }
+    std.text.join(kept, "\n")
+}
+
+/// A code block as the Markdown writer expects it.
+fn Dom.new_code(mut d: Dom, text: str, language: str) -> u32 {
+    let pre = d.new_el(T_PRE)
+    let code = d.new_el(T_CODE)
+    if !language.is_empty() {
+        d.set_attr(code, A_DATA_LANG, language)
+        d.set_attr(code, A_CLASS, "language-$language")
+    }
+    d.set_text(code, text)
+    d.append(pre, code)
+    pre
+}

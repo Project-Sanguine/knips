@@ -1,0 +1,15 @@
+namespace knips
+
+test "words count like in the rules" {
+    assert count_words("") == 0
+    assert count_words("a b\n c\u{a0}d") == 3
+    assert count_words("日本 x語y") == 5
+    assert count_html_words("<p>a&nbsp;b</p><b>&amp;lt;</b>&#39;x&copy;y") == 5
+    assert normalize_text(" “A”\u{a0}–  B…") == "\"a\" - b..."
+    assert tokens("  a \n b ") == ["a", "b"]
+}
+
+test "small letters follow JavaScript" {
+    assert js_lower("ÄB İ") == "äb i\u{307}"
+    assert js_lower("ΟΔΟΣ ΣΑΣ. Σ") == "οδος σας. σ"
+}

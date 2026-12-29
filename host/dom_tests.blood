@@ -1,0 +1,75 @@
+namespace knips
+
+fn page(body: str) -> Dom fails { Refuse } { parse("<html><head></head><body>$body</body></html>")? }
+
+test "reads what outerHTML writes and gives it back unchanged" {
+    let html = "<html lang=\"de\"><head><title>A &amp; B</title><script>if (a < b && c) \"x\"</script></head><body class=\"x y\"><!-- hi --><p>1 &lt; 2&nbsp;€</p><br><img src=\"a?b&amp;c=&quot;1&quot;\" alt=\"\"><svg viewBox=\"0 0 1 1\"><path d=\"M0\"></path></svg></body></html>"
+    let d = parse(html)?
+    assert d.html_of(0) == html
+    assert d.count() == 10
+    let p = d.next(d.first(d.body()))
+    assert d.text_of(p) == "1 < 2\u{a0}€"
+    assert d.has_class(d.body(), "y")
+    assert !d.has_class(d.body(), "z")
+}
+
+test "template content is not part of the page" {
+    let d = page("<template><b>x</b></template><i>y</i>")?
+    assert d.count() == 5
+    let t = d.first(d.body())
+    assert d.text_of(d.template_content(t)) == "x"
+    assert d.text_of(d.body()) == "y"
+}
+
+test "broken html is refused" {
+    for bad in ["<p>", "<p></div>", "<p a></p>", "</p>", "<p a=1></p>", "<!-- x", "<script>x"] {
+        let refused = try { let _ = parse(bad)?; false } catch { Refuse { .. } => true }
+        assert refused
+    }
+}
+
+test "nodes move, unwrap and copy" {
+    let d = page("<div><p>a</p><p>b</p></div><i>c</i>")?
+    let body = d.body()
+    let div = d.first(body)
+    let a = d.first(div)
+    let b = d.next(a)
+    d.insert(div, a, b)
+    assert d.html_of(div) == "<div><p>b</p><p>a</p></div>"
+    let c = d.duplicate(div, true)
+    d.set_attr(b, A_HREF, "x\"y")
+    assert d.html_of(div) == "<div><p href=\"x&quot;y\">b</p><p>a</p></div>"
+    assert d.html_of(c) == "<div><p>b</p><p>a</p></div>"
+    d.remove_attr(b, A_HREF)
+    d.unwrap(div)
+    assert d.html_of(body) == "<body><p>b</p><p>a</p><i>c</i></body>"
+    assert d.before(b, a)
+    assert !d.before(a, b)
+    d.replace(a, c)
+    assert d.html_of(body) == "<body><p>b</p><div><p>b</p><p>a</p></div><i>c</i></body>"
+    assert d.tag(c) == T_DIV
+    assert d.tag(b) == T_P
+}
+
+test "white space follows JavaScript" {
+    assert js_trim("\u{a0}\u{feff} a b\u{2003}\n") == "a b"
+    assert squash("  a \n\t b\u{a0}c ") == "a b c"
+    assert squash("") == ""
+    assert js_len("aé€😀") == 5
+    assert parse_int(" 42px") is .Some(42)
+    assert parse_int("-7") is .Some(-7)
+    assert parse_int("px") is .None
+}
+
+priv fn says(body: str) -> str {
+    try {
+        page(body)?.refuse_mixed_drawings()?
+        "fine"
+    } catch { Refuse { why } => why }
+}
+
+test "HTML in a drawing is refused, except where it belongs" {
+    assert says("<svg><g><title>a</title><path></path></g></svg><div><p>b</p></div>") == "fine"
+    assert says("<svg><foreignObject><div><p>a</p></div></foreignObject></svg>") == "fine"
+    assert says("<svg><g><div>a</div></g></svg>") == "HTML in a drawing"
+}

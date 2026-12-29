@@ -1,0 +1,912 @@
+/// Turns the article into plain, regular HTML: real headings, lists and paragraphs without wrappers,
+/// empty parts and page markup. Port of standardize.ts and elements/headings.ts from defuddle
+/// (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+fn Dom.tidy(mut d: Dom, main: u32, title: str, french: bool, math_page: bool) fails { Refuse } {
+    d.join_drop_caps(main)
+    d.plain_spaces(main)
+    for n in d.nodes_of(main, .Comment) { d.remove(n) }
+    d.tidy_titles(main, title)
+    d.wrap_code(main)
+    d.tidy_math(main, math_page)?
+    d.tidy_code(main)
+    d.tidy_headings(main)
+    d.tidy_images(main)?
+    d.tidy_roles(main)
+    d.unwrap_pres(main)?
+    d.unwrap_equations(main)
+    d.remove_all(main, Q_ARXIV_NOTE)
+    for n in d.all(main, Q_ARXIV_REF) {
+        if !d.any(n, Q_ARXIV_REF_TAG) { continue }
+        let t = d.new_text(d.text_of(n))
+        d.replace(n, t)
+    }
+    d.tidy_tables(main)
+    for n in d.all(main, Q_VIDEO_BARE) { d.set_attr(n, A_CONTROLS, "") }
+    for n in d.tagged(main, T_LITE_YOUTUBE) { d.show_youtube(n) }
+    d.join_verso(main)
+    d.color_svgs(main)
+    d.replace_custom(main)
+    d.block_spans(main)
+    d.unwrap_layout_tables(main)
+    d.flatten(main)
+    for n in d.all(main, Q_HEADING_LINK) { if d.is_permalink(n) { d.remove(n) } }
+    d.strip_attrs(main, false)
+    d.unwrap_bare_spans(main)
+    d.tidy_links(main)
+    d.remove_all(main, Q_OBSOLETE)
+    d.remove_empty(main)
+    d.remove_last_headings(main)
+    d.drop_edge_dividers(main)
+    d.flatten(main)
+    d.drop_edge_dividers(main)
+    d.tidy_breaks(main)
+    d.tidy_text(main, french)
+}
+
+const Q_ARXIV_NOTE: Query = query("span.ltx_note_outer")
+const Q_ARXIV_REF: Query = query("a.ltx_ref")
+const Q_ARXIV_REF_TAG: Query = query("span.ltx_ref_tag")
+const Q_VIDEO_BARE: Query = query("video:not([controls])")
+const Q_HEADING_LINK: Query = query("h1 a, h2 a, h3 a, h4 a, h5 a, h6 a, a.permalink, a.anchor-link, a.heading-anchor")
+const Q_OBSOLETE: Query = query("object, embed, applet")
+
+// --- Helpers on the tree ---
+
+/// Joins a text with those right after it, or removes it if it is empty.
+priv fn Dom.join_text(mut d: Dom, n: u32) {
+    if d.parent(n) == NONE { return }
+    let x = d.at(n)
+    if x.from == x.to { d.remove(n); return }
+    if !d.is_text(x.next) { return }
+    let whole = own(d.data(n))
+    while d.is_text(d.next(n)) {
+        let k = d.next(n)
+        whole.push(d.data(k))
+        d.remove(k)
+    }
+    d.set_data(n, whole)
+}
+
+/// Joins neighboring texts and removes empty ones, like normalize() in a browser.
+fn Dom.join_texts(mut d: Dom, root: u32) { for n in d.nodes_of(root, .Text) { d.join_text(n) } }
+
+priv fn Dom.join_kid_texts(mut d: Dom, n: u32) { for k in d.kids(n) { if d.is_text(k) { d.join_text(k) } } }
+
+fn Dom.in_svg(d: Dom, n: u32) -> bool { d.up_to(n, T_SVG) != NONE }
+
+/// Keeps only the attributes that mean something without the page's styles.
+priv fn Dom.keep_attrs(mut d: Dom, n: u32) {
+    let gone: Vec<u16> = []
+    let i = d.at(n).attr
+    while i != NONE {
+        let a = d.attrs[i.to_u64()]
+        if !KEPT_ATTRS.has(a.name) { gone.push(a.name) }
+        i = a.next
+    }
+    for a in gone { d.remove_attr(n, a) }
+}
+
+// --- Letters and blanks ---
+
+const Q_DROP_CAP: Query = query("span[data-caps=\"initial\"]")
+
+/// Some magazines split the first letter from its word.
+priv fn Dom.join_drop_caps(mut d: Dom, main: u32) {
+    let caps = d.all(main, Q_DROP_CAP)
+    if caps.is_empty() { return }
+    for n in caps {
+        let p = d.parent(n)
+        if p == NONE { continue }
+        let next = d.next_el(n)
+        if next != NONE && d.tag(next) == T_SMALL {
+            let t = d.new_text("${d.text_of(n)}${d.text_of(next)}")
+            d.insert(p, n, t)
+            d.remove(next)
+            d.remove(n)
+        } else { d.unwrap(n) }
+    }
+    d.join_texts(main)
+}
+
+const KEEPS_BLANKS: Names = names("pre code svg")
+
+/// Protected blanks become normal ones, except in code.
+priv fn Dom.plain_spaces(mut d: Dom, n: u32) {
+    if d.is_el(n) && KEEPS_BLANKS.has(d.tag(n)) { return }
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_text(k) {
+            if d.data(k).contains("\u{a0}") { let s = own(d.data(k)); d.set_data(k, s.replace("\u{a0}", " ")) }
+        } else { d.plain_spaces(k) }
+        k = d.next(k)
+    }
+}
+
+// --- Headings ---
+
+/// The original also lists the link emoji, but there it is two units and never matches.
+const R_PERMALINK_SIGN: Rx = rx(r"^[#¶§\uFEFF]$")
+
+priv fn Dom.is_permalink(d: Dom, n: u32) -> bool {
+    if d.tag(n) != T_A { return false }
+    let href = d.attr(n, A_HREF)
+    if href.starts_with("#fn:") {
+        let p = d.parent_el(n)
+        if p != NONE && d.tag(p) == T_SUP && d.attr(p, A_ID).starts_with("fnref:") { return false }
+    }
+    if href.starts_with("#") || std.text.lower(d.attr(n, A_TITLE)).contains("permalink") { return true }
+    let class = std.text.lower(d.class(n))
+    if class.contains("permalink") || class.contains("heading-anchor") || class.contains("anchor-link") { return true }
+    let text = d.text_of(n)
+    R_PERMALINK_SIGN.test(js_trim(text))
+}
+
+/// The note has the title as its name, so it is not repeated in the text.
+priv fn Dom.tidy_titles(mut d: Dom, main: u32, title: str) {
+    for n in d.tagged(main, T_H1) {
+        d.retag(n, T_H2, true)
+        d.keep_attrs(n)
+    }
+    let h2 = d.tagged(main, T_H2)
+    if h2.is_empty() { return }
+    let first = h2[0]
+    let signs: str = ""
+    for a in d.tagged(first, T_A) { if d.is_permalink(a) { d.push_text(a, mut signs) } }
+    let text = d.text_of(first)
+    if !signs.is_empty() {
+        let b: [u8] = text
+        let at = std.bytes.find(b, 0, b.len(), signs)
+        if at < b.len() { text = "${text[0..at]}${text[at + signs.len()..]}" }
+    }
+    let plain = normalize_text(title)
+    if !plain.is_empty() && plain == normalize_text(text) { d.remove(first) }
+}
+
+priv fn Dom.heading_extra(d: Dom, n: u32) -> bool {
+    let tag = d.tag(n)
+    if tag == T_BUTTON || d.is_permalink(n) || d.has_class(n, "anchor") || d.has_class(n, "permalink-widget") { return true }
+    if tag != T_SPAN && tag != T_DIV { return false }
+    for a in d.tagged(n, T_A) { if d.is_permalink(a) { return true } }
+    false
+}
+
+/// Headings become plain text without buttons and links to themselves.
+priv fn Dom.tidy_headings(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_HEADING) {
+        d.keep_attrs(n)
+        if d.first_el(n) == NONE {
+            let s = d.text_of(n)
+            d.set_text(n, js_trim(s).to_owned())
+            continue
+        }
+        let extra: Vec<u32> = []
+        for k in d.all(n, Q_EVERY) { if d.heading_extra(k) { extra.push(k) } }
+        // The first of them can hold the whole title.
+        let spare = NONE
+        if !extra.is_empty() {
+            spare = d.duplicate(extra[0], true)
+            let bare = d.duplicate(spare, true)
+            for a in d.tagged(bare, T_A) { if d.is_permalink(a) { d.remove(a) } }
+            if d.has_text(bare) { spare = bare }
+        }
+        for k in extra { d.remove(k) }
+        let source = if !d.has_text(n) && spare != NONE { spare } else { n }
+        let parts: Vec<u32> = []
+        d.heading_parts(source, mut parts)
+        d.clear(n)
+        for k in parts { d.append(n, k) }
+        let first = d.first(n)
+        if d.is_text(first) { let s = own(d.data(first)); d.set_data(first, own(s[trim_from(s)..])) }
+        let last = d.last(n)
+        if d.is_text(last) { let s = own(d.data(last)); d.set_data(last, own(s[0..trim_to(s, 0)])) }
+    }
+}
+
+const Q_EVERY: Query = query("*")
+
+priv fn Dom.heading_parts(d: Dom, n: u32, mut parts: Vec<u32>) {
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_text(k) || d.tag(k) == T_MATH || (d.tag(k) == T_SUP && d.attr(k, A_ID).starts_with("fnref:")) { parts.push(k) } else if d.is_el(k) { d.heading_parts(k, mut parts) }
+        k = d.next(k)
+    }
+}
+
+// --- Elements that say with an attribute what they are ---
+
+const Q_ROLE_P: Query = query("div[data-testid^=\"paragraph\"], div[role=\"paragraph\"]")
+const Q_ROLE_P_INNER: Query = query("div[role=\"paragraph\"]")
+const Q_ROLE_LIST: Query = query("div[role=\"list\"]")
+const Q_ROLE_ITEM: Query = query("div[role=\"listitem\"]")
+const Q_ROLE_LABEL: Query = query("div[role=\"listitem\"] .label")
+const Q_CONTENT_CLASS: Query = query(".content")
+const R_LIST_NUMBER: Rx = rx(r"^\d+\)")
+
+priv fn Dom.new_list(mut d: Dom, n: u32) -> u32 {
+    let label = d.first_of(n, Q_ROLE_LABEL)
+    let numbered = false
+    if label != NONE { let s = d.text_of(label); numbered = R_LIST_NUMBER.test(js_trim(s)) }
+    d.new_el(if numbered { T_OL } else { T_UL })
+}
+
+/// Makes a list of n and, if outer, of the lists in it. Like in the original it goes no deeper.
+priv fn Dom.role_list(mut d: Dom, n: u32, outer: bool) {
+    let list = d.new_list(n)
+    for item in d.all(n, Q_ROLE_ITEM) {
+        let li = d.new_el(T_LI)
+        let content = d.first_of(item, Q_CONTENT_CLASS)
+        if content != NONE {
+            for p in d.all(content, Q_ROLE_P_INNER) { d.retag(p, T_P, false) }
+            if outer { for inner in d.all(content, Q_ROLE_LIST) { d.role_list(inner, false) } }
+            d.move_kids(content, li)
+        }
+        d.append(list, li)
+    }
+    d.replace(n, list)
+}
+
+priv fn Dom.tidy_roles(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_ROLE_P) { d.retag(n, T_P, true); d.keep_attrs(n) }
+    for n in d.all(main, Q_ROLE_LIST) { d.role_list(n, true) }
+    for n in d.all(main, Q_ROLE_ITEM) {
+        let content = d.first_of(n, Q_CONTENT_CLASS)
+        if content == NONE { continue }
+        for p in d.all(content, Q_ROLE_P_INNER) { d.retag(p, T_P, false) }
+        d.replace(n, content)
+    }
+}
+
+const Q_SPAN_AS: Query = query("span[data-as]")
+const AS_TAGS: Vec<str> = "p h1 h2 h3 h4 h5 h6 li blockquote".split(" ")
+const Q_SPAN_BLOCK: Query = query("span[class*=\"block\"], span[style*=\"block\"]")
+const R_BLOCK_CLASS: Rx = rx(r"(?:^|\s)block(?:\s|$)")
+const R_BLOCK_STYLE: Rx = rx(r"display\s*:\s*block", "i")
+
+priv fn Dom.block_spans(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_SPAN_AS) {
+        let want = std.text.lower(d.attr(n, A_DATA_AS))
+        for t in AS_TAGS { if t == want { d.retag(n, known(t), false); break } }
+    }
+    for n in d.all(main, Q_SPAN_BLOCK) {
+        if (R_BLOCK_CLASS.test(d.class(n)) || R_BLOCK_STYLE.test(d.attr(n, A_STYLE))) && d.has_text(n) { d.retag(n, T_P, false) }
+    }
+}
+
+/// Custom elements become plain containers.
+priv fn Dom.replace_custom(mut d: Dom, main: u32) {
+    let custom: Vec<bool> = []
+    for name in d.names { custom.push(name.contains("-")) }
+    for n in d.nodes_of(main, .Element) {
+        let tag = d.tag(n)
+        if custom[tag.to_u64() - 1] && !INLINE.has(tag) && !d.in_svg(n) { d.retag(n, T_DIV, false) }
+    }
+}
+
+priv fn Dom.show_youtube(mut d: Dom, n: u32) {
+    let id = own(d.attr(n, A_VIDEOID))
+    if id.is_empty() { return }
+    let title = own(d.attr(n, A_VIDEOTITLE))
+    let f = d.new_el(T_IFRAME)
+    d.set_attr(f, A_WIDTH, "560")
+    d.set_attr(f, A_HEIGHT, "315")
+    d.set_attr(f, A_SRC, "https://www.youtube.com/embed/${id}")
+    d.set_attr(f, A_TITLE, if title.is_empty() { "YouTube video player" } else { title })
+    d.set_attr(f, A_FRAMEBORDER, "0")
+    d.set_attr(f, A_ALLOW, "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share")
+    d.set_attr(f, A_ALLOWFULLSCREEN, "")
+    d.replace(n, f)
+}
+
+// --- Tables ---
+
+const Q_TABLE_MEDIA: Query = query("img, picture, video, audio, iframe, svg, math")
+const Q_TABLE_PARTS: Query = query("thead, tfoot, th, caption")
+const Q_DIRECT_CELLS: Query = query(":scope > tbody > tr > td, :scope > tr > td")
+
+/// Whether n belongs to this table and not to one inside it.
+priv fn Dom.direct_part(d: Dom, n: u32, table: u32) -> bool {
+    let k = d.parent(n)
+    while k != NONE && k != table {
+        if d.is_el(k) && d.tag(k) == T_TABLE { return false }
+        k = d.parent(k)
+    }
+    k == table
+}
+
+priv fn Dom.tidy_tables(mut d: Dom, main: u32) {
+    for t in d.tagged(main, T_TABLE) {
+        if d.parent(t) == NONE { continue }
+        let cells = d.all(t, Q_CELL)
+        if cells.is_empty() { continue }
+        let full = false
+        for c in cells { if d.has_text(c) { full = true; break } }
+        if !full && !d.any(t, Q_TABLE_MEDIA) { d.remove(t) }
+    }
+    // A table with one column is only there for the layout.
+    for t in d.tagged(main, T_TABLE) {
+        if d.parent(t) == NONE { continue }
+        let cells: Vec<u32> = []
+        let data = false
+        for c in d.all(t, Q_CELL) { if d.direct_part(c, t) { cells.push(c); if d.tag(c) == T_TH { data = true } } }
+        if data { continue }
+        let rows: u64 = 0
+        let single = true
+        for r in d.tagged(t, T_TR) {
+            if !d.direct_part(r, t) { continue }
+            rows += 1
+            let count: u64 = 0
+            for c in d.kid_els(r) { if (d.tag(c) == T_TD || d.tag(c) == T_TH) { count += 1 } }
+            if count > 1 { single = false; break }
+        }
+        if rows == 0 || !single { continue }
+        let all = d.new_fragment()
+        for c in cells { d.move_kids(c, all) }
+        d.insert(d.parent(t), t, all)
+        d.remove(t)
+    }
+}
+
+/// After the clean-up some tables have one cell left.
+priv fn Dom.unwrap_layout_tables(mut d: Dom, main: u32) {
+    for t in d.tagged(main, T_TABLE) {
+        if d.parent(t) == NONE || d.any(t, Q_TABLE_PARTS) { continue }
+        let full: Vec<u32> = []
+        for c in d.all(t, Q_DIRECT_CELLS) { if d.has_text(c) { full.push(c) } }
+        if full.len() != 1 { continue }
+        let blocks: Vec<u32> = []
+        for k in d.kid_els(full[0]) { if d.has_text(k) { blocks.push(k) } }
+        if blocks.len() == 1 && BLOCK_LEVEL.has(d.tag(blocks[0])) { d.replace(t, blocks[0]) }
+    }
+}
+
+// --- Drawings ---
+
+const SVG_FILLED: Names = names("path rect circle ellipse polygon")
+const SVG_LINES: Names = names("line polyline")
+const SVG_TEXT: Names = names("text tspan")
+const Q_SVG_UNSEEN: Query = query("defs, clipPath, mask, pattern, marker")
+const R_FILL_STYLE: Rx = rx(r"(?:^|;)\s*fill\s*:")
+const R_STROKE_STYLE: Rx = rx(r"(?:^|;)\s*stroke\s*:")
+
+/// Without the page's styles many drawings would be black areas.
+priv fn Dom.color_svgs(mut d: Dom, main: u32) {
+    for svg in d.tagged(main, T_SVG) {
+        d.resolve_colors(svg)
+        let parts: Vec<u32> = []
+        let styled = false
+        for n in d.nodes_of(svg, .Element) {
+            if d.tag(n) == T_STYLE { styled = true; break }
+            if !d.class(n).is_empty() && (SVG_FILLED.has(d.tag(n)) || SVG_LINES.has(d.tag(n)) || SVG_TEXT.has(d.tag(n))) && !d.within(n, Q_SVG_UNSEEN) { parts.push(n) }
+        }
+        if styled { continue }
+        let bare = false
+        for n in parts { if SVG_FILLED.has(d.tag(n)) && !d.has_fill(n) { bare = true; break } }
+        if !bare { continue }
+        for n in parts {
+            if SVG_TEXT.has(d.tag(n)) {
+                if !d.has_fill(n) { d.set_attr(n, A_FILL, "currentColor") }
+                continue
+            }
+            let filled = d.has(n, A_FILL) && d.attr(n, A_FILL) != "none"
+            let lined = d.has(n, A_STROKE) || R_STROKE_STYLE.test(d.attr(n, A_STYLE))
+            let area = SVG_FILLED.has(d.tag(n))
+            if area && !d.has_fill(n) { d.set_attr(n, A_FILL, "none") }
+            if lined { continue }
+            if !area {
+                d.set_attr(n, A_STROKE, "currentColor")
+                if !d.has(n, A_STROKE_OPACITY) { d.set_attr(n, A_STROKE_OPACITY, "0.2") }
+            } else if !filled {
+                let path = js_trim(d.attr(n, A_D))
+                if !path.ends_with("z") && !path.ends_with("Z") { d.set_attr(n, A_STROKE, "currentColor") }
+            }
+        }
+    }
+}
+
+priv fn Dom.has_fill(d: Dom, n: u32) -> bool { d.has(n, A_FILL) || R_FILL_STYLE.test(d.attr(n, A_STYLE)) }
+
+// --- Wrappers ---
+
+const SEMANTIC_ROLES: Vec<str> = "article main navigation banner contentinfo".split(" ")
+const SEMANTIC_CLASSES: Vec<str> = "article main content footnote reference bibliography".split(" ")
+
+priv fn Dom.named_part(d: Dom, n: u32) -> bool {
+    let class = d.class(n)
+    !class.is_empty() && holds_any(std.text.lower(class), SEMANTIC_CLASSES)
+}
+
+priv fn Dom.stays(d: Dom, n: u32) -> bool {
+    if d.in_svg(n) || PRESERVE.has(d.tag(n)) { return true }
+    if d.within(n, Q_IN_CALLOUT) || SEMANTIC_ROLES.contains(d.attr(n, A_ROLE)) || d.named_part(n) { return true }
+    let k = d.first_el(n)
+    while k != NONE {
+        if PRESERVE.has(d.tag(k)) || d.attr(k, A_ROLE) == "article" || d.named_part(k) { return true }
+        k = d.next_el(k)
+    }
+    false
+}
+
+priv fn Dom.has_inline(d: Dom, n: u32) -> bool {
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_text(k) && !is_blank(d.data(k)) { return true }
+        if d.is_el(k) && INLINE.has(d.tag(k)) { return true }
+        k = d.next(k)
+    }
+    false
+}
+
+priv fn Dom.flatten_one(mut d: Dom, main: u32, n: u32) -> bool {
+    if d.parent(n) == NONE || d.stays(n) { return false }
+    let kids = d.count_els(n)
+    if kids == 0 && !MAY_BE_EMPTY.has(d.tag(n)) && !d.has_text(n) { d.remove(n); return true }
+    if d.parent(n) == main && kids > 0 {
+        let blocks = true
+        let k = d.first_el(n)
+        while k != NONE { if INLINE.has(d.tag(k)) { blocks = false; break }; k = d.next_el(k) }
+        if blocks { d.unwrap(n); return true }
+    }
+    if !d.has_inline(n) { d.unwrap(n); return true }
+    let flat = d.first(n) != NONE
+    let k = d.first(n)
+    while k != NONE {
+        if !d.is_text(k) && !(d.is_el(k) && INLINE.has(d.tag(k))) { flat = false; break }
+        k = d.next(k)
+    }
+    if flat && d.has_text(n) { d.retag(n, T_P, false); return true }
+    if kids == 1 {
+        let child = d.first_el(n)
+        if BLOCK_TAGS.has(d.tag(child)) && !d.stays(child) { d.replace(n, child); return true }
+    }
+    false
+}
+
+/// Removes containers that only wrap other blocks, until nothing changes.
+priv fn Dom.flatten(mut d: Dom, main: u32) {
+    let going = true
+    while going {
+        going = false
+        for n in d.kid_els(main) { if BLOCK_TAGS.has(d.tag(n)) && d.flatten_one(main, n) { going = true } }
+        for n in d.blocks_by_depth(main) { if d.flatten_one(main, n) { going = true } }
+        for n in d.all(main, Q_BLOCK) {
+            let kids = d.kid_els(n)
+            let paragraphs = !kids.is_empty()
+            for k in kids { if d.tag(k) != T_P { paragraphs = false; break } }
+            if paragraphs || (!d.stays(n) && !d.has_inline(n)) {
+                d.unwrap(n)
+                going = true
+            }
+        }
+    }
+}
+
+/// The containers in main, those nested deepest in other containers first.
+priv fn Dom.blocks_by_depth(d: Dom, main: u32) -> Vec<u32> {
+    let levels: Vec<Vec<u32>> = []
+    let depth: u64 = 0
+    let k = d.first(main)
+    let up = false
+    while k != NONE && k != main {
+        let block = d.is_el(k) && BLOCK_TAGS.has(d.tag(k))
+        if !up {
+            if block {
+                while levels.len() <= depth { levels.push([]) }
+                levels[depth].push(k)
+            }
+            if d.first(k) != NONE { if block { depth += 1 }; k = d.first(k); continue }
+        } else if block { depth -= 1 }
+        if d.next(k) != NONE { k = d.next(k); up = false } else { k = d.parent(k); up = true }
+    }
+    let v: Vec<u32> = []
+    let i = levels.len()
+    while i > 0 { i -= 1; for n in levels[i] { v.push(n) } }
+    v
+}
+
+/// For HTML that the rules of a site put together: that needs no more than this.
+fn Dom.tidy_built(mut d: Dom, main: u32) {
+    d.strip_attrs(main, true)
+    d.remove_empty(main)
+    d.tidy_breaks(main)
+}
+
+/// The classes that those rules give their HTML, from utils/comments.ts and utils/transcript.ts.
+const R_BUILT_CLASS: Rx = rx(r"^(?:(?:comments?|posts?|quoted-post|x-article)(?:-[\w-]+)?|bluesky|discourse|github|gmail|hackernews|linkedin|lwn|mastodon|reddit|threads|twitter|bilibili|youtube|transcript|transcript-segment|timestamp|speaker-\d+)$")
+
+priv fn built_classes(s: str) -> str {
+    let kept: Vec<str> = []
+    for w in tokens(s) { if R_BUILT_CLASS.test(w) { kept.push(w.clone()) } }
+    std.text.join(kept, " ")
+}
+
+/// In built HTML, the classes of the page go but those of the rules stay.
+priv fn Dom.strip_attrs(mut d: Dom, main: u32, built: bool) {
+    let k = main
+    while k != NONE {
+        if d.is_el(k) && d.at(k).attr != NONE {
+            if d.in_svg(k) { d.remove_attr(k, A_CLASS) } else {
+                let gone: Vec<u16> = []
+                let i = d.at(k).attr
+                while i != NONE {
+                    let a = d.attrs[i.to_u64()]
+                    i = a.next
+                    if KEPT_ATTRS.has(a.name) || d.special_attr(k, a.name) { continue }
+                    if built && (a.name == A_DATA_DEFUDDLE || (a.name == A_DATA_TIMESTAMP && d.has_class(k, "timestamp"))) { continue }
+                    let kept = if built && a.name == A_CLASS { built_classes(d.class(k)) } else { "" }
+                    if kept.is_empty() { gone.push(a.name) } else { d.set_attr(k, A_CLASS, kept) }
+                }
+                for a in gone { d.remove_attr(k, a) }
+            }
+        }
+        k = d.step(main, k)
+    }
+}
+
+/// Marks of footnotes, code and callouts that the Markdown writer needs.
+priv fn Dom.special_attr(d: Dom, n: u32, name: u16) -> bool {
+    if name == A_ID {
+        let v = d.attr(n, A_ID)
+        return v.starts_with("fnref:") || v.starts_with("fn:") || v == "footnotes"
+    }
+    if name != A_CLASS { return false }
+    let v = d.class(n)
+    (d.tag(n) == T_CODE && v.starts_with("language-")) || v == "footnote-backref" || v == "callout" || v.starts_with("callout-")
+}
+
+priv fn Dom.unwrap_bare_spans(mut d: Dom, main: u32) {
+    let spans = d.tagged(main, T_SPAN)
+    let changed = false
+    let i = spans.len()
+    while i > 0 {
+        i -= 1
+        if d.at(spans[i]).attr != NONE { continue }
+        d.unwrap(spans[i])
+        changed = true
+    }
+    if changed { d.join_texts(main) }
+}
+
+// --- Links ---
+
+const Q_CODE_LINK: Query = query("code a")
+const Q_SCRIPT_LINK: Query = query("a[href^=\"javascript:\"]")
+const Q_ANCHOR_LINK: Query = query("a[href^=\"#\"]")
+
+priv fn Dom.tidy_links(mut d: Dom, main: u32) {
+    for n in d.all(main, Q_CODE_LINK) { d.unwrap(n) }
+    for n in d.all(main, Q_SCRIPT_LINK) { d.unwrap(n) }
+    // Cards: a link around a heading and text becomes a heading with a link.
+    for n in d.tagged(main, T_A) {
+        let href = own(d.attr(n, A_HREF))
+        if href.is_empty() || href.starts_with("#") { continue }
+        let h = d.first_el(n)
+        while h != NONE && !HEADINGS.has(d.tag(h)) { h = d.next_el(h) }
+        if h == NONE { continue }
+        let link = d.new_el(T_A)
+        d.set_attr(link, A_HREF, href)
+        d.move_kids(h, link)
+        d.append(h, link)
+        d.unwrap(n)
+    }
+    for n in d.all(main, Q_ANCHOR_LINK) { if d.any(n, Q_HEADING) { d.unwrap(n) } }
+}
+
+// --- Empty parts ---
+
+priv fn Dom.is_empty_part(d: Dom, n: u32) -> bool {
+    let tag = d.tag(n)
+    if MAY_BE_EMPTY.has(tag) { return false }
+    if tag == T_DIV && d.first_el(n) != NONE {
+        // Separators left from a list of tags.
+        let commas = true
+        let k = d.first_el(n)
+        while k != NONE {
+            if d.tag(k) != T_SPAN { commas = false; break }
+            let s = d.text_of(k)
+            let t = js_trim(s)
+            if !t.is_empty() && t != "," { commas = false; break }
+            k = d.next_el(k)
+        }
+        if commas { return true }
+    }
+    let k = d.first(n)
+    while k != NONE {
+        if d.is_text(k) {
+            if !is_blank(d.data(k)) || d.data(k).contains("\u{a0}") { return false }
+        } else if !d.is_el(k) || d.tag(k) != T_BR { return false }
+        k = d.next(k)
+    }
+    true
+}
+
+priv fn Dom.remove_empty(mut d: Dom, main: u32) {
+    let all = d.nodes_of(main, .Element)
+    let i = all.len()
+    while i > 0 {
+        i -= 1
+        let n = all[i]
+        // In a formula an empty part can hold the place of an argument, a gap or a cell.
+        if d.parent(n) != NONE && d.is_empty_part(n) && d.up_to(d.parent(n), T_MATH) == NONE && !(d.tag(n) == T_MATH && !is_blank(d.attr(n, A_DATA_LATEX))) { d.remove(n) }
+    }
+}
+
+priv fn Dom.text_follows(d: Dom, main: u32, n: u32) -> bool {
+    let k = n
+    while k != NONE && k != main {
+        let s = d.next(k)
+        while s != NONE { if d.at(s).kind != .Comment && d.has_text(s) { return true }; s = d.next(s) }
+        k = d.parent(k)
+    }
+    false
+}
+
+priv fn Dom.remove_last_headings(mut d: Dom, main: u32) {
+    let all = d.all(main, Q_HEADING)
+    let i = all.len()
+    while i > 0 {
+        i -= 1
+        if d.text_follows(main, all[i]) { return }
+        d.remove(all[i])
+    }
+}
+
+priv fn Dom.blank_text(d: Dom, n: u32) -> bool { d.is_text(n) && is_blank(d.data(n)) }
+
+/// Lines at the start, at the end or directly after another line divide nothing.
+fn Dom.drop_edge_dividers(mut d: Dom, main: u32) {
+    loop {
+        let k = d.first(main)
+        while d.blank_text(k) { k = d.next(k) }
+        if !d.is_el(k) || d.tag(k) != T_HR { break }
+        d.remove(k)
+        continue()
+    }
+    loop {
+        let k = d.last(main)
+        while d.blank_text(k) { k = d.prev(k) }
+        if !d.is_el(k) || d.tag(k) != T_HR { break }
+        d.remove(k)
+        continue()
+    }
+    for hr in d.tagged(main, T_HR) {
+        if d.parent(hr) == NONE { continue }
+        let k = d.next(hr)
+        while k != NONE {
+            let next = d.next(k)
+            if d.is_el(k) && d.tag(k) == T_HR { d.remove(k) } else if !d.blank_text(k) { break }
+            k = next
+        }
+    }
+}
+
+// --- Line breaks ---
+
+/// The neighbor that is not white space.
+priv fn Dom.beside(d: Dom, n: u32, forward: bool) -> u32 {
+    let k = if forward { d.next(n) } else { d.prev(n) }
+    while d.blank_text(k) { k = if forward { d.next(k) } else { d.prev(k) } }
+    k
+}
+
+priv fn Dom.is_block(d: Dom, n: u32) -> bool { d.is_el(n) && BLOCK_LEVEL.has(d.tag(n)) }
+
+priv fn Dom.tidy_breaks(mut d: Dom, main: u32) {
+    let run: Vec<u32> = []
+    for n in d.tagged(main, T_BR) {
+        // The breaks after the second of a run go when the run ends, so neighbors are still in place.
+        if !run.is_empty() && d.beside(n, false) == run[run.len() - 1] { run.push(n); continue }
+        for i in 2..run.len() { d.remove(run[i]) }
+        run = [n]
+    }
+    for i in 2..run.len() { d.remove(run[i]) }
+    for n in d.tagged(main, T_BR) {
+        let p = d.parent_el(n)
+        if p == NONE || d.up_to_any(n, CODE) != NONE { continue }
+        let tag = d.tag(p)
+        if BLOCK_LEVEL.has(tag) || tag == T_BODY {
+            let group: Vec<u32> = [n]
+            let k = d.beside(n, true)
+            while d.is_el(k) && d.tag(k) == T_BR { group.push(k); k = d.beside(k, true) }
+            let before = d.beside(n, false)
+            let after = d.beside(group[group.len() - 1], true)
+            if before == NONE || (d.is_block(before) && (after == NONE || d.is_block(after))) {
+                for x in group { d.remove(x) }
+                continue
+            }
+        }
+        if BLOCK_LEVEL.has(tag) && d.beside(n, true) == NONE { d.remove(n) }
+    }
+}
+
+// --- White space ---
+
+const TIGHT: Names = names("sub sup code")
+
+priv fn is_zero_width(c: u32) -> bool { (c >= 0x200b && c <= 0x200f) || c == 0xfeff }
+
+/// Joins white space as a browser shows it and drops invisible characters.
+priv fn clean_text(s: str, french: bool) -> str {
+    let b: [u8] = s
+    let odd = false
+    let gap = false
+    for i in 0..b.len() {
+        let c = b[i]
+        if c == '\n' || c == '\r' || c == '\t' || c >= 0xc2 && (c == 0xc2 || c == 0xe1 || c == 0xe2 || c == 0xe3 || c == 0xef) || (c <= ' ' && gap) || (gap && (c == ',' || c == '.' || c == '!' || c == '?' || c == ':' || c == ';')) { odd = true; break }
+        gap = c == ' ' || (c >= 9 && c <= 13)
+    }
+    if !odd { return own(s) }
+    let t: str = ""
+    let blank = false
+    let i: u64 = 0
+    let from: u64 = 0
+    // Line ends and tabs become blanks first, then blanks are joined; other white space stays.
+    while i < b.len() {
+        let c = b[i]
+        if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
+            if i > from { let part: view str = s[from..i]; t.push(part) }
+            if !blank { t.push(" ") }
+            blank = true
+            i += 1
+            from = i
+            continue
+        }
+        blank = false
+        i += 1
+    }
+    if i > from { let part: view str = s[from..i]; t.push(part) }
+    t = close_signs(t, french)
+    if !t.contains("\u{200b}") && !t.contains("\u{200d}") && !t.contains("\u{200e}") && !t.contains("\u{200f}") && !t.contains("\u{feff}") && !t.contains("\u{a0}\u{a0}") { return t }
+    let out: str = ""
+    let hard = false
+    for c in t.chars() {
+        if is_zero_width(c) && c != 0x200c { continue }
+        if c == 0xa0 && hard { continue }
+        hard = c == 0xa0
+        let one: str = std.text.from_scalar(c)
+        out.push(one)
+    }
+    out
+}
+
+/// Takes out white space in front of punctuation; French keeps it in front of the high signs.
+priv fn close_signs(s: str, french: bool) -> str {
+    let out: str = ""
+    let done: u64 = 0
+    let gap: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = std.text.decode_char(s, i)
+        if (c.c == ',' || c.c == '.' || (!french && (c.c == '!' || c.c == '?' || c.c == ':' || c.c == ';'))) && gap < i {
+            let part: view str = s[done..gap]
+            out.push(part)
+            done = i
+        }
+        i += c.len
+        if !js_space(c.c) { gap = i }
+    }
+    let part: view str = s[done..]
+    out.push(part)
+    out
+}
+
+priv fn only_zero_width(s: str) -> bool {
+    for c in s.chars() { if !is_zero_width(c) { return false } }
+    true
+}
+
+priv fn Dom.tidy_text(mut d: Dom, main: u32, french: bool) {
+    for n in d.nodes_of(main, .Text) {
+        if d.in_code(n, main) { continue }
+        let s = own(d.data(n))
+        if only_zero_width(s) { d.remove(n); continue }
+        let t = clean_text(s, french)
+        if t.len() != s.len() || t != s { d.set_data(n, t) }
+    }
+    d.tidy_gaps(main)
+    d.join_texts(main)
+}
+
+priv fn Dom.in_code(d: Dom, n: u32, main: u32) -> bool {
+    let k = d.parent(n)
+    while k != NONE {
+        if d.is_el(k) && CODE.has(d.tag(k)) { return true }
+        if k == main { return false }
+        k = d.parent(k)
+    }
+    false
+}
+
+/// Whether a text is only line ends and invisible characters; blanks do not count.
+priv fn only_line_ends(s: str) -> bool {
+    for c in s.chars() { if !(c == 10 || c == 13 || c == 9 || is_zero_width(c)) { return false } }
+    true
+}
+
+priv fn Dom.is_note_ref(d: Dom, n: u32) -> bool { d.is_el(n) && d.tag(n) == T_SUP && d.attr(n, A_ID).starts_with("fnref:") }
+
+priv fn Dom.is_tight(d: Dom, n: u32) -> bool { d.is_el(n) && TIGHT.has(d.tag(n)) && !d.is_note_ref(n) }
+
+priv fn Dom.tidy_gaps(mut d: Dom, n: u32) {
+    let tag = d.tag(n)
+    if CODE.has(tag) { return }
+    for k in d.kid_els(n) { d.tidy_gaps(k) }
+    d.join_kid_texts(n)
+    while d.is_text(d.first(n)) && only_line_ends(d.data(d.first(n))) { d.remove(d.first(n)) }
+    while d.is_text(d.last(n)) && only_line_ends(d.data(d.last(n))) { d.remove(d.last(n)) }
+    let p = d.parent(n)
+    if INLINE.has(tag) && p != NONE {
+        let first = d.first(n)
+        if d.is_text(first) {
+            let s = own(d.data(first))
+            let from = trim_from(s)
+            if from > 0 {
+                d.set_data(first, own(s[from..]))
+                let before = d.prev(n)
+                if !d.is_text(before) || !d.data(before).ends_with(" ") { let t = d.new_text(" "); d.insert(p, n, t) }
+            }
+        }
+        let last = d.last(n)
+        if d.is_text(last) {
+            let s = own(d.data(last))
+            let to = trim_to(s, 0)
+            if to < s.len() {
+                d.set_data(last, own(s[0..to]))
+                let after = d.next(n)
+                if !d.is_text(after) || !d.data(after).starts_with(" ") { let t = d.new_text(" "); d.insert(p, after, t) }
+            }
+        }
+    }
+    // Elements that stood apart only through styles get a blank between them.
+    let kids = d.kids(n)
+    for i in 1..kids.len() {
+        let a = kids[i - 1]
+        let b = kids[i]
+        if !d.is_el(a) && !d.is_el(b) { continue }
+        if d.is_tight(a) || d.is_tight(b) || d.is_note_ref(b) { continue }
+        if (d.is_text(a) && d.data(a).ends_with(" ")) || (d.is_text(b) && d.data(b).starts_with(" ")) { continue }
+        if starts_closed(d.first_char(b)) || ends_open(d.last_char(a)) { continue }
+        let t = d.new_text(" ")
+        d.insert(n, b, t)
+    }
+}
+
+/// The first character of the text of a node, 0 if there is none.
+priv fn Dom.first_char(d: Dom, n: u32) -> u32 {
+    let k = n
+    while k != NONE {
+        if d.is_text(k) && !d.data(k).is_empty() { return scalar(d.data(k), 0) }
+        k = d.step(n, k)
+    }
+    0
+}
+
+/// The last character of the text of a node that is not white space, 0 if there is none.
+priv fn Dom.last_char(d: Dom, n: u32) -> u32 {
+    if d.is_text(n) {
+        let s = d.data(n)
+        let b: [u8] = s
+        let to = trim_to(s, 0)
+        if to == 0 { return 0 }
+        let from = to - 1
+        while from > 0 && b[from] & 0xc0 == 0x80 { from -= 1 }
+        return scalar(s, from)
+    }
+    let k = d.last(n)
+    while k != NONE {
+        let c = d.last_char(k)
+        if c != 0 { return c }
+        k = d.prev(k)
+    }
+    0
+}
+
+/// Whether nothing belongs between a word and this character.
+priv fn starts_closed(c: u32) -> bool {
+    c == ',' || c == '.' || c == '!' || c == '?' || c == ':' || c == ';' || c == ')' || c == ']' || c == 0x201d || c == 0x2019 || c == '\'' || c == 0x2014 || c == 0x2013
+}
+
+priv fn ends_open(c: u32) -> bool {
+    c == ',' || c == '.' || c == '!' || c == '?' || c == ':' || c == ';' || c == '(' || c == '[' || c == 0x201c || c == 0x2018 || c == '\'' || c == 0x2014 || c == 0x2013
+}

@@ -1,0 +1,334 @@
+/// CSS selectors, compiled when the program is built. Supports what the rules use: tag, #id,
+/// .class, [attr], [attr op value i], :not(), :has(), :first-child, :empty, :scope and the four
+/// combinators. The idea of testing the rightmost part first and filtering by a bit mask comes from
+/// the selector engine drafted for Blood in anomalyco/blood#1411 (MIT).
+namespace knips
+
+@derive(Copy, Eq)
+pub enum Check {
+    Class
+    Id
+    Has
+    Equals
+    Starts
+    Ends
+    Contains
+    Word
+    Not
+    Within
+    FirstChild
+    Empty
+    Scope
+}
+
+pub struct Test {
+    pub check: Check
+    pub name: u16
+    pub value: str
+    pub fold: bool
+    pub sub: u64
+}
+
+/// One step of a selector, such as `div.a[b]`, with the combinator to its left: ' ', '>', '+', '~'
+/// or 0 at the start.
+pub struct Part {
+    pub tag: u16
+    pub sig: u64
+    pub has: u64
+    pub join: u8
+    pub from: u64
+    pub to: u64
+}
+
+pub struct Query {
+    pub parts: Vec<Part>
+    pub tests: Vec<Test>
+    pub subs: Vec<Query>
+    /// Where the last part of each alternative is; those that need a class, id or attribute last.
+    pub ends: Vec<u64>
+    pub plain: u64
+}
+
+/// Attributes whose values HTML compares without regard to case.
+const FOLDED: Names = names("accept align bgcolor charset checked color dir face hreflang http-equiv lang language media open rel scope type valign")
+
+priv fn name_byte(c: u8) -> bool { std.text.is_ascii_alnum(c) || c == '-' || c == '_' || c >= 128 }
+
+fn query(css: str) -> Query { compile(css, false) }
+
+/// A relative query is the inside of :has(); it starts at the element being tested.
+priv fn compile(css: str, relative: bool) -> Query {
+    let q = Query { parts: [], tests: [], subs: [], ends: [], plain: 0 }
+    let keyed: Vec<u64> = []
+    let b: [u8] = css
+    let at: u64 = 0
+    let join: u8 = 0
+    let fresh = true
+    while at < b.len() {
+        while at < b.len() && is_space(b[at]) { at += 1 }
+        if fresh && relative {
+            assert b[at] != '+' && b[at] != '~'
+            q.tests.push(Test { check: .Scope, name: 0, value: "", fold: false, sub: 0 })
+            q.parts.push(Part { tag: 0, sig: 0, has: 0, join: 0, from: q.tests.len() - 1, to: q.tests.len() })
+            join = ' '
+        }
+        fresh = false
+        if b[at] == '>' || b[at] == '+' || b[at] == '~' { join = b[at]; at += 1; continue }
+        let p = Part { tag: 0, sig: 0, has: 0, join, from: q.tests.len(), to: 0 }
+        let start = at
+        while at < b.len() && !is_space(b[at]) && b[at] != ',' && b[at] != '>' && b[at] != '+' && b[at] != '~' {
+            let c = b[at]
+            if c == '*' { at += 1; continue }
+            if c == '.' || c == '#' {
+                let from = at + 1
+                at = from
+                while at < b.len() && name_byte(b[at]) { at += 1 }
+                p.sig |= sig_bit(b[from..at])
+                q.tests.push(Test { check: if c == '.' { .Class } else { .Id }, name: 0, value: own(css[from..at]), fold: false, sub: 0 })
+                continue
+            }
+            if c == '[' {
+                let from = at + 1
+                at = from
+                while name_byte(b[at]) || b[at] == ':' { at += 1 }
+                let name = known(css[from..at])
+                p.has |= name_bit(name)
+                while is_space(b[at]) { at += 1 }
+                if b[at] == ']' {
+                    q.tests.push(Test { check: .Has, name, value: "", fold: false, sub: 0 })
+                    at += 1
+                    continue
+                }
+                let check: Check = match b[at] {
+                    '^' => .Starts
+                    '$' => .Ends
+                    '*' => .Contains
+                    '~' => .Word
+                    _ => .Equals
+                }
+                at += if check == .Equals { 1 } else { 2 }
+                while is_space(b[at]) { at += 1 }
+                let quote = b[at]
+                let value: str = ""
+                if quote == '"' || quote == '\'' {
+                    let stop = std.bytes.find_byte(b, at + 1, b.len(), quote)
+                    value = own(css[at + 1..stop])
+                    at = stop + 1
+                } else {
+                    let v = at
+                    while name_byte(b[at]) { at += 1 }
+                    value = own(css[v..at])
+                }
+                while is_space(b[at]) { at += 1 }
+                let fold = FOLDED.has(name)
+                if b[at] == 'i' { fold = true; at += 1 }
+                while is_space(b[at]) { at += 1 }
+                assert b[at] == ']'
+                at += 1
+                q.tests.push(Test { check, name, value, fold, sub: 0 })
+                continue
+            }
+            if c == ':' {
+                let from = at + 1
+                at = from
+                while at < b.len() && name_byte(b[at]) { at += 1 }
+                let word: str = own(css[from..at])
+                let plain: Option<Check> = match word {
+                    "first-child" => .Some(.FirstChild)
+                    "empty" => .Some(.Empty)
+                    "scope" => .Some(.Scope)
+                    _ => .None
+                }
+                if plain is .Some(check) {
+                    q.tests.push(Test { check, name: 0, value: "", fold: false, sub: 0 })
+                    continue
+                }
+                assert word == "not" || word == "has"
+                let open = at + 1
+                let depth: u64 = 1
+                at = open
+                while depth > 0 {
+                    if b[at] == '(' { depth += 1 }
+                    if b[at] == ')' { depth -= 1 }
+                    at += 1
+                }
+                let inner: str = own(css[open..at - 1])
+                q.tests.push(Test { check: if word == "not" { .Not } else { .Within }, name: 0, value: "", fold: false, sub: q.subs.len() })
+                q.subs.push(compile(inner, word == "has"))
+                continue
+            }
+            let from = at
+            while at < b.len() && name_byte(b[at]) { at += 1 }
+            assert at > from
+            p.tag = known(css[from..at])
+        }
+        assert at > start
+        p.to = q.tests.len()
+        let keyless = p.sig == 0 && p.has == 0
+        q.parts.push(p)
+        while at < b.len() && is_space(b[at]) { at += 1 }
+        join = ' '
+        if at >= b.len() || b[at] == ',' {
+            if keyless { q.ends.push(q.parts.len() - 1) } else { keyed.push(q.parts.len() - 1) }
+            join = 0
+            fresh = true
+            at += 1
+        }
+    }
+    q.plain = q.ends.len()
+    for k in keyed { q.ends.push(k) }
+    q
+}
+
+fn Dom.matches(d: Dom, n: u32, q: Query) -> bool { d.matches_in(n, q, NONE) }
+
+priv fn Dom.matches_in(d: Dom, n: u32, q: Query, scope: u32) -> bool {
+    let x = d.at(n)
+    let stop = if x.sig | x.has == 0 { q.plain } else { q.ends.len() }
+    for i in 0..stop {
+        let end = q.ends[i]
+        let p = q.parts[end]
+        if p.sig & x.sig != p.sig || p.has & x.has != p.has || (p.tag != 0 && p.tag != x.tag) { continue }
+        if d.fits(n, q, end, scope) { return true }
+    }
+    false
+}
+
+/// Whether n fits part i of the query and the parts to its left fit around it.
+priv fn Dom.fits(d: Dom, n: u32, q: Query, i: u64, scope: u32) -> bool {
+    let x = d.at(n)
+    let p = q.parts[i]
+    if p.sig & x.sig != p.sig || p.has & x.has != p.has || (p.tag != 0 && p.tag != x.tag) { return false }
+    for t in p.from..p.to { if !d.passes(n, q, q.tests[t], scope) { return false } }
+    match p.join {
+        ' ' => {
+            let k = d.parent_el(n)
+            while k != NONE {
+                if d.fits(k, q, i - 1, scope) { return true }
+                k = d.parent_el(k)
+            }
+            false
+        }
+        '>' => {
+            let k = d.parent_el(n)
+            k != NONE && d.fits(k, q, i - 1, scope)
+        }
+        '+' => {
+            let k = d.prev_el(n)
+            k != NONE && d.fits(k, q, i - 1, scope)
+        }
+        '~' => {
+            let k = d.prev_el(n)
+            while k != NONE {
+                if d.fits(k, q, i - 1, scope) { return true }
+                k = d.prev_el(k)
+            }
+            false
+        }
+        _ => true
+    }
+}
+
+priv fn Dom.passes(d: Dom, n: u32, q: Query, t: Test, scope: u32) -> bool {
+    match t.check {
+        .Class => has_word(d.attr(n, A_CLASS), t.value, d.quirks)
+        .Id => same(d.attr(n, A_ID), t.value, d.quirks)
+        .Not => !d.matches_in(n, q.subs[t.sub], scope)
+        .Within => d.first_of(n, q.subs[t.sub]) != NONE
+        .FirstChild => d.prev_el(n) == NONE
+        .Empty => d.first(n) == NONE
+        .Scope => n == scope
+        _ => {
+            if !d.has(n, t.name) { return false }
+            let v: [u8] = d.attr(n, t.name)
+            let w: [u8] = t.value
+            match t.check {
+                .Has => true
+                .Equals => same(v, w, t.fold)
+                .Starts => w.len() > 0 && v.len() >= w.len() && same(v[0..w.len()], w, t.fold)
+                .Ends => w.len() > 0 && v.len() >= w.len() && same(v[v.len() - w.len()..], w, t.fold)
+                .Contains => w.len() > 0 && holds(v, w, t.fold)
+                .Word => has_word(v, w, t.fold)
+                _ => false
+            }
+        }
+    }
+}
+
+/// Whether w occurs in v, on demand ignoring the case of ASCII letters.
+fn holds(v: [u8], w: [u8], fold: bool) -> bool {
+    if !fold { return std.bytes.find(v, 0, v.len(), w) < v.len() || w.len() == 0 }
+    if v.len() < w.len() { return false }
+    for i in 0..=v.len() - w.len() { if same(v[i..i + w.len()], w, true) { return true } }
+    false
+}
+
+/// Every element below root that matches, in document order.
+fn Dom.all(d: Dom, root: u32, q: Query) -> Vec<u32> {
+    let v: Vec<u32> = []
+    if root == NONE { return v }
+    let k = d.step(root, root)
+    while k != NONE {
+        if d.at(k).kind == .Element && d.matches_in(k, q, root) { v.push(k) }
+        k = d.step(root, k)
+    }
+    v
+}
+
+/// The first element below root that matches, or NONE.
+fn Dom.first_of(d: Dom, root: u32, q: Query) -> u32 {
+    if root == NONE { return NONE }
+    let k = d.step(root, root)
+    while k != NONE {
+        if d.at(k).kind == .Element && d.matches_in(k, q, root) { return k }
+        k = d.step(root, k)
+    }
+    NONE
+}
+
+/// The nearest element that matches, starting with n itself.
+fn Dom.closest(d: Dom, n: u32, q: Query) -> u32 {
+    let k = if d.is_el(n) { n } else { d.parent_el(n) }
+    while k != NONE {
+        if d.matches(k, q) { return k }
+        k = d.parent_el(k)
+    }
+    NONE
+}
+
+/// Every element below root with this tag.
+fn Dom.tagged(d: Dom, root: u32, tag: u16) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let k = d.step(root, root)
+    while k != NONE {
+        if d.at(k).kind == .Element && d.at(k).tag == tag { v.push(k) }
+        k = d.step(root, k)
+    }
+    v
+}
+
+fn Dom.remove_all(mut d: Dom, root: u32, q: Query) {
+    for n in d.all(root, q) { d.remove(n) }
+}
+
+/// Whether something below n matches.
+fn Dom.any(d: Dom, n: u32, q: Query) -> bool { d.first_of(n, q) != NONE }
+
+/// Whether n or something around it matches.
+fn Dom.within(d: Dom, n: u32, q: Query) -> bool { d.closest(n, q) != NONE }
+
+/// Marks every node that has a match below it.
+fn Dom.holders(d: Dom, q: Query) -> Vec<bool> {
+    let v: Vec<bool> = Vec.filled(d.nodes.len(), false)
+    for n in d.all(0, q) {
+        let k = d.parent(n)
+        while k != NONE && !v[k.to_u64()] { v[k.to_u64()] = true; k = d.parent(k) }
+    }
+    v
+}
+
+/// Removes only the first element that matches.
+fn Dom.remove_first(mut d: Dom, n: u32, q: Query) {
+    let k = d.first_of(n, q)
+    if k != NONE { d.remove(k) }
+}

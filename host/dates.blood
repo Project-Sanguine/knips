@@ -1,0 +1,135 @@
+/// Reads dates as new Date(text) does in the browser, and refuses every form that the browser may
+/// know and this program does not.
+namespace knips
+
+const R_ISO_DAY: Rx = rx(r"^(\d{4})-(\d\d)-(\d\d)$")
+const R_ISO_TIME: Rx = rx(r"^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?| (\d\d):(\d\d):(\d\d))(?:Z|([+-])(\d\d):?(\d\d))?$")
+const R_LOOSE_TIME: Rx = rx(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (?:([+-]\d\d:?\d\d)|(?:\+0000 )?UTC|Z)$")
+const R_GERMAN: Rx = rx(r"\b(\d\d?)\.(\d\d?)\.(\d{4})\b")
+const R_MONTH_FIRST: Rx = rx(r"^(January|February|March|April|May|June|July|August|September|October|November|December) (\d\d?),? (\d{4})$")
+const R_DAY_FIRST: Rx = rx(r"^(\d\d?) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})$")
+const R_YEAR: Rx = rx(r"\d{4}")
+const MONTHS: Vec<str> = "January February March April May June July August September October November December".split(" ")
+
+priv fn number(s: str) -> i64 { std.num.parse_i64(s) catch { _ => 0 } }
+
+/// Days since 1970, or nothing for a day that JavaScript does not accept either. Like there the
+/// 30th of February is a day in March.
+priv fn day_number(year: str, month: i64, day: i64) -> Option<i64> {
+    if month < 1 || month > 12 || day < 1 || day > 31 { return .None }
+    let two = if month < 10 { "0${month}" } else { "${month}" }
+    let d = std.time.parse_date("${year}-${two}-01") catch { _ => return .None }
+    .Some(std.time.days_from_civil(d) + day - 1)
+}
+
+/// The local day of a date, or of the first one where a page lists several, separated by commas.
+fn first_day(s: str) -> Option<i64> needs { std.sys.Clock } fails { Refuse, std.sys.IoError } {
+    let parts = s.split(",")
+    let day: Option<i64> = if parts.len() > 1 && all_stamps(parts) { .None } else { local_day(s)? }
+    if day.is_none() { day = local_day(parts[0])? }
+    day
+}
+
+/// Several machine-made dates in a row are no date for the browser.
+priv fn all_stamps(parts: Vec<str>) -> bool {
+    for p in parts { let t = js_trim(p); if !R_ISO_TIME.test(t) && !R_ISO_DAY.test(t) { return false } }
+    true
+}
+
+/// What new Date(text) in the browser makes of a date, as a local day; nothing if it is invalid.
+/// Refuses forms this program does not know, because the browser may know them.
+priv fn local_day(s: str) -> Option<i64> needs { std.sys.Clock } fails { Refuse, std.sys.IoError } {
+    if R_GERMAN.find(s, 0) is .Some(f) { return day_number(f.group(s, 3), number(f.group(s, 2)), number(f.group(s, 1))) }
+    if !R_YEAR.test(s) { return .None }
+    if R_MONTH_FIRST.find(s, 0) is .Some(f) { return day_number(f.group(s, 3), month_number(f.group(s, 1)), number(f.group(s, 2))) }
+    if R_DAY_FIRST.find(s, 0) is .Some(f) { return day_number(f.group(s, 3), month_number(f.group(s, 2)), number(f.group(s, 1))) }
+    // With a blank between date and time, there may be one in front of the zone too.
+    if R_LOOSE_TIME.find(s, 0) is .Some(f) {
+        let zone = if f.has(2) { own(f.group(s, 2)) } else { "Z" }
+        return local_day("${f.group(s, 1)}${zone}")?
+    }
+    let .Some(f) = R_ISO_TIME.find(s, 0) else { fail Refuse { why: "unknown date form" } }
+    let .Some(secs) = iso_seconds(s, f)? else { return .None }
+    // Without a zone it is local time already.
+    if !has_zone(s, f) { return .Some(day_of(secs)) }
+    .Some(std.time.days_from_civil(std.time.local(std.time.Timestamp { ns: secs * 1_000_000_000 })?.date))
+}
+
+priv fn has_zone(s: str, f: Found) -> bool { f.has(10) || s.ends_with("Z") }
+
+/// The day of a number of seconds since 1970.
+priv fn day_of(secs: i64) -> i64 { if secs % 86400 < 0 { secs / 86400 - 1 } else { secs / 86400 } }
+
+/// Seconds since 1970 of a match of R_ISO_TIME, read as UTC if it names no zone; nothing if there is
+/// no such time.
+priv fn iso_seconds(s: str, f: Found) -> Option<i64> fails { Refuse } {
+    let .Some(day) = day_number(f.group(s, 1), number(f.group(s, 2)), number(f.group(s, 3))) else { return .None }
+    let g: u64 = if f.has(4) { 4 } else { 7 }
+    let hour = number(f.group(s, g))
+    let minute = number(f.group(s, g + 1))
+    let second = number(f.group(s, g + 2))
+    if hour > 23 || minute > 59 || second > 59 { fail Refuse { why: "unknown date form" } }
+    let away: i64 = 0
+    if f.has(10) {
+        let h = number(f.group(s, 11))
+        let m = number(f.group(s, 12))
+        if h > 23 || m > 59 { fail Refuse { why: "unknown date form" } }
+        away = h * 3600 + m * 60
+        if f.group(s, 10) == "-" { away = 0 - away }
+    }
+    // The clock counts in nanoseconds and covers no other years.
+    if day < -90_000 || day > 90_000 { fail Refuse { why: "unknown date form" } }
+    .Some(day * 86400 + hour * 3600 + minute * 60 + second - away)
+}
+
+fn show_day(day: i64) -> str { std.time.format_date(std.time.civil_from_days(day)) }
+
+/// The day in new Date(text).toISOString(), empty if the date is invalid. Refuses forms this
+/// program does not know, because the browser may know them.
+fn utc_day(s: str) -> str fails { Refuse } {
+    if s.is_empty() { return "" }
+    if R_ISO_DAY.find(s, 0) is .Some(f) {
+        let day = day_number(f.group(s, 1), number(f.group(s, 2)), number(f.group(s, 3)))
+        return if day is .Some(n) { show_day(n) } else { "" }
+    }
+    if R_ISO_TIME.find(s, 0) is .Some(f) && has_zone(s, f) {
+        return if iso_seconds(s, f)? is .Some(t) { show_day(day_of(t)) } else { "" }
+    }
+    fail Refuse { why: "unknown date form" }
+}
+
+/// The day of a time that the original reads without a safety net.
+fn sure_day(s: str) -> str fails { Refuse } {
+    let day = utc_day(s)?
+    if day.is_empty() && !s.is_empty() { fail Refuse { why: "invalid date" } }
+    day
+}
+
+const R_ENGLISH_TIME: Rx = rx(r"^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (\d\d?), (\d{4})(?: (\d\d?):(\d\d)[ \u202f](AM|PM))?$")
+
+/// The same for "March 27, 2026 8:35 AM" and "March 27, 2026", which are times of this computer.
+/// Like the browser it only looks at the first letters of the month.
+fn utc_day_of_local(s: str) -> str needs { std.sys.Clock } fails { Refuse } {
+    let .Some(f) = R_ENGLISH_TIME.find(s, 0) else { fail Refuse { why: "unknown date form" } }
+    let .Some(day) = day_number(f.group(s, 3), month_number(f.group(s, 1)), number(f.group(s, 2))) else { return "" }
+    if day < -90_000 || day > 90_000 { fail Refuse { why: "unknown date form" } }
+    let shown = day * 86400
+    if f.has(4) {
+        let hour = number(f.group(s, 4))
+        if hour < 1 || hour > 12 || number(f.group(s, 5)) > 59 { fail Refuse { why: "unknown date form" } }
+        shown += (hour % 12 + if f.group(s, 6) == "PM" { 12 } else { 0 }) * 3600 + number(f.group(s, 5)) * 60
+    }
+    // The zone's distance depends on the time that is searched; the second look has the right one.
+    let real = shown
+    for _ in 0..2 {
+        let there = std.time.local(std.time.Timestamp { ns: real * 1_000_000_000 }) catch { _ => fail Refuse { why: "unknown time zone" } }
+        let seen = std.time.days_from_civil(there.date) * 86400 + there.time.hour.to_i64() * 3600 + there.time.minute.to_i64() * 60 + there.time.second.to_i64()
+        real += shown - seen
+    }
+    show_day(day_of(real))
+}
+
+priv fn month_number(name: str) -> i64 {
+    for i in 0..12 { if MONTHS[i] == name || (name.len() == 3 && MONTHS[i].starts_with(name)) { return i.to_i64() + 1 } }
+    0
+}

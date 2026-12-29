@@ -1,0 +1,48 @@
+namespace knips
+
+priv fn md_of(html: str) -> str fails { Refuse } {
+    let d = parse(html)?
+    d.markdown(0)?
+}
+
+test "markdown: emphasis, code and escapes" {
+    assert md_of("<p>a <b> b </b>c <i>d</i><code>x`y</code> 1. *</p>")? == "a **b** c *d*``x`y`` 1. \\*"
+    assert md_of("<p>1. x</p><p># y &lt;video&gt; &lt;b</p>")? == "1\\. x\n\n\\# y \\<video> \\<b"
+}
+
+test "markdown: links and images" {
+    assert md_of("<p><a href=\"/a(b)\" title=\"t &quot;q&quot;\">x</a> <a href=\"javascript:x\">y</a></p>")? == "[x](/a\\(b\\) \"t &quot;q&quot;\") y"
+    assert md_of("<img src=\"a.png\" alt=\"[a]\" srcset=\"b,c.png 10w, d e.png 20w\">")? == "![\\[a\\]](<d e.png>)"
+    assert md_of("<iframe src=\"https://www.youtube.com/embed/abc?x=1\"></iframe>")? == "![](https://www.youtube.com/watch?v=abc)"
+}
+
+test "markdown: lists" {
+    assert md_of("<ol start=\"3\"><li>a<ul><li>b</li></ul></li><li><input type=\"checkbox\" checked=\"\"> c</li></ol>")? == "3. a\n\t- b\n4. [x] c"
+    assert md_of("<ul><li><p>a</p><pre><code>x\n\ny</code></pre></li></ul>")? == "- a\n\n\t```\n\tx\n\t\n\ty\n\t```"
+}
+
+test "markdown: tables" {
+    assert md_of("<table><tr><th>a</th><th>b</th></tr><tr><td><p>1</p><p>2|3</p></td></tr></table>")? == "| a | b |\n| --- | --- |\n| 1<br>2\\|3 |  |"
+    assert md_of("<table class=\"x\"><tr><td colspan=\"2\" class=\"y\">a[</td></tr><tr><td>b</td><td>c</td></tr></table>")? == "<table><tbody><tr><td colspan=\"2\">a&#91;</td></tr><tr><td>b</td><td>c</td></tr></tbody></table>"
+}
+
+test "markdown: cells inside an svg count too" {
+    assert md_of("<table><tbody><tr><td><svg><g><td>x</td></g></svg></td></tr></tbody></table>")? == "| <svg><g><td>x</td></g></svg> |\n| --- |"
+}
+
+test "markdown: footnotes and callouts" {
+    assert md_of("<p>a<sup id=\"fnref:1\"><a href=\"#fn:1\">1</a></sup></p><div id=\"footnotes\"><ol><li id=\"fn:1\"><p>n <a href=\"#fnref:1\">↩︎</a></p></li></ol></div>")? == "a[^1]\n\n[^1]: n"
+    assert md_of("<div class=\"callout\" data-callout=\"tip\"><div class=\"callout-title\"><div class=\"callout-title-inner\">T</div></div><div class=\"callout-content\"><p>a</p><p>b</p></div></div>")? == "> [!tip] T\n> a\n> \n> b"
+}
+
+test "markdown: math" {
+    assert md_of("<p>a<math data-latex=\"x&lt;b y\">t</math>b</p>")? == "a $$x< b y$$ b"
+    assert md_of("<p><math display=\"block\" alttext=\"a &amp; b\">t</math></p>")? == "$$$$\n\\begin{aligned}\na & b\n\\end{aligned}\n$$$$"
+    assert md_of("<p>a <math><mfrac><mi>x</mi><mn>2</mn></mfrac></math></p>")? == "a $$\\frac{x}{2}$$"
+    // With a part missing there is no LaTeX, and the description is better than nothing.
+    assert md_of("<p>a <math alttext=\"b c d\"><mfrac><mi>x</mi></mfrac></math></p>")? == "a $$b c d$$"
+}
+
+test "markdown: title and empty links go, code stays" {
+    assert md_of("<h1>T</h1><p>a!<img src=\"i\"></p><p><a href=\"/x\"></a></p><pre><code>[](x)\n\n\n\nb</code></pre>")? == "a! ![](i)\n\n```\n[](x)\n\n\n\nb\n```"
+}

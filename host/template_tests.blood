@@ -1,0 +1,61 @@
+namespace knips
+
+priv fn sample() -> Fields {
+    Fields { title: "A \"b\": c\n---\nd", url: "https://www.example.com/a?b=1", author: "Ada Lovelace, , @x]]", published: "2026-03-01", description: "", site: "Example", content: "One two\n\nthree {{title}}" }
+}
+
+priv fn fill(template: str, f: Fields = sample()) -> str {
+    provide { std.sys.Clock.Fixed } {
+        try { f.render(template, ["clippings", "x"])? } catch { Failure { message, .. } => message.clone(), std.sys.IoError { .. } => "clock" }
+    }
+}
+
+test "the built-in template looks like the original" {
+    let day = fill("{{date}}")
+    assert fill(DEFAULT_TEMPLATE) == "---\ntitle: \"A \\\"b\\\": c --- d\"\nsource: \"https://www.example.com/a?b=1\"\nauthor:\n  - \"[[Ada Lovelace]]\"\n  - \"[[@x]]\"\npublished: 2026-03-01\ncreated: $day\ndescription:\ntags:\n  - \"clippings\"\n  - \"x\"\n---\nOne two\n\nthree {{title}}"
+    assert fill(DEFAULT_TEMPLATE, Fields { content: "x", published: "Episode 3", title: "2026-01-01" }) == "---\ntitle: \"2026-01-01\"\nsource:\nauthor:\npublished: \"Episode 3\"\ncreated: $day\ndescription:\ntags:\n  - \"clippings\"\n  - \"x\"\n---\nx"
+}
+
+test "properties stay valid whatever a template does" {
+    assert fill("---\na: \"{{title}}\"\nb: by {{author}}\nc: [web, {{author}}]\nd:\n  - {{site}}\n  - {{description}}\n  - {{tags}}\nfixed: yes\n---\n") == "---\na: \"A \\\"b\\\": c --- d\"\nb: \"by Ada Lovelace, @x\"\nc: [web, \"Ada Lovelace\", \"@x\"]\nd:\n  - \"Example\"\n  - \"clippings\"\n  - \"x\"\nfixed: yes\n---"
+    assert fill("---\n---\n{{site}}") == "---\n---\nExample"
+}
+
+test "filters" {
+    assert fill("{{published|date:\"D MMM YY, MMMM | M/DD/YYYY\"}}") == "1 Mar 26, March | 3/01/2026"
+    assert fill("{{site|upper}} {{site|lower}} {{title|kebab}}") == "EXAMPLE example a-\"b\":-c-d"
+    assert fill("{{author|first|wikilink}} {{author|join:\" & \"}} {{author}}") == "[[Ada Lovelace]] Ada Lovelace & @x Ada Lovelace, @x"
+    assert fill("{{ site | replace:\"Ex\":\"S\" }} {{site|replace:\"Ex\"}}") == "Sample ample"
+    assert fill("{{domain}} {{words}}") == "example.com 4"
+}
+
+test "a mistake in a template is named" {
+    assert fill("{{titel}}") == "Template: {{titel}} – there is no \"titel\""
+    assert fill("{{title|shout}}") == "Template: {{title|shout}} – there is no filter \"shout\""
+    assert fill("{{date|date}}").starts_with("Template: {{date|date}} – date needs a pattern")
+    assert fill("open {{title") == "open {{title"
+}
+
+test "templates from other editors keep their properties safe" {
+    let want = fill("---\na: {{title}}\n---\n{{site}}")
+    assert want == "---\na: \"A \\\"b\\\": c --- d\"\n---\nExample"
+    assert fill("---\r\na: {{title}}\r\n---\r\n{{site}}\r\n") == want
+    assert fill("\u{feff}---\na: {{title}}\n---\n{{site}}") == want
+    assert fill("---  \na: {{title}}\n---\n{{site}}") == want
+    assert fill("---\na: |\n  {{content}}\nb: [\"{{site}}\", c, '{{site}}']\n---\n", Fields { content: "x\n---\ny: 1", site: "S" }).starts_with("---\na: |\n  x --- y: 1\nb: [\"S\", c, ")
+}
+
+test "an impossible day stays as the page wrote it" {
+    for day in ["2026-13-01", "2026-00-10", "0000-00-00"] { assert fill("{{published|date:\"D MMM YYYY\"}}", Fields { published: day.clone() }) == day }
+}
+
+test "code that a plugin would run becomes plain code" {
+    for fence in ["```", "~~~", "``` ", "~~~\t", "````"] {
+        assert fill("{{content}}", Fields { content: "${fence}dataviewjs\napp.x()" }) == "${js_trim(fence)}js\napp.x()"
+    }
+}
+
+test "a colon in a place does not end the name of a property" {
+    let long = "---\na: >\n  {{published|date:\"YYYY\"}} at {{site}}\n---\n"
+    assert fill(long, Fields { published: "2026-03-01", site: "S" }) == "---\na: >\n  2026 at S\n---"
+}

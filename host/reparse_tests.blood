@@ -1,0 +1,60 @@
+namespace knips
+
+priv fn again(html: str) -> str fails { Refuse } {
+    let d = parse(html)?
+    let n = d.reparse([0u32])?
+    d.html_of(n)
+}
+
+test "reparse: blocks end a paragraph" {
+    assert again("<p>a<b>b<div>c</div>d</b>e</p>")? == "<p>a<b>b</b></p><div><b>c</b></div><b>d</b>e<p></p>"
+    assert again("<p>a<table></table></p>")? == "<p>a</p><table></table><p></p>"
+    let d = parse("<p>a<table></table></p>")?
+    let n = d.reparse([0u32], false, true)?
+    assert d.html_of(n) == "<p>a<table></table></p>"
+}
+
+test "reparse: elements that cannot nest" {
+    assert again("<a href=\"x\">a<a>b</a>c</a>")? == "<a href=\"x\">a</a><a>b</a>c"
+    assert again("<li>a<li>b</li></li><h2>c<h3>d</h3></h2>")? == "<li>a</li><li>b</li><h2>c</h2><h3>d</h3>"
+}
+
+test "reparse: tables" {
+    assert again("<table>x<tr><td>a</td></tr></table>")? == "x<table><tbody><tr><td>a</td></tr></tbody></table>"
+    assert again("<div><table><tbody><tr><td><td>b</td></td></tr></tbody></table></div>")? == "<div><table><tbody><tr><td></td><td>b</td></tr></tbody></table></div>"
+}
+
+test "reparse: a part of a table without its table is refused" {
+    let d = parse("<div>a</div><table><tbody><tr><td>b</td></tr></tbody></table>")?
+    let row = d.first(d.first(d.last(0)))
+    assert (try d.reparse([row])).is_err()
+    assert (try d.reparse([row], false, true)).is_ok()
+}
+
+test "reparse: line break after pre" {
+    let d = parse("<div><pre></pre></div>")?
+    let t = d.new_text("\n\na\r\nb")
+    let pre = d.first(d.first(0))
+    d.append(pre, t)
+    let n = d.reparse([d.first(0)])?
+    assert d.text_of(n) == "\na\nb"
+}
+
+test "reparse: neighbouring texts join and the source stays" {
+    let d = parse("<div>a<wbr>b</div>")?
+    let n = d.reparse([d.first(0)], true)?
+    assert d.data(d.first(d.first(n))) == "ab"
+    assert d.html_of(0) == "<div>a<wbr>b</div>"
+}
+
+test "reparse: names in svg" {
+    assert again("<svg viewBox=\"0\"><linearGradient></linearGradient></svg>")? == "<svg viewBox=\"0\"><linearGradient></linearGradient></svg>"
+    for html in ["<svg fooBar=\"1\"></svg>", "<svg viewbox=\"0\"></svg>", "<math><svg><foreignObject></foreignObject></svg></math>"] {
+        let why = try { again(html)? } catch { Refuse { why } => own(why) }
+        assert why == "capital letters in a name"
+    }
+}
+
+test "reparse: svg ends at html elements" {
+    assert again("<svg><g><p>a</p></g></svg>")? == "<svg><g></g></svg><p>a</p>"
+}

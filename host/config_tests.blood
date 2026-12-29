@@ -1,0 +1,53 @@
+namespace knips
+
+const SETTINGS: str = """
+# Where notes go
+folder = ~/Vault/Clippings/
+tags = web
+
+[x.com, twitter.com]
+tags = x, post
+name = {{author|first}} – {{title}}
+
+[github.com/anomalyco]
+template = code.md
+folder = /srv/Code
+
+[gist.github.com]
+tags = web, gist
+"""
+
+priv fn at(url: str) -> Target fails { Failure } { choose(read_rules(SETTINGS, "/home/x")?, url)? }
+
+test "rules apply to a site, its subdomains and paths" {
+    let plain = at("https://example.com/x.com")?
+    assert plain.folder == "/home/x/Vault/Clippings" && plain.template == "default" && plain.name == "{{title}}"
+    assert plain.tags == ["web"]
+    assert at("https://mobile.x.com/a/status/1")?.tags == ["web", "x", "post"]
+    assert at("https://www.twitter.com")?.tags == ["web", "x", "post"]
+    assert at("https://notx.com/")?.tags == ["web"]
+    assert at("https://github.com/Anomalyco/blood?tab=x")?.folder == "/srv/Code"
+    assert at("https://github.com/anomalyco")?.template == "code"
+    assert at("https://github.com/anomalyco2/x")?.template == "default"
+    assert at("http://user@GIST.github.com:80/a")?.tags == ["web", "gist"]
+}
+
+test "tags are clippings unless the settings say otherwise" {
+    assert choose(read_rules("folder = /a", "/h")?, "https://a.b")?.tags == ["clippings"]
+    assert folders_of(read_rules(SETTINGS, "/h")?) == ["/h/Vault/Clippings", "/srv/Code"]
+}
+
+priv fn error_of(text: str) -> str {
+    try { choose(read_rules(text, "/h")?, "https://a.b")?.folder } catch { Failure { message, .. } => message.clone() }
+}
+
+test "mistakes in the settings name the line" {
+    assert error_of("# only a comment\n") == "The settings name no folder for notes"
+    assert error_of("folder = Clippings") == "Line 1 of the settings: a folder must start with / or ~/"
+    assert error_of("folder = /a\n\nfoldr = /b") == "Line 3 of the settings: unknown setting \"foldr\""
+    assert error_of("folder = /a\n[x.com") == "Line 2 of the settings: the ] is missing"
+    assert error_of("folder = /a\n[]") == "Line 2 of the settings: no website between [ and ]"
+    assert error_of("[https://x.com]") == "Line 1 of the settings: write only the name of the website, like [x.com]"
+    assert error_of("just words").starts_with("Line 1 of the settings: expected a setting")
+    assert error_of("template = ../../secret") == "Line 1 of the settings: a template is a name without folders"
+}

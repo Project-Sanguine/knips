@@ -1,0 +1,335 @@
+/// Native messaging host: takes one page or one finished note from the browser and saves the note.
+namespace knips
+
+/// The language the extension and this program speak. It grows when an older program would do
+/// something else than the extension expects, and the extension then asks for an update.
+const PROTOCOL: u64 = 2
+
+/// The same as in extension/manifest.json, a test compares them.
+const VERSION: str = "1.9.0"
+
+/// 64 MiB, the most the browser sends in one message.
+const MAX_MESSAGE: u64 = 67_108_864
+
+/// Longest name in bytes, so " 999999.md" still fits in the 255 bytes Linux allows.
+const MAX_NAME: u64 = 240
+
+/// The longest title the preview gets.
+const MAX_TITLE: u64 = 2_000
+
+/// The most text in one reply. The browser takes 1 MiB, and JSON can make a character six times as long.
+const MAX_PART: u64 = 160_000
+
+/// What the browser asks for: a note from a page or from what clip.js found on it, a finished note
+/// to save, or to take a note back.
+@derive(std.Json)
+pub struct Message {
+    pub v: u64 = 0
+    /// Only asks whether everything is ready.
+    pub status: bool = false
+    /// The folder to write into the settings.
+    pub setup: Option<str>
+    pub page: Option<Page>
+    pub fields: Option<Fields>
+    pub title: str = ""
+    pub text: Option<str>
+    /// Where the finished note comes from.
+    pub url: str = ""
+    /// Whether to save the note, or only to send it back for the preview.
+    pub save: bool = false
+    /// Whether to save a page once more that is already in the vault.
+    pub again: bool = false
+    /// The note to move to the trash.
+    pub undo: Option<str>
+    /// The folders below the usual one that the note goes to, the outermost first.
+    pub into: Vec<str> = []
+}
+
+pub struct Clip {
+    pub title: str
+    pub text: str
+}
+
+@derive(std.Json)
+pub struct Reply {
+    pub v: u64 = PROTOCOL
+    pub ok: bool
+    /// The saved file name, or the error to show.
+    pub message: str
+    /// Full path of the saved note; empty on errors.
+    pub path: str
+    /// The note, if it was not to be saved.
+    @std.Json(omit_empty)
+    pub title: str = ""
+    @std.Json(omit_empty)
+    pub text: str = ""
+    /// The path of an earlier note of the same page. If ok is false, nothing else is wrong.
+    @std.Json(omit_empty)
+    pub known: str = ""
+    /// The answer to status: the version of this program, and the vaults Obsidian knows.
+    @std.Json(omit_empty)
+    pub version: str = ""
+    @std.Json(omit_empty)
+    pub vaults: Vec<str> = []
+    /// Whether clip.js may still manage what the host could not.
+    pub slow: bool = false
+    /// Whether another reply with more of the text follows.
+    pub more: bool = false
+}
+
+pub struct Failure {
+    pub message: str
+    pub slow: bool = false
+}
+
+/// Characters nobody sees, or that turn the direction of the text around. Not U+200D, which joins emoji.
+priv fn unseen(c: u32) -> bool {
+    c < 32 || (c >= 127 && c < 160) || (c >= 0x200b && c <= 0x200f && c != 0x200d) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x2069) || c == 0xfeff
+}
+
+/// Turns any title into one safe file name without extension: no path separators, no control
+/// characters, nothing Obsidian refuses in links, and never a hidden file.
+fn file_name(title: str) -> str {
+    let whole: str = ""
+    for c in title.chars() {
+        let one = std.text.from_scalar(c)
+        if unseen(c) || "\\/:*?\"<>|#^[]".contains(one) || (whole.is_empty() && ". \u{200d}".contains(one)) { continue }
+        whole.push(one)
+        // The rest would be cut off anyway.
+        if whole.len() > MAX_NAME { break }
+    }
+    let name = whole[0..whole.floor_char_boundary(MAX_NAME)].trim()
+    if name.is_empty() {
+        return "Untitled"
+    }
+    name
+}
+
+/// Writes the note under a free name and returns that name. The text goes to a hidden temporary
+/// file first; the hard link then makes it appear complete, and fails if the name is taken, so an
+/// existing note is never overwritten, not even by two clips at once.
+fn save(folder: str, clip: Clip) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let temp = "$folder/.knips-${std.sys.Clock.wall().ns}.tmp"
+    write_new(temp, clip.text)?
+    defer remove_quiet(temp)
+    let base = file_name(clip.title)
+    loop (n: u64 = 0) {
+        let name = if n == 0 { "$base.md" } else { "$base $n.md" }
+        try {
+            std.sys.Fs.link_os(std.path.OsPath.from_str(temp), std.path.OsPath.from_str("$folder/$name"))?
+            // Only this makes the name itself survive a power cut. Not every disk can do it.
+            let _ = try std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(folder))
+            return name
+        } catch {
+            std.sys.IoError { kind: .Exists, .. } => continue(n + 1)
+            std.sys.IoError { .. } => {}
+        }
+        // Some disks, like USB sticks with exFAT, have no hard links.
+        try {
+            write_new("$folder/$name", clip.text)?
+            return name
+        } catch {
+            std.sys.IoError { kind: .Exists, .. } => continue(n + 1)
+            e => fail e
+        }
+    }
+}
+
+/// Writes a file that must not exist yet, and leaves nothing behind if that fails.
+priv fn write_new(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.CreateNew)?
+    let written = try std.sys.Fs.write_all(fd, text)
+    // Without the flush, a power cut right after the OK could leave an empty note.
+    let flushed = try std.sys.Fs.sync(fd, .Ordered)
+    let closed = try std.sys.Fs.close(move fd)
+    if written.is_err() || flushed.is_err() || closed.is_err() { remove_quiet(path) }
+    written?
+    flushed?
+    closed?
+}
+
+/// A leftover temporary file is hidden and harmless, so it is no reason to report a failed clip.
+priv fn remove_quiet(path: str) needs { std.sys.Fs } {
+    let _ = try std.sys.Fs.remove(path)
+}
+
+/// Whether this is a temporary file of save() that a crash left behind more than a day ago. The number
+/// in its name is the time in nanoseconds, which has 19 digits until the year 2286.
+fn is_leftover(name: str, now: i64) -> bool {
+    if !name.starts_with(".knips-") || !name.ends_with(".tmp") || name.len() != 30 { return false }
+    let made = std.num.parse_i64(name[7..26]) catch { std.Malformed { .. } | std.Overflow { .. } => return false }
+    made > 0 && made < now - 86_400_000_000_000
+}
+
+/// Removes what a crash left behind in the folder with these entries.
+fn sweep(folder: str, entries: Vec<std.sys.DirEntry>) needs { std.sys.Fs, std.sys.Clock } {
+    let now = std.sys.Clock.wall().ns
+    for e in entries { if e.kind == .File && is_leftover(e.name, now) { remove_quiet("$folder/${e.name}") } }
+}
+
+/// Reads exactly one message: four length bytes, then that much JSON. The browser keeps stdin
+/// open until it has the reply, so waiting for the end of input would hang forever.
+fn read_message() -> Message needs { std.sys.Stdio } fails { Failure, std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    read_until(mut input, 4)?
+    let size = std.bytes.load_u32_le(input.view_of(), 0).to_u64()
+    if size > MAX_MESSAGE {
+        fail Failure { message: "The message is too large", slow: true }
+    }
+    input.clear()
+    read_until(mut input, size)?
+    try {
+        std.json.decode<Message>(input.to_str()?)?
+    } catch {
+        std.json.Bad { .. } | std.Malformed { .. } => fail Failure { message: "The message is not valid JSON", slow: true }
+    }
+}
+
+priv fn read_until(mut input: std.bytes.Bytes, size: u64) needs { std.sys.Stdio } fails { Failure, std.sys.IoError } {
+    while input.len() < size {
+        if std.sys.Stdio.read_in_max(mut input, size - input.len())? == 0 {
+            fail Failure { message: "The message is incomplete", slow: true }
+        }
+    }
+}
+
+/// What a template can use of the page, or a failure where only clip.js gets it right.
+priv fn fields_from(page: Page) -> Fields needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    try {
+        let found = extract(page)?
+        let markdown = found.article.d.markdown(found.article.main)?
+        page_fields(page, found, markdown)?
+    } catch {
+        Refuse { why } => fail Failure { message: "The host cannot do this page: $why", slow: true }
+        e => fail e
+    }
+}
+
+priv fn failed(message: str, slow: bool = false) -> Reply { Reply { ok: false, message: own(message), path: "", slow } }
+
+/// The settings, and the template of that name. Without a file "default" is the built-in one.
+priv fn read_settings(home: str) -> Vec<Rule> needs { std.sys.Fs } fails { Failure } {
+    let path = "$home/.config/knips/config"
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => fail Failure { message: "The settings are missing or unreadable: $path" }
+    }
+    read_rules(text, home)?
+}
+
+priv fn read_template(home: str, name: str) -> str needs { std.sys.Fs } fails { Failure } {
+    let path = "$home/.config/knips/templates/$name.md"
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind: .NotFound, .. } if name == "default" => own(DEFAULT_TEMPLATE)
+        std.sys.IoError { .. } | std.Malformed { .. } => fail Failure { message: "The template is missing or unreadable: $path" }
+    }
+}
+
+priv fn store(folder: str, clip: Clip) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Failure } {
+    try {
+        let name = save(folder, clip)?
+        Reply { ok: true, message: name.clone(), path: "$folder/$name" }
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "There is no folder $folder" }
+        std.sys.IoError { kind, .. } => fail Failure { message: "Could not save in $folder: $kind" }
+    }
+}
+
+/// The most folders below the usual one.
+const MAX_FOLDERS: u64 = 8
+
+/// The names of the folders in a message, each as safe as the name of a note.
+fn folder_names(into: Vec<str>) -> Vec<str> fails { Failure } {
+    let names: Vec<str> = []
+    for name in into { if !name.is_empty() { names.push(file_name(name)) } }
+    if names.len() > MAX_FOLDERS { fail Failure { message: "Too many folders inside each other, at most $MAX_FOLDERS are possible" } }
+    names
+}
+
+/// The folder for this note, made if it is new. The usual folder has to exist, as for every note.
+/// A link in place of a folder is refused: the names come from websites and must not lead elsewhere.
+fn subfolder(folder: str, names: Vec<str>) -> str needs { std.sys.Fs } fails { Failure } {
+    let sub: str = own(folder)
+    for name in names {
+        sub = "$sub/$name"
+        try { std.sys.Fs.create_dir(sub)? } catch {
+            std.sys.IoError { kind: .Exists, .. } => { if no_folder(sub) { fail Failure { message: "This is a link or a file, not a folder: $sub" } } }
+            std.sys.IoError { kind: .NotFound, .. } => fail Failure { message: "There is no folder $folder" }
+            std.sys.IoError { kind, .. } => fail Failure { message: "Could not make $sub: $kind" }
+        }
+    }
+    sub
+}
+
+extern service Timer {
+    /// Ends this program after so many seconds; 0 takes that back.
+    fn alarm(seconds: u32) -> u32 = "alarm"
+}
+
+/// How long reading a page may take. Hardly any page needs a second, but one can be made so that it
+/// takes hours. Less than the extension waits, so that nothing is saved after it has given up.
+const MAX_SECONDS: u32 = 20
+
+priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, Timer } fails { Failure, std.sys.IoError } {
+    let m = read_message()?
+    // The extension reads the number in the reply and tells the user what to update.
+    if m.v > PROTOCOL { fail Failure { message: "The host program is too old for this extension" } }
+    let home = std.sys.Env.var("HOME") ?? ""
+    if m.setup is .Some(folder) { return Reply { ok: true, message: "", path: set_folder(folder, home)? } }
+    if m.status { return status(home) }
+    let rules = read_settings(home)?
+    let into = folder_names(m.into)?
+    if m.undo is .Some(path) {
+        let data = std.sys.Env.var("XDG_DATA_HOME") ?? ""
+        let name = undo(path, folders_of(rules), into, if data.is_empty() { "$home/.local/share" } else { data })?
+        return Reply { ok: true, message: name, path: "" }
+    }
+    if m.text is .Some(text) { return store(subfolder(choose(rules, m.url)?.folder, into)?, Clip { title: own(m.title), text: own(text) })? }
+    let url: str = own(if m.page is .Some(p) { p.url } else if m.fields is .Some(f) { f.url } else { fail Failure { message: "The message holds no note" } })
+    let to = choose(rules, url)?
+    // Several quotes from one page are no copies of each other.
+    let selected = if m.fields is .Some(f) { f.selected } else { false }
+    let template = read_template(home, to.template)?
+    let known = if m.again || selected { "" } else { find_note(url, folders_of(rules), address_names(template)) }
+    if m.save && !known.is_empty() { return Reply { ok: false, message: own(known[(known.rfind("/") ?? 0) + 1..]), path: "", known } }
+    let _ = Timer.alarm(MAX_SECONDS)
+    let f = if m.page is .Some(page) { fields_from(page)? } else { m.fields.unwrap_or(Fields {}) }
+    if runs_commands(to.folder) { f.break_commands() }
+    let text = f.render(template, to.tags)?
+    let title = f.name(to.name, to.tags)?
+    let clip = Clip { title: own(title[0..title.floor_char_boundary(MAX_TITLE)]), text }
+    let _ = Timer.alarm(0)
+    if m.save { return store(subfolder(to.folder, into)?, clip)? }
+    Reply { ok: true, message: "", path: "", title: clip.title, text: clip.text, known }
+}
+
+priv fn write_reply(reply: Reply) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let json = std.json.encode(reply)
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(json.len().to_u32())
+    out.push_str(json)
+    std.sys.Stdio.write_out(out)?
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+    if std.sys.Env.arg(0) is .Some(a) && (a == "--template" || a == "--version") {
+        let text = if a == "--version" { "$VERSION\n" } else { DEFAULT_TEMPLATE }
+        return try { std.sys.Stdio.write_out(std.bytes.of_str(text))?; 0 } catch { std.sys.IoError { .. } => 1 }
+    }
+    let reply = try {
+        provide { Timer } { run()? }
+    } catch {
+        Failure { message, slow } => failed(message, slow)
+        std.sys.IoError { kind, .. } => failed("Read error: $kind", true)
+    }
+    try {
+        let at: u64 = 0
+        while reply.text.len() - at > MAX_PART {
+            let end = reply.text.floor_char_boundary(at + MAX_PART)
+            write_reply(Reply { ok: true, message: "", path: "", text: own(reply.text[at..end]), more: true })?
+            at = end
+        }
+        if at > 0 { reply.text = own(reply.text[at..]) }
+        write_reply(reply)?
+        0
+    } catch { std.sys.IoError { .. } => 1 }
+}

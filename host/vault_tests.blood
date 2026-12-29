@@ -1,0 +1,103 @@
+namespace knips
+
+test "addresses of the same page have one key" {
+    let same = [
+        ["https://example.com/a/", "http://www.example.com/a?utm_source=x&fbclid=1#part"],
+        ["https://x.com/ada/status/1?s=20&t=abc", "https://twitter.com/ada/status/1"],
+        ["https://youtu.be/abc?si=1", "https://youtu.be/abc"],
+        ["https://Example.com", "https://example.com/"],
+        ["https://x.com/search?q=a&t=1", "https://x.com/search?q=a"],
+        ["https://www.youtube.com/watch?v=a1&list=PL2&index=3&t=9s", "https://www.youtube.com/watch?v=a1"],
+    ]
+    for pair in same { assert page_key(pair[0]) == page_key(pair[1]) }
+    let other = [
+        ["http://localhost:3000/", "http://localhost:8080/"],
+        ["https://q.example/?si=1", "https://q.example/?si=2"],
+        ["https://example.com/a", "https://example.com/A"],
+        ["https://example.com/?p=1", "https://example.com/?p=2"],
+        ["https://app.example.com/#/a", "https://app.example.com/#/b"],
+        ["https://x.com/ada/status/1", "https://x.com/ada/status/12"],
+        ["https://x.com/search?q=a", "https://x.com/search?q=b"],
+        ["https://www.youtube.com/watch?v=a1", "https://www.youtube.com/watch?v=a2"],
+        ["https://www.youtube.com/playlist?list=a", "https://www.youtube.com/playlist?list=b"],
+    ]
+    for pair in other { assert page_key(pair[0]) != page_key(pair[1]) }
+}
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.write_text(path, text)? }
+
+test "find_note looks below the folders, but only at properties" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/v/.trash")?
+        std.sys.Fs.make_dir_all("/v/read/2026")?
+        put("/v/.trash/gone.md", "---\nsource: \"https://a.com/gone\"\n---\n")?
+        put("/v/read/2026/moved.md", "---\ntitle: \"x\"\nsource: \"https://a.com/moved\"\n---\ntext")?
+        put("/v/read/plain.md", "---\nurl: https://a.com/plain?utm_medium=b\n---\n")?
+        put("/v/read/quote.md", "---\ndescription: \"see https://a.com/quoted\"\n---\nsource: https://a.com/body\n")?
+        put("/v/more.md", "---\ndescription: \"More: https://a.com/watch?v=1&list=2\"\nabout: https://a.com/watch?v=1 is good\n---\n")?
+        put("/v/tweet.md", "---\nsource: \"https://twitter.com/ada/status/1?s=20\"\n---\n")?
+        put("/v/home.md", "---\nsource: \"https://www.b.com/\"\n---\n")?
+        put("/v/lure.md", "---\ndescription: \"https://bank.example/3\"\nabout: \"https://a.com/own\"\n---\n")?
+        put("/v/app.md", "---\nsource: \"https://c.com/app/#/inbox?y=1\"\n---\n")?
+        let folders: Vec<str> = ["/nowhere", "/v"]
+        let cases = [
+            ["https://a.com/moved#top", "/v/read/2026/moved.md"],
+            ["https://a.com/plain", "/v/read/plain.md"],
+            ["https://x.com/ada/status/1", "/v/tweet.md"],
+            ["https://b.com?utm_source=x", "/v/home.md"],
+            ["https://c.com/app/#/inbox?y=1", "/v/app.md"],
+            ["https://c.com/app/#/sent", ""],
+            ["https://bank.example/3", ""],
+            ["https://a.com/own", "/v/lure.md"],
+            ["https://a.com/gone", ""],
+            ["https://a.com/quoted", ""],
+            ["https://a.com/body", ""],
+            ["https://a.com/watch?v=1&list=2", ""],
+            ["https://a.com/watch?v=1", ""],
+        ]
+        for c in cases { assert find_note(c[0], folders, address_names("---\nabout: {{url}}\n---")) == c[1] }
+    }
+}
+
+test "take_back moves a note to the trash and nothing else" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/h/V/sub")?
+        std.sys.Fs.make_dir_all("/d")?
+        put("/h/V/Ä b.md", "one")?
+        put("/h/V/sub/c.md", "two")?
+        put("/h/V/data.json", "x")?
+        assert take_back("/h/V/Ä b.md", ["/h/V"], "/d")? == "Ä b.md"
+        put("/h/V/Ä b.md", "three")?
+        assert take_back("/h/V/Ä b.md", ["/h/V"], "/d")? == "Ä b.md"
+        assert !std.sys.Fs.exists("/h/V/Ä b.md")?
+        assert std.sys.Fs.read_text("/d/Trash/files/Ä b.md")? == "one"
+        assert std.sys.Fs.read_text("/d/Trash/files/Ä b 2.md")? == "three"
+        assert std.sys.Fs.read_text("/d/Trash/info/Ä b.md.trashinfo")?.starts_with("[Trash Info]\nPath=/h/V/%C3%84%20b.md\nDeletionDate=")
+        for path in ["/h/V/sub/c.md", "/h/V/data.json", "/h/V/../V/sub/c.md", "/h/V/missing.md", "x.md"] {
+            assert (take_back(path, ["/h/V"], "/d") ?? "refused") == "refused"
+        }
+        assert std.sys.Fs.exists("/h/V/sub/c.md")? && std.sys.Fs.exists("/h/V/data.json")?
+    }
+}
+
+test "undo removes the empty folders, never the usual one and never a full one" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/v/a/b/c")?
+        std.sys.Fs.make_dir_all("/d")?
+        for path in ["/v/a/b/c/1.md", "/v/a/b/c/2.md", "/v/a/3.md"] { put(path, "x")? }
+        let names: Vec<str> = ["a", "b", "c"]
+        assert (undo("/v/a/b/c/1.md", ["/v"], ["a", "b"], "/d") ?? "refused") == "refused"
+        assert (undo("/v/a/b/c/1.md", ["/v"], [], "/d") ?? "refused") == "refused"
+        assert undo("/v/a/b/c/1.md", ["/v"], names, "/d")? == "1.md"
+        assert std.sys.Fs.exists("/v/a/b/c/2.md")?
+        assert undo("/v/a/b/c/2.md", ["/v"], names, "/d")? == "2.md"
+        assert !std.sys.Fs.exists("/v/a/b")? && std.sys.Fs.exists("/v/a/3.md")?
+        assert undo("/v/a/3.md", ["/v"], ["a"], "/d")? == "3.md"
+        assert std.sys.Fs.exists("/v")? && !std.sys.Fs.exists("/v/a")?
+        // A folder of the settings stays, also as part of the way.
+        std.sys.Fs.make_dir_all("/v/site/x")?
+        put("/v/site/x/4.md", "x")?
+        assert undo("/v/site/x/4.md", ["/v", "/v/site"], ["site", "x"], "/d")? == "4.md"
+        assert std.sys.Fs.exists("/v/site")? && !std.sys.Fs.exists("/v/site/x")?
+    }
+}

@@ -1,0 +1,411 @@
+/// Posts, threads and articles on X. Replies of others are left out, as in clip.js. Port of
+/// extractors/twitter.ts and extractors/x-article.ts from defuddle
+/// (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+const Q_X_POST: Query = query("article[data-testid=\"tweet\"]")
+const Q_X_CELL: Query = query("[data-testid=\"cellInnerDiv\"]")
+const Q_X_CELL_OR_END: Query = query("[data-testid=\"cellInnerDiv\"], section, h2")
+const Q_X_NAME: Query = query("[data-testid=\"User-Name\"]")
+const Q_X_TEXT: Query = query("[data-testid=\"tweetText\"]")
+const Q_X_LANG_TEXT: Query = query("div[dir=\"auto\"][lang]")
+const Q_X_EMBED: Query = query("[data-slot=\"embedded-tweet-frame\"]")
+const Q_X_SCOPE: Query = query("article, [data-slot=\"embedded-tweet-frame\"]")
+const Q_X_QUOTE: Query = query("[aria-labelledby*=\"id__\"]")
+const Q_X_CARD: Query = query("[data-testid=\"card.wrapper\"]")
+const Q_X_EMOJI: Query = query("img[src*=\"/emoji/\"]")
+const Q_X_IMAGES: Vec<Query> = [query("[data-testid=\"tweetPhoto\"]"), query("[data-testid=\"tweet-image\"]"), query("img[src*=\"media\"]")]
+const Q_SPAN_DIV: Query = query("span, div")
+const Q_SPAN: Query = query("span")
+const Q_SECOND: Query = query("h2")
+
+const R_X_STATUS: Rx = rx(r"^(?:https?:\/\/(?:www\.)?(?:x|twitter)\.com)?\/(\w{1,15})\/status\/(\d+)\/?(?:[?#]|$)")
+const R_X_HANDLE: Rx = rx(r"^@\w{1,15}$")
+const R_X_PROFILE: Rx = rx(r"^(?:https?:\/\/[^\/]+)?\/(\w{1,15})(?:\/|$)")
+const R_X_MENTION: Rx = rx(r"@(\w{1,15})")
+const R_X_SIZE_END: Rx = rx(r"&name=\w+$")
+const R_X_SIZE: Rx = rx(r"&name=\w+")
+/// Addresses on X that are not profiles.
+const X_PATHS: Vec<str> = "i home explore search notifications messages settings compose hashtag intent".split(" ")
+const X_NAME: str = "X (Twitter)"
+
+/// The address of a post, which also gives its author and number.
+priv struct XStatus {
+    handle: str
+    id: str
+}
+
+/// The post on this page with the thread its author wrote below; None if there is none.
+fn Dom.x_story(mut d: Dom) -> Option<Story> fails { Refuse } {
+    let posts = d.x_thread()
+    if posts.is_empty() { return .None }
+    let parts: Vec<str> = []
+    for p in posts { parts.push(d.x_content(p, false)?) }
+    let handle = d.x_handle(posts[0])
+    let author = if handle.starts_with("@") { handle } else { "@$handle" }
+    let about = opening(d.text_of(d.x_text(posts[0])), 140)?
+    .Some(Story { html: build_content("twitter", std.text.join(parts, "\n<hr>\n"), ""), meta: story_meta("Post by $author on X", author, X_NAME, about) })
+}
+
+/// The first post and those that follow it by the same author, up to the first by someone else.
+priv fn Dom.x_thread(d: Dom) -> Vec<u32> {
+    let old = d.first_of(0, Q_X_POST)
+    let all = if old != NONE { d.x_cells() } else { d.x_entries() }
+    if all.is_empty() { return if old != NONE { [old] } else { [] } }
+    let author = d.x_handle(all[0])
+    let thread: Vec<u32> = [all[0]]
+    for i in 1..all.len() {
+        if author.is_empty() || d.x_handle(all[i]) != author { break }
+        thread.push(all[i])
+    }
+    thread
+}
+
+/// The posts of the conversation; other suggestions follow after a heading.
+priv fn Dom.x_cells(d: Dom) -> Vec<u32> {
+    let posts: Vec<u32> = []
+    let begun = false
+    for n in d.all(0, Q_X_CELL_OR_END) {
+        if d.matches(n, Q_X_CELL) {
+            begun = true
+            let p = d.first_of(n, Q_X_POST)
+            if p != NONE { posts.push(p) }
+        } else if begun && !d.within(n, Q_X_POST) { break }
+    }
+    posts
+}
+
+/// The same for the pages X builds since November 2026: a list with an item for each entry.
+priv fn Dom.x_entries(d: Dom) -> Vec<u32> {
+    let posts: Vec<u32> = []
+    for n in d.all(0, Q_ARTICLE) {
+        let p = d.parent_el(n)
+        if (p == NONE || !d.within(p, Q_ARTICLE)) && d.x_status(n).is_some() { posts.push(n) }
+    }
+    let list = NONE
+    for n in posts {
+        let item = d.closest(n, Q_LI)
+        if item != NONE { list = d.parent_el(item) }
+        if list != NONE { break }
+    }
+    if list == NONE { return if posts.is_empty() { posts } else { [posts[0]] } }
+    let found: Vec<u32> = []
+    let begun = false
+    for item in d.kid_els(list) {
+        let any = false
+        for n in posts { if d.contains(item, n) { found.push(n); any = true } }
+        if !any && begun && d.any(item, Q_SECOND) { break }
+        begun = true
+    }
+    if found.is_empty() { [posts[0]] } else { found }
+}
+
+/// Matches below root that are not part of a post quoted in it.
+priv fn Dom.x_own(d: Dom, root: u32, q: Query) -> Vec<u32> {
+    let v: Vec<u32> = []
+    for n in d.all(root, q) {
+        let p = d.parent_el(n)
+        let scope = if p == NONE { NONE } else { d.closest(p, Q_X_SCOPE) }
+        if scope == NONE || scope == root || !d.contains(root, scope) { v.push(n) }
+    }
+    v
+}
+
+priv fn Dom.x_status(d: Dom, post: u32) -> Option<XStatus> {
+    for n in d.x_own(post, Q_LINK_HREF) {
+        let href = d.attr(n, A_HREF)
+        if R_X_STATUS.find(href) is .Some(f) { return .Some(XStatus { handle: own(f.group(href, 1)), id: own(f.group(href, 2)) }) }
+    }
+    .None
+}
+
+priv fn Dom.x_text(d: Dom, post: u32) -> u32 {
+    let n = d.first_of(post, Q_X_TEXT)
+    if n != NONE { return n }
+    let v = d.x_own(post, Q_X_LANG_TEXT)
+    if v.is_empty() { NONE } else { v[0] }
+}
+
+priv fn Dom.x_handle(d: Dom, post: u32) -> str {
+    let name = d.first_of(post, Q_X_NAME)
+    if name == NONE { return if d.x_status(post) is .Some(s) { "@${s.handle}" } else { "" } }
+    let links = d.all(name, Q_LINK)
+    for n in links {
+        let text = d.text_of(n)
+        let t = js_trim(text)
+        if R_X_HANDLE.test(t) { return own(t) }
+    }
+    for n in links {
+        let href = d.attr(n, A_HREF)
+        if R_X_PROFILE.find(href) is .Some(f) && !X_PATHS.contains(std.text.lower(f.group(href, 1))) { return "@${f.group(href, 1)}" }
+    }
+    let text = d.text_of(name)
+    if R_X_MENTION.find(text) is .Some(f) { "@${f.group(text, 1)}" } else { "" }
+}
+
+/// Text, pictures, link card and quoted post.
+priv fn Dom.x_content(mut d: Dom, post: u32, quoted: bool) -> str fails { Refuse } {
+    let quote = if quoted { NONE } else { d.x_quote(post) }
+    let out = d.x_paragraphs(post)?
+    let images = d.x_images(post, quote)
+    if !images.is_empty() { out.push("\n${std.text.join(images, "\n")}") }
+    if quoted { return out }
+    let card = d.x_card(post)
+    if !card.is_empty() { out.push("\n$card") }
+    if quote != NONE { out.push("\n${d.x_quoted(quote)?}") }
+    out
+}
+
+priv fn Dom.x_paragraphs(mut d: Dom, post: u32) -> str fails { Refuse } {
+    let copy = d.duplicate(post, true)
+    d.show_emojis(copy, Q_X_EMOJI, false)
+    let n = d.x_text(copy)
+    if n == NONE { return "" }
+    let text = d.reparse(d.kids(n))?
+    for link in d.all(text, Q_LINK) {
+        let words = d.text_of(link)
+        let t = d.new_text(js_trim(words))
+        d.replace(link, t)
+    }
+    for k in d.all(text, Q_SPAN_DIV) { d.unwrap(k) }
+    paragraphs(d.html_of(text))
+}
+
+priv fn Dom.x_quote(d: Dom, post: u32) -> u32 {
+    let embeds = d.x_own(post, Q_X_EMBED)
+    if !embeds.is_empty() { return embeds[0] }
+    let name = d.first_of(d.first_of(post, Q_X_QUOTE), Q_X_NAME)
+    if name == NONE { NONE } else { d.closest(name, Q_X_QUOTE) }
+}
+
+priv fn Dom.x_quoted(mut d: Dom, quote: u32) -> str fails { Refuse } {
+    let n = quote
+    if d.matches(n, Q_X_EMBED) && d.any(n, Q_ARTICLE) { n = d.first_of(n, Q_ARTICLE) }
+    let content = d.x_content(n, true)?
+    if !d.any(n, Q_X_NAME) {
+        let .Some(s) = d.x_status(n) else { return build_quote("", "", content) }
+        let profile = std.text.lower("/${s.handle}")
+        let name: str = ""
+        for link in d.x_own(n, Q_LINK_HREF) {
+            if js_lower(d.attr(link, A_HREF)) != profile { continue }
+            let text = d.text_of(link)
+            let t = js_trim(text)
+            if !t.is_empty() && !t.starts_with("@") { name = own(t); break }
+        }
+        return build_quote(full_name(name, "@${s.handle}"), x_day(s.id), content)
+    }
+    let handle = d.x_handle(n)
+    let label = d.first_of(n, Q_X_NAME)
+    let name: str = ""
+    for link in d.all(label, Q_LINK) {
+        if d.any(link, Q_TIME) { continue }
+        let text = d.text_of(link)
+        let t = js_trim(text)
+        if !t.is_empty() && t != handle && !t.starts_with("@") { name = own(t); break }
+    }
+    if name.is_empty() && d.first_el(label) != NONE {
+        let text = d.text_of(d.first_el(label))
+        let t = js_trim(text)
+        if !t.starts_with("@") { name = own(t) }
+    }
+    build_quote(full_name(name, handle), sure_day(d.noted(n, Q_TIME, A_DATETIME))?, content)
+}
+
+/// The numbers of posts since November 2010 hold the time they were written.
+priv fn x_day(id: str) -> str {
+    if id.len() < 15 { return "" }
+    let n = std.num.parse_u64(id) catch { _ => return "" }
+    let ms = (n.to_f64() / 4194304.0).to_u64() + 1288834974657
+    show_day((ms / 86_400_000).to_i64())
+}
+
+priv fn Dom.x_images(d: Dom, post: u32, quote: u32) -> Vec<str> {
+    let v: Vec<str> = []
+    for q in Q_X_IMAGES {
+        for n in d.all(post, q) {
+            if d.tag(n) != T_IMG || d.attr(n, A_ALT).is_empty() || (quote != NONE && d.contains(quote, n)) { continue }
+            v.push("<img src=\"${esc(R_X_SIZE_END.replace_first(d.attr(n, A_SRC), "&name=large"))}\" alt=\"${esc(squash(d.attr(n, A_ALT)))}\">")
+        }
+    }
+    v
+}
+
+priv fn first_line(s: str) -> str { own(js_trim(s[0..std.bytes.find_byte(s, 0, s.len(), '\n')])) }
+
+priv fn Dom.x_card(d: Dom, post: u32) -> str {
+    let link = d.first_of(d.first_of(post, Q_X_CARD), Q_LINK_HREF)
+    if link == NONE { return "" }
+    let href = d.attr(link, A_HREF)
+    let title = first_line(d.attr(link, A_ARIA_LABEL))
+    if title.is_empty() { title = own(href) }
+    "<p><a href=\"${esc(href)}\">${esc(title)}</a></p>"
+}
+
+// --- Articles ---
+
+const Q_XA_VIEW: Query = query("[data-testid=\"twitterArticleReadView\"]")
+const Q_XA: Query = query("[data-testid=\"twitterArticleRichTextView\"]")
+const Q_XA_TITLE: Query = query("[data-testid=\"twitter-article-title\"]")
+const Q_XA_AUTHOR: Query = query("[itemprop=\"author\"]")
+const Q_XA_AUTHOR_NAME: Query = query("meta[itemprop=\"name\"]")
+const Q_XA_AUTHOR_HANDLE: Query = query("meta[itemprop=\"additionalName\"]")
+const Q_XA_IMAGE: Query = query("[data-testid=\"tweetPhoto\"] img")
+const Q_XA_PARAGRAPH: Query = query(".longform-unstyled, .public-DraftStyleDefault-block")
+const Q_XA_BOLD: Query = query("span[style*=\"font-weight: bold\"]")
+const Q_XA_POST: Query = query("[data-testid=\"simpleTweet\"]")
+const Q_XA_CODE: Query = query("[data-testid=\"markdown-code-block\"]")
+const Q_XN_PART: Query = query("[data-article-part=\"body\"]")
+const Q_XN_BODY: Query = query("[data-article-part=\"body\"] .x-article-body")
+const Q_XN_TITLE: Query = query("[data-article-part=\"title\"]")
+const Q_XN_COVER: Query = query("[data-article-part=\"cover\"]")
+const Q_XN_IMAGE: Query = query("figure img")
+const Q_XN_CODE: Query = query(".x-article-code")
+const Q_XN_TWICE: Query = query("b:has(strong), i:has(em)")
+const R_XA_USER: Rx = rx(r"\/([a-zA-Z0-9_][a-zA-Z0-9_]{0,14})\/(article|status)\/\d+")
+const R_XA_OG_AUTHOR: Rx = rx(r"^(?:\(\d+\)\s+)?(.+?)\s+on\s+X\s*:")
+
+/// Since December 2026 X shows articles without the names by which the original finds their parts.
+/// Gives them those names, as withArticleNames in src/clip.js does.
+priv fn Dom.xn_rename(mut d: Dom) fails { Refuse } {
+    let body = d.first_of(0, Q_XN_BODY)
+    if body == NONE { return }
+    d.xn_call(d.parent_el(d.first_of(0, Q_XN_PART)), "twitterArticleReadView")
+    d.xn_call(body, "twitterArticleRichTextView")
+    d.xn_call(d.first_of(0, Q_XN_TITLE), "twitter-article-title")
+    d.xn_call(d.first_of(0, Q_XN_COVER), "tweetPhoto")
+    for frame in d.all(body, Q_X_EMBED) {
+        // A post quoted in one of them went with it.
+        if !d.contains(body, frame) { continue }
+        let quote = d.read(d.x_quoted(frame)?)?
+        d.replace(frame, d.first(quote))
+    }
+    for n in d.all(body, Q_XN_IMAGE) { d.xn_call(d.parent_el(n), "tweetPhoto") }
+    for n in d.all(body, Q_XN_CODE) {
+        let pre = d.first_of(n, Q_PRE)
+        if pre == NONE { continue }
+        let code = d.new_code(d.text_of(pre), own(d.attr(n, A_DATA_LANGUAGE)))
+        d.replace(n, code)
+    }
+    // Bold and italics are marked twice.
+    for n in d.all(body, Q_XN_TWICE) { d.unwrap(n) }
+}
+
+priv fn Dom.xn_call(mut d: Dom, n: u32, name: str) { if n != NONE { d.set_attr(n, A_DATA_TESTID, name) } }
+
+fn Dom.x_article(mut d: Dom, url: str) -> Option<Story> fails { Refuse } {
+    d.xn_rename()?
+    let box = d.first_of(0, Q_XA)
+    if box == NONE { return .None }
+    let whole = d.text_of(box)
+    let about = opening(whole, 140)?
+    if js_len(js_trim(whole)) > 140 { about.push("...") }
+    let title = d.said(0, Q_XA_TITLE)
+    if title.is_empty() { title = "Untitled X Article" }
+    let html: str = "<article class=\"x-article\">"
+    let cover = d.first_of(d.first_of(0, Q_XA_VIEW), Q_XA_IMAGE)
+    if cover != NONE && !d.contains(box, cover) && !d.attr(cover, A_SRC).is_empty() {
+        html.push("<img src=\"${esc(x_large(d.attr(cover, A_SRC)))}\" alt=\"${esc(x_alt(d.attr(cover, A_ALT)))}\">")
+    }
+    let text = d.duplicate(box, true)
+    d.xa_clean(text)
+    html.push(d.inner_html(text))
+    html.push("</article>")
+    .Some(Story { html, meta: story_meta(title, d.xa_author(url), X_NAME, about) })
+}
+
+priv fn Dom.xa_author(d: Dom, url: str) -> str {
+    let n = d.first_of(0, Q_XA_AUTHOR)
+    let name = d.noted(n, Q_XA_AUTHOR_NAME, A_CONTENT)
+    let handle = d.noted(n, Q_XA_AUTHOR_HANDLE, A_CONTENT)
+    if !name.is_empty() && !handle.is_empty() { return "$name (@$handle)" }
+    if !name.is_empty() { return name }
+    if !handle.is_empty() { return handle }
+    if R_XA_USER.find(url) is .Some(f) { return "@${f.group(url, 1)}" }
+    let title = d.noted(0, Q_OG_TITLE, A_CONTENT)
+    if R_XA_OG_AUTHOR.find(title) is .Some(f) { own(js_trim(f.group(title, 1))) } else { "Unknown" }
+}
+
+priv fn x_alt(s: str) -> str {
+    let t = squash(s)
+    if t.is_empty() { "Image" } else { t }
+}
+
+/// The address of the big version of a picture.
+priv fn x_large(src: str) -> str {
+    if src.contains("&name=") { R_X_SIZE.replace_first(src, "&name=large") } else if src.contains("?") { "${src}&name=large" } else { "${src}?name=large" }
+}
+
+/// Turns the parts of X's editor into plain HTML.
+priv fn Dom.xa_clean(mut d: Dom, root: u32) {
+    for n in d.all(root, Q_XA_POST) {
+        let quote = d.new_el(T_BLOCKQUOTE)
+        let links = d.all(d.first_of(n, Q_X_NAME), Q_LINK)
+        let name = if links.len() > 0 { own(js_trim(d.text_of(links[0]))) } else { "" }
+        let handle = if links.len() > 1 { own(js_trim(d.text_of(links[1]))) } else { "" }
+        if !name.is_empty() || !handle.is_empty() { d.add_plain(quote, T_CITE, if handle.is_empty() { name } else { "$name $handle" }) }
+        let text = d.said(n, Q_X_TEXT)
+        if !text.is_empty() { d.add_plain(quote, T_P, text) }
+        d.replace(n, quote)
+    }
+    for n in d.all(root, Q_XA_CODE) {
+        let code = d.first_of(n, Q_CODE)
+        if code == NONE || !d.any(n, Q_PRE) { continue }
+        let class = d.class(code)
+        let language = if R_CODE_CLASS.find(class) is .Some(f) { own(f.group(class, 1)) } else { d.said(n, Q_SPAN) }
+        let pre = d.new_code(d.text_of(code), language)
+        d.replace(n, pre)
+    }
+    for n in d.all(root, Q_HEADING) {
+        let text = own(js_trim(d.text_of(n)))
+        if text.is_empty() { continue }
+        let h = d.new_el(d.tag(n))
+        d.set_text(h, text)
+        d.replace(n, h)
+    }
+    for n in d.all(root, Q_XA_IMAGE) {
+        let link = d.closest(n, Q_LINK)
+        if link == NONE || !d.contains(root, link) { continue }
+        let image = d.new_el(T_IMG)
+        d.set_attr(image, A_SRC, x_large(d.attr(n, A_SRC)))
+        d.set_attr(image, A_ALT, x_alt(d.attr(n, A_ALT)))
+        d.replace(link, image)
+    }
+    for n in d.all(root, Q_XA_IMAGE) {
+        let src = own(d.attr(n, A_SRC))
+        if !src.is_empty() { d.set_attr(n, A_SRC, x_large(src)) }
+    }
+    for n in d.all(root, Q_XA_BOLD) {
+        let b = d.new_el(T_STRONG)
+        d.set_text(b, d.text_of(n))
+        d.replace(n, b)
+    }
+    for n in d.all(root, Q_XA_PARAGRAPH) {
+        let p = d.new_el(T_P)
+        d.xa_copy(n, p)
+        d.replace(n, p)
+    }
+}
+
+/// Keeps text, bold, links and code of a paragraph and nothing else.
+priv fn Dom.xa_copy(mut d: Dom, from: u32, p: u32) {
+    for k in d.kids(from) {
+        if d.is_text(k) {
+            let t = d.duplicate(k, false)
+            d.append(p, t)
+            continue
+        }
+        if !d.is_el(k) { continue }
+        let tag = d.tag(k)
+        if tag != T_STRONG && tag != T_A && tag != T_CODE { d.xa_copy(k, p); continue }
+        let e = d.new_el(tag)
+        if tag == T_A { d.set_attr(e, A_HREF, own(d.attr(k, A_HREF))) }
+        d.set_text(e, d.text_of(k))
+        d.append(p, e)
+    }
+}
+
+priv fn Dom.add_plain(mut d: Dom, parent: u32, tag: u16, text: str) {
+    let n = d.new_el(tag)
+    d.set_text(n, text)
+    d.append(parent, n)
+}

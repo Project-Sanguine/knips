@@ -1,0 +1,613 @@
+/// What a page says about itself: title, author, date and so on. Port of metadata.ts and
+/// _collectMetaTags from defuddle (MIT, Copyright (c) 2025 Steph Ango).
+namespace knips
+
+pub struct Meta {
+    pub title: str
+    pub author: str
+    pub published: str
+    pub description: str
+    pub site: str
+    pub image: str
+    pub language: str
+}
+
+pub struct Facts {
+    pub meta: Meta
+    /// The article text from the page's schema.org data, empty if there is none.
+    pub schema_text: str
+}
+
+/// Whether the page describes a much longer text than one of so many words.
+fn Facts.outweighs(f: Facts, words: u64) -> bool { !f.schema_text.is_empty() && count_html_words(f.schema_text).to_f64() > words.to_f64() * 1.5 }
+
+/// Where a value may be written: name or property of a meta tag, or a path in the schema.org data.
+@derive(Copy, Eq)
+priv enum MetaAt { Name, Prop, Data }
+
+/// The elements the rules ask for, collected in one walk through the page.
+priv struct MetaSource {
+    metas: Vec<u32>
+    times: Vec<u32>
+    title: u32
+    h1: u32
+    abbr: u32
+    ld: Ld
+}
+
+const META_AUTHOR: Vec<(MetaAt, str)> = [(.Name, "sailthru.author"), (.Prop, "article:author"), (.Prop, "author"), (.Name, "author"), (.Name, "byl"), (.Name, "authorList")]
+const META_SITE: Vec<(MetaAt, str)> = [(.Data, "publisher.name"), (.Prop, "og:site_name"), (.Name, "og:site_name"), (.Data, "WebSite.name"), (.Data, "sourceOrganization.name"), (.Name, "copyright"), (.Data, "copyrightHolder.name"), (.Data, "isPartOf.name"), (.Name, "application-name")]
+const META_TITLE: Vec<(MetaAt, str)> = [(.Prop, "og:title"), (.Name, "twitter:title"), (.Data, "headline"), (.Name, "title"), (.Name, "sailthru.title")]
+const META_ABOUT: Vec<(MetaAt, str)> = [(.Name, "description"), (.Prop, "description"), (.Prop, "og:description"), (.Data, "description"), (.Name, "twitter:description"), (.Name, "sailthru.description")]
+const META_IMAGE: Vec<(MetaAt, str)> = [(.Prop, "og:image"), (.Name, "twitter:image"), (.Data, "image.url"), (.Name, "sailthru.image.full")]
+const META_DATE: Vec<(MetaAt, str)> = [(.Data, "datePublished"), (.Name, "publishDate"), (.Prop, "article:published_time")]
+
+const META_WANTED: Names = names("meta time title h1 script abbr")
+const META_UNSEEN: Names = names("script style noscript")
+
+const Q_META_DATA: Query = query("script[type=\"application/ld+json\"]")
+const Q_META_LANG: Query = query("meta[http-equiv=\"Content-Language\" i]")
+/// Where pages mark their authors, the surest first.
+const Q_META_AUTHORS: Vec<Query> = [query("a[rel~=\"author\"], address[rel~=\"author\"]"), query("[itemprop=\"author\"]"), query(".author"), query("[href*=\"/author/\"]"), query(".authors a")]
+const Q_META_BYLINE: Query = query("p, span, address")
+const Q_META_ABBR: Query = query("abbr[itemprop=\"datePublished\"]")
+const Q_META_NAME: Query = query("span, a, p")
+
+const R_META_PATH: Rx = rx(r"^#[a-zA-Z_$][\w$]*(\.[\w$]+)+$")
+const R_META_BY: Rx = rx(r"^by\s+", "i")
+const R_META_URL: Rx = rx(r"\(?\s*https?:\/\/\S+\s*\)?", "i")
+const R_META_AND: Rx = rx(r",?\s+and\s+", "i")
+const R_META_TAIL: Rx = rx(r"\s*[-–—|]\s*$")
+const R_META_COMMA: Rx = rx(r"(.*),\s(.*)")
+const R_META_BYLINE: Rx = rx(r"^By\s+([A-Z].+)$", "i")
+const R_META_SEPARATOR: Rx = rx(r"\s+[|\-–—/·]\s+")
+const R_META_STRONG: Rx = rx(r"\s+([|/·])\s+")
+const R_META_DASH: Rx = rx(r"\s+[-–—]\s+")
+const R_META_DAY_FIRST: Rx = rx(r"\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b", "i")
+const R_META_MONTH_FIRST: Rx = rx(r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b", "i")
+const META_MONTHS: Vec<str> = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ")
+
+fn read_facts(d: Dom, page: Page) -> Facts fails { Refuse } {
+    // The script then guesses the address from the page; that never happens in a normal tab.
+    if page.url.is_empty() || page.url == "about:blank" { fail Refuse { why: "page without address" } }
+    let s = meta_source(d)?
+    let url: Option<std.url.Url> = (try std.url.parse(page.url)).ok()
+    let host: str = match url {
+        .Some(u) => if u.host.starts_with("www.") { own(u.host[4..]) } else { own(u.host) }
+        .None => ""
+    }
+    let named = s.first_of(d, META_SITE)?
+    if count_words(named) > 6 { named = "" }
+    let (title, found) = meta_title(s.best_title(d, host, named)?, named)
+    let author = s.author(d)?
+    let site = if !named.is_empty() { named } else if !found.is_empty() { found } else if !author.is_empty() && !author.contains(",") { own(author) } else { host }
+    let meta = Meta {
+        title, author, site, published: s.published(d, url)?, description: s.first_of(d, META_ABOUT)?, image: s.image(d)?, language: s.language(d)?
+    }
+    Facts { meta, schema_text: s.ld.article()? }
+}
+
+// --- Sources ---
+
+priv fn meta_source(d: Dom) -> MetaSource fails { Refuse } {
+    let metas: Vec<u32> = []
+    let times: Vec<u32> = []
+    let scripts: Vec<u32> = []
+    let title: u32 = NONE
+    let h1: u32 = NONE
+    let abbr: u32 = NONE
+    let k = d.step(0, 0)
+    while k != NONE {
+        let x = d.at(k)
+        if x.kind == .Element && META_WANTED.has(x.tag) {
+            if x.tag == T_META { metas.push(k) }
+            if x.tag == T_TIME { times.push(k) }
+            if x.tag == T_TITLE && title == NONE { title = k }
+            if x.tag == T_H1 && h1 == NONE { h1 = k }
+            if d.matches(k, Q_META_DATA) { scripts.push(k) }
+            if abbr == NONE && d.matches(k, Q_META_ABBR) { abbr = k }
+        }
+        k = d.step(0, k)
+    }
+    MetaSource { metas, times, title, h1, abbr, ld: ld_read(d, scripts)? }
+}
+
+/// The meta tags with this name or property. One without content does not count.
+priv fn MetaSource.tagged(s: MetaSource, d: Dom, at: MetaAt, key: str, first: bool) -> Vec<str> fails { Refuse } {
+    let v: Vec<str> = []
+    let name = if at == .Name { A_NAME } else { A_PROPERTY }
+    for n in s.metas {
+        if !same(d.attr(n, name), key, true) || d.attr(n, A_CONTENT).is_empty() { continue }
+        v.push(own(js_trim(ld_decode(d.attr(n, A_CONTENT))?)))
+        if first { break }
+    }
+    v
+}
+
+priv fn MetaSource.get(s: MetaSource, d: Dom, at: MetaAt, key: str) -> str fails { Refuse } {
+    if at == .Data { return s.ld.get(key)? }
+    // Only the first tag counts, even if it is blank.
+    s.tagged(d, at, key, true)?.get_cloned(0) ?? ""
+}
+
+/// The first usable value from these places.
+priv fn MetaSource.first_of(s: MetaSource, d: Dom, places: Vec<(MetaAt, str)>) -> str fails { Refuse } {
+    for p in places {
+        let v = s.get(d, p.0, p.1)?
+        if !meta_placeholder(v) { return v }
+    }
+    ""
+}
+
+/// Nothing, a leftover from a template such as "{{title}}", or only punctuation.
+fn meta_placeholder(s: str) -> bool {
+    if s.is_empty() || s.contains("{") || s.contains("}") { return true }
+    if s.byte(0) == '#' && R_META_PATH.test(s) { return true }
+    for c in std.bytes.of_str(s) { if std.text.is_ascii_alnum(c) { return false } }
+    for c in s.chars() {
+        // Letters in circles count as symbols.
+        if (c >= 0x24b6 && c <= 0x24e9) || (c >= 0x1f130 && c <= 0x1f189) { continue }
+        if std.text.is_alphanumeric(std.text.Char(c)) { return false }
+    }
+    true
+}
+
+priv fn MetaSource.image(s: MetaSource, d: Dom) -> str fails { Refuse } {
+    for p in META_IMAGE {
+        let v = s.get(d, p.0, p.1)?
+        if !v.is_empty() { return v }
+    }
+    ""
+}
+
+priv fn MetaSource.language(s: MetaSource, d: Dom) -> str fails { Refuse } {
+    let v: str = if d.root == 0 { "" } else { own(js_trim(d.attr(d.root, A_LANG))) }
+    if v.is_empty() { v = s.get(d, .Name, "content-language")? }
+    if v.is_empty() { v = s.get(d, .Prop, "og:locale")? }
+    if v.is_empty() {
+        for n in s.metas { if d.matches(n, Q_META_LANG) { v = own(js_trim(d.attr(n, A_CONTENT))); break } }
+    }
+    if v.is_empty() { v = s.ld.get("inLanguage")? }
+    v.replace("_", "-")
+}
+
+// --- Title ---
+
+/// The first title that is more than the name of the site or its author.
+priv fn MetaSource.best_title(s: MetaSource, d: Dom, host: str, site: str) -> str fails { Refuse } {
+    let writer = s.get(d, .Prop, "author")?
+    if writer.is_empty() { writer = s.get(d, .Name, "author")? }
+    writer = js_lower(js_trim(writer))
+    let site_low = js_lower(js_trim(site))
+    let host_name = meta_letters(js_lower(if host.contains(".") { own(host[0..std.text.rfind(host, ".") ?? 0]) } else { own(host) }))
+    // A name ending in a dot has no last part to cut off.
+    if host.ends_with(".") { host_name = meta_letters(js_lower(host)) }
+    let first: str = ""
+    for i in 0..META_TITLE.len() + 2 {
+        let v: str = ""
+        if i < META_TITLE.len() { v = s.get(d, META_TITLE[i].0, META_TITLE[i].1)? } else {
+            let n = if i == META_TITLE.len() { s.title } else { s.h1 }
+            if n != NONE { v = own(js_trim(d.text_of(n))) }
+        }
+        if meta_placeholder(v) { continue }
+        let low = js_lower(js_trim(v))
+        let known = (!writer.is_empty() && low == writer) || (!site_low.is_empty() && low == site_low) || (!host_name.is_empty() && meta_letters(low) == host_name)
+        if !known { return v }
+        if first.is_empty() { first = v }
+    }
+    first
+}
+
+priv fn meta_letters(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for c in std.bytes.of_str(s) { if (c >= 'a' && c <= 'z') || std.text.is_ascii_digit(c) { out.push_byte(c) } }
+    out.to_str() ?? ""
+}
+
+/// Cuts the site's name off a title; also returns the name that was found.
+fn meta_title(title: str, site: str) -> (str, str) {
+    if title.is_empty() { return ("", "") }
+    let site_low = js_lower(site)
+    if !site.is_empty() && site_low != js_lower(title) && count_words(site) <= 6 {
+        if meta_without_site(title, site) is .Some(rest) { return (rest, own(site)) }
+        // The title may use a short form, such as "MDN" for "MDN Web Docs".
+        let gaps = meta_matches(R_META_SEPARATOR, title)
+        if gaps.len() > 0 {
+            let last = gaps[gaps.len() - 1]
+            let tail = js_lower(js_trim(title[last.1..]))
+            if !tail.is_empty() && site_low.contains(tail) {
+                // Short parts before it are categories: "CORS - HTTP | MDN".
+                let cut = last.0
+                let i = gaps.len() - 1
+                while i > 0 {
+                    i -= 1
+                    // Neighbours can touch, never overlap.
+                    if count_words(js_trim(title[gaps[i].1..cut])) > 3 { break }
+                    cut = gaps[i].0
+                }
+                return (own(js_trim(title[0..cut])), own(site))
+            }
+            let head = js_lower(js_trim(title[0..gaps[0].0]))
+            if !head.is_empty() && site_low.contains(head) {
+                let cut = gaps[0].1
+                for i in 1..gaps.len() {
+                    if count_words(js_trim(title[cut..gaps[i].0])) > 3 { break }
+                    cut = gaps[i].1
+                }
+                return (own(js_trim(title[cut..])), own(site))
+            }
+        }
+    }
+    // Without a known name: a short part at the end of a longer title is probably the site.
+    let strong = meta_matches(R_META_STRONG, title)
+    if strong.len() > 0 {
+        let last = strong[strong.len() - 1]
+        let (before, after) = (js_trim(title[0..last.0]), js_trim(title[last.1..]))
+        if meta_site_like(before, after) { return (own(before), own(after)) }
+        let head = js_trim(title[0..strong[0].0])
+        let rest = js_trim(title[strong[0].1..])
+        if meta_site_like(rest, head) { return (own(rest), own(head)) }
+    }
+    let dashes = meta_matches(R_META_DASH, title)
+    if dashes.len() > 0 {
+        let last = dashes[dashes.len() - 1]
+        let before = js_trim(title[0..last.0])
+        let after = js_trim(title[last.1..])
+        let words = count_words(after)
+        if words <= 2 && count_words(before) >= 2 && count_words(before) > words { return (own(before), own(after)) }
+    }
+    (own(js_trim(title)), "")
+}
+
+priv fn meta_site_like(title: str, site: str) -> bool {
+    let words = count_words(site)
+    words <= 3 && count_words(title) >= 2 && count_words(title) >= words * 2
+}
+
+priv fn meta_matches(r: Rx, s: str) -> Vec<(u64, u64)> {
+    let v: Vec<(u64, u64)> = []
+    let at: u64 = 0
+    while r.find(s, at) is .Some(f) { v.push((f.from, f.to)); at = f.to }
+    v
+}
+
+/// The title without "| Site" at its end or "Site |" at its start, ignoring case.
+priv fn meta_without_site(title: str, site: str) -> Option<str> {
+    let at: u64 = 0
+    while at < title.len() {
+        let size = meta_separator(title, at)
+        if size == 0 { at += std.text.decode_char(title, at).len; continue }
+        let from = at + size
+        loop {
+            if meta_site_ends(title, from, site) is .Some(to) && is_blank(title[to..]) { return .Some(own(js_trim(title[0..trim_to(title[0..at], 0)]))) }
+            // The name itself may start with white space, so try every place.
+            if from >= title.len() || !js_space(scalar(title, from)) { break }
+            from += std.text.decode_char(title, from).len
+            continue()
+        }
+        at += size
+    }
+    let from: u64 = 0
+    loop {
+        if meta_site_ends(title, from, site) is .Some(to) {
+            let next = to + trim_from(title[to..])
+            let size = meta_separator(title, next)
+            if size > 0 { return .Some(own(js_trim(title[next + size..]))) }
+        }
+        if from >= title.len() || !js_space(scalar(title, from)) { return .None }
+        from += std.text.decode_char(title, from).len
+        continue()
+    }
+}
+
+/// How long the separator at this place is, 0 if there is none.
+priv fn meta_separator(s: str, at: u64) -> u64 {
+    if at >= s.len() { return 0 }
+    match scalar(s, at) {
+        '|' | '-' | '/' => 1
+        0xb7 => 2
+        0x2013 | 0x2014 => 3
+        _ => 0
+    }
+}
+
+/// Where the site's name ends if it stands at this place.
+priv fn meta_site_ends(title: str, at: u64, site: str) -> Option<u64> {
+    let i = at
+    for c in site.chars() {
+        if i >= title.len() { return .None }
+        let x = std.text.decode_char(title, i)
+        if x.c != c && meta_fold(x.c) != meta_fold(c) { return .None }
+        i += x.len
+    }
+    .Some(i)
+}
+
+/// The form in which patterns with the flag i compare a character.
+priv fn meta_fold(c: u32) -> u32 {
+    if c < 128 { return std.text.ascii_upper(c.to_u8()).to_u32() }
+    // Not beyond 16 bits, and not where the capital has two characters or is ASCII.
+    if c > 0xffff || (c >= 0x1f80 && c <= 0x1faf) || c == 0x1fb3 || c == 0x1fc3 || c == 0x1ff3 { return c }
+    let one: str = std.text.from_scalar(c)
+    let up = scalar(std.text.upper(one), 0)
+    if up < 128 { c } else { up }
+}
+
+// --- Author ---
+
+priv fn MetaSource.author(s: MetaSource, d: Dom) -> str fails { Refuse } {
+    let named = s.first_of(d, META_AUTHOR)?
+    if !named.is_empty() {
+        let v = meta_clean_author(named)
+        if !v.is_empty() { return v }
+    }
+    let cited = s.tagged(d, .Name, "citation_author", false)?.filter { x => !meta_placeholder(x) }
+    if cited.is_empty() { cited = s.tagged(d, .Prop, "dc.creator", false)?.filter { x => !meta_placeholder(x) } }
+    if cited.len() > 0 { return std.text.join(cited.map { x => meta_first_name_first(x) }, ", ") }
+    let data = s.ld.get("author.name")?
+    if data.is_empty() { data = s.ld.get("author.[].name")? }
+    let names: Vec<str> = []
+    for part in data.split(",") { meta_add(mut names, own(js_trim(part))) }
+    if names.len() > 0 { return meta_join_ten(names) }
+    let seen = meta_authors_shown(d)
+    if !seen.is_empty() { return seen }
+    meta_author_near_title(d, s.h1)
+}
+
+priv fn meta_clean_author(s: str) -> str {
+    let t = R_META_BY.replace_first(s, "")
+    if t.contains("://") { t = R_META_URL.replace_all(t, "") }
+    t = R_META_TAIL.replace_first(R_META_AND.replace_all(t, ", "), "")
+    own(js_trim(t))
+}
+
+/// "Curie, Marie" becomes "Marie Curie".
+priv fn meta_first_name_first(s: str) -> str {
+    if s.contains(",") && R_META_COMMA.find(s) is .Some(f) { return "${f.group(s, 2)} ${f.group(s, 1)}" }
+    own(js_trim(s))
+}
+
+priv fn meta_add(mut names: Vec<str>, name: str) { if !meta_placeholder(name) && !names.contains(name) { names.push(own(name)) } }
+
+priv fn meta_join_ten(names: Vec<str>) -> str { std.text.join(if names.len() > 10 { names.slice(0, 10) } else { names.clone() }, ", ") }
+
+/// Authors the page marks in its content.
+priv fn meta_authors_shown(d: Dom) -> str {
+    let found: Vec<Vec<u32>> = [[], [], [], [], []]
+    let k = d.step(0, 0)
+    while k != NONE {
+        // All of these need an attribute, except the links in a list.
+        let x = d.at(k)
+        if x.kind == .Element && (x.has != 0 || x.tag == T_A) { for i in 0..5 { if d.matches(k, Q_META_AUTHORS[i]) { found[i].push(k) } } }
+        k = d.step(0, k)
+    }
+    let linked = found[0].clone()
+    if linked.len() > 0 && linked.len() <= 3 {
+        let names: Vec<str> = []
+        for n in linked {
+            let name = d.meta_text(n)
+            if js_len(name) < 100 && !meta_label(name) { meta_add(mut names, name) }
+        }
+        if names.len() > 0 { return std.text.join(names, ", ") }
+    }
+    let names: Vec<str> = []
+    // Many matches are comments or lists of people, except with the exact mark.
+    for i in 1..5 {
+        if i > 1 && found[i].len() > 3 { continue }
+        for n in found[i] {
+            for part in d.meta_name(n).split(",") {
+                let name = squash(part)
+                if !meta_label(name) { meta_add(mut names, name) }
+            }
+        }
+    }
+    // "Jane Doe Editor" goes if there is "Jane Doe".
+    let kept: Vec<str> = []
+    for a in names { if !names.any({ b => b != a && a.contains(b) }) { kept.push(a.clone()) } }
+    meta_join_ten(kept)
+}
+
+priv fn meta_label(s: str) -> bool { same(s, "author", true) || same(s, "authors", true) }
+
+/// The text without scripts and styles, in single blanks.
+priv fn Dom.meta_text(d: Dom, n: u32) -> str {
+    let s: str = ""
+    let k = d.first(n)
+    while k != NONE {
+        let x = d.at(k)
+        if x.kind == .Text { s.push(d.data(k)) }
+        k = if x.kind == .Element && META_UNSEEN.has(x.tag) { d.after(n, k) } else { d.step(n, k) }
+    }
+    squash(s)
+}
+
+/// The name on an author card: a short part of it, or all of it if there is none.
+priv fn Dom.meta_name(d: Dom, n: u32) -> str {
+    let whole = d.meta_text(n)
+    if whole.is_empty() { return "" }
+    let k = d.first(n)
+    while k != NONE {
+        let x = d.at(k)
+        let unseen = x.kind == .Element && META_UNSEEN.has(x.tag)
+        if x.kind == .Element && !unseen && d.matches(k, Q_META_NAME) {
+            let part = d.meta_text(k)
+            let size = js_len(part)
+            if size >= 2 && size <= 50 && part != whole { return part }
+        }
+        k = if unseen { d.after(n, k) } else { d.step(n, k) }
+    }
+    if js_len(whole) <= 100 { whole } else { "" }
+}
+
+/// Text of a node, trimmed, with plain blanks instead of protected ones.
+priv fn Dom.meta_line(d: Dom, n: u32) -> str { own(js_trim(d.text_of(n).replace("\u{a0}", " "))) }
+
+/// Looks for a byline around the first h1.
+priv fn meta_author_near_title(d: Dom, h1: u32) -> str {
+    if h1 == NONE { return "" }
+    let k = d.next_el(h1)
+    for _ in 0..3 {
+        if k == NONE { break }
+        let parts = d.all(k, Q_P_TIME)
+        let dated = false
+        for p in parts { if !meta_date(d.text_of(p)).is_empty() { dated = true; break } }
+        let text: str = own(js_trim(d.text_of(k)))
+        if dated || !meta_date(text).is_empty() {
+            let links = d.all(k, Q_LINK)
+            // Several links are categories, not a byline.
+            if links.len() == 1 {
+                let name = d.meta_line(links[0])
+                if !name.is_empty() && js_len(name) < 100 && meta_date(name).is_empty() { return name }
+            }
+            if dated && js_len(text) < 300 {
+                for p in parts {
+                    if d.tag(p) != T_P { continue }
+                    let name = d.meta_line(p)
+                    if !name.is_empty() && js_len(name) < 150 && meta_date(name).is_empty() { return name }
+                }
+            }
+        }
+        k = d.next_el(k)
+    }
+    let scope = h1
+    for _ in 0..3 {
+        if scope == NONE { break }
+        for back in [true, false] {
+            let near = if back { d.prev_el(scope) } else { d.next_el(scope) }
+            for _ in 0..3 {
+                if near == NONE { break }
+                let name = d.meta_byline(near)
+                if !name.is_empty() { return name }
+                near = if back { d.prev_el(near) } else { d.next_el(near) }
+            }
+        }
+        scope = d.parent_el(scope)
+    }
+    ""
+}
+
+/// The name from a short "By …" in an element or its parts.
+priv fn Dom.meta_byline(d: Dom, n: u32) -> str {
+    let name = d.meta_byline_of(n)
+    if !name.is_empty() { return name }
+    let k = d.step(n, n)
+    while k != NONE {
+        if d.at(k).kind == .Element && d.matches(k, Q_META_BYLINE) {
+            name = d.meta_byline_of(k)
+            if !name.is_empty() { return name }
+        }
+        k = d.step(n, k)
+    }
+    ""
+}
+
+priv fn Dom.meta_byline_of(d: Dom, n: u32) -> str {
+    // Most elements stop at their first letter, so their text is not built.
+    let s: str = ""
+    let k = d.first(n)
+    while k != NONE {
+        if d.at(k).kind == .Text {
+            let part = d.data(k)
+            if s.is_empty() { part = part[trim_from(part)..] }
+            s.push(part)
+            if !s.is_empty() && std.text.ascii_lower(s.byte(0)) != 'b' { return "" }
+            if s.len() > 300 && js_len(js_trim(s)) >= 50 { return "" }
+        }
+        k = d.step(n, k)
+    }
+    let line = js_trim(s).replace("\u{a0}", " ")
+    if js_len(line) >= 50 { return "" }
+    if R_META_BYLINE.find(line) is .Some(f) { own(js_trim(f.group(line, 1))) } else { "" }
+}
+
+// --- Date ---
+
+priv fn MetaSource.published(s: MetaSource, d: Dom, url: Option<std.url.Url>) -> str fails { Refuse } {
+    let v = s.first_of(d, META_DATE)?
+    if !v.is_empty() { return v }
+    if s.abbr != NONE {
+        v = own(js_trim(d.attr(s.abbr, A_TITLE)))
+        if !meta_placeholder(v) { return v }
+    }
+    v = s.first_time(d, url)
+    if !meta_placeholder(v) { return v }
+    v = s.get(d, .Name, "sailthru.date")?
+    if !meta_placeholder(v) { return v }
+    if s.h1 == NONE { return "" }
+    for back in [false, true] {
+        let k = if back { d.prev_el(s.h1) } else { d.next_el(s.h1) }
+        for _ in 0..3 {
+            if k == NONE { break }
+            for p in d.all(k, Q_P_TIME) {
+                let date = meta_date(d.text_of(p))
+                if !date.is_empty() { return date }
+            }
+            // Above the title, loose text is navigation.
+            if !back {
+                let date = meta_date(d.text_of(k))
+                if !date.is_empty() { return date }
+            }
+            k = if back { d.prev_el(k) } else { d.next_el(k) }
+        }
+    }
+    ""
+}
+
+/// The first <time> that is not on a card linking to another page of the site.
+priv fn MetaSource.first_time(s: MetaSource, d: Dom, url: Option<std.url.Url>) -> str {
+    for n in s.times {
+        if url is .Some(u) && d.meta_on_other_card(n, u) { continue }
+        let v: str = own(js_trim(d.attr(n, A_DATETIME)))
+        if v.is_empty() { v = own(js_trim(d.text_of(n))) }
+        if !v.is_empty() { return v }
+    }
+    ""
+}
+
+priv fn Dom.meta_on_other_card(d: Dom, n: u32, url: std.url.Url) -> bool {
+    let a = d.closest(n, Q_LINK_HREF)
+    if a == NONE { return false }
+    let href = js_trim(d.attr(a, A_HREF))
+    if href.is_empty() || href.starts_with("#") { return false }
+    let .Ok(target) = try std.url.Url.resolve(url, href) else { return false }
+    // Chromium writes | in a path as %7C, unlike the standard and std.url.
+    target.origin() == url.origin() && meta_no_slash(target.path).replace("|", "%7C") != meta_no_slash(url.path)
+}
+
+priv fn meta_no_slash(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == '/' { end -= 1 }
+    own(path[0..end])
+}
+
+/// Finds an English date with a full month name and gives it in ISO form.
+fn meta_date(text: str) -> str {
+    if !meta_has_year(text) { return "" }
+    if R_META_DAY_FIRST.find(text) is .Some(f) { return meta_iso(f.group(text, 3), f.group(text, 2), f.group(text, 1)) }
+    if R_META_MONTH_FIRST.find(text) is .Some(f) { return meta_iso(f.group(text, 3), f.group(text, 1), f.group(text, 2)) }
+    ""
+}
+
+/// Whether four digits stand alone after white space; most texts are done with this.
+priv fn meta_has_year(s: str) -> bool {
+    let b: [u8] = s
+    let i: u64 = 4
+    while i < b.len() {
+        // The last digit first, so most places are skipped quickly.
+        if std.text.is_ascii_digit(b[i]) && std.text.is_ascii_digit(b[i - 1]) && std.text.is_ascii_digit(b[i - 2]) && std.text.is_ascii_digit(b[i - 3]) {
+            let c = b[i - 4]
+            if c >= 128 || js_space(c.to_u32()) { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+fn meta_iso(year: str, month: str, day: str) -> str {
+    let m: u64 = 0
+    while !same(month[0..3], META_MONTHS[m], true) { m += 1 }
+    m += 1
+    let zero = if m < 10 { "0" } else { "" }
+    let pad = if day.len() < 2 { "0" } else { "" }
+    "$year-$zero$m-$pad${day}T00:00:00+00:00"
+}
