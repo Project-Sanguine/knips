@@ -14,21 +14,24 @@ Save the current web page as a clean Markdown note in your Obsidian vault with o
 
 ## Long description
 
+The point about "Save many links …" is only for Chrome, the package for Firefox does not have it.
+
 knips saves the web page you are looking at as a Markdown note in Obsidian, with one click or Alt+Shift+K.
 
-- Nothing to set up. You need Obsidian on your computer. Notes go to the folder Clippings of the vault you used
-  last. In the options you can choose another vault, another folder and the tags of new notes.
+- You only need Obsidian on your computer. Notes go to the folder Clippings of the vault you used last.
+- In the options you can choose another vault, another folder and the tags of new notes.
 - The first time, the browser asks whether it may open Obsidian. Tick "Always allow" and it does not ask again.
 - If text is selected, only the selection is saved.
 - A video on YouTube is saved with its transcript, if it has one.
 - With "Preview and open in Obsidian" in the menu of the button you can change name and text before saving.
-- Only in Chrome and Edge: "Save many links …" in the same menu saves the pages of a list of links. For this the browser asks whether knips
-  may read all websites, only when you start an import, and knips gives this access back at the end.
+- "Save many links …" in the same menu saves the pages of a list of links. The browser asks for access to all
+  websites when you start, and knips gives it back at the end.
 
-knips has no server and collects nothing. Privacy policy:
+knips has no server, and its developers receive nothing from your use of it. Privacy policy:
 https://github.com/Project-Sanguine/knips/blob/main/PRIVACY.md
 
-knips is an independent project and does not belong to Obsidian.
+knips is an independent project and does not belong to Obsidian. So far it has been tested on Linux, not yet on
+Windows and macOS.
 
 ## Justification of permissions
 
@@ -79,7 +82,7 @@ Firefox: required data collection permissions `browsingActivity` and `websiteCon
 | Screenshot, at least 1, up to 5 | 1280x800 or 640x400, square corners | `docs/images/store/1-preview.png`, `2-links.png`, `3-options.png` |
 | Small promo tile (optional) | 440x280 | `docs/images/store/tile.png` |
 | Marquee (optional) | 1400x560 | `docs/images/store/marquee.png` |
-| Firefox screenshots | size rules not checked | the same could be used |
+| Firefox screenshots | 1280x800 recommended | `1-preview.png` and `3-options.png`, without `2-links.png` |
 
 The pages and folders in them are made up. `node tools/pictures.mjs` makes them again.
 
