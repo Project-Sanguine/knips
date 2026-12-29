@@ -3,6 +3,7 @@ namespace knips
 test "a new folder leaves the other settings alone" {
     assert with_folder("# a\nfolder = ~/Old\ntags = x\n[b.com]\nfolder = ~/B\n", "folder = ~/New") == "# a\nfolder = ~/New\ntags = x\n[b.com]\nfolder = ~/B\n"
     assert with_folder("tags = x\n[b.com]\nfolder = ~/B\n", "folder = ~/New") == "tags = x\nfolder = ~/New\n\n[b.com]\nfolder = ~/B\n"
+    assert with_folder("folder = ~/A\ntags = x\nfolder = ~/B\n[b.com]\nfolder = ~/C\n", "folder = ~/New") == "folder = ~/New\ntags = x\n[b.com]\nfolder = ~/C\n"
     assert with_folder("", "folder = ~/New") == "folder = ~/New\n"
 }
 

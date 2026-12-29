@@ -110,6 +110,7 @@ priv fn each(v: Value, f: |str| -> str) -> Value {
 }
 
 const R_DATAVIEW: Rx = rx(r"(```|~~~)[ \t]*dataviewjs")
+const R_DATAVIEW_INLINE: Rx = rx(r"((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*)\$=")
 
 priv fn Fields.read(f: Fields, name: str, place: str, tags: Vec<str>) -> Value needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
     match name {
@@ -124,7 +125,8 @@ priv fn Fields.read(f: Fields, name: str, place: str, tags: Vec<str>) -> Value n
         "language" => Value.Text(one_line(f.language))
         "tags" => Value.List(tags.clone())
         // A plugin of Obsidian runs such code. As plain code it can still be read.
-        "content" => Value.Text(R_DATAVIEW.replace_all(f.content, "$1js"))
+        // With ${} a formula that follows a piece of code looks as before.
+        "content" => Value.Text(R_DATAVIEW_INLINE.replace_all(R_DATAVIEW.replace_all(f.content, "$1js"), r"$1${}="))
         "words" => Value.Text("${count_words(f.content)}")
         "date" => Value.Text(std.time.format_date(std.time.local(std.sys.Clock.wall())?.date))
         "time" => { let t: str = "${std.time.local(std.sys.Clock.wall())?.time}"; Value.Text(own(t[0..5])) }

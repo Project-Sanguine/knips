@@ -51,10 +51,10 @@ test('Markdown and plain text', () => {
 - <https://e.test/> \`https://f.test/code\` ![picture](https://g.test/p) [![logo](https://h.test/l)](https://i.test/)
 | https://j.test/|table|
 [ref]: https://k.test/ref
-[a \\[b\\]](https://l.test/) ftp://m.test/ www.n.test`;
+[a \\[b\\]](https://l.test/) [c](https://m.test/x_\\(y\\)\\_z) ftp://m.test/ www.n.test`;
 	const { links, skipped } = readLinks(text, 'list.md');
-	assert.deepEqual(links.map(({ url }) => url), ['https://a.test/x_(y)', 'https://b.test/end', 'https://c.test/w_(z)', 'https://d.test/', 'https://e.test/', 'https://f.test/code', 'https://i.test/', 'https://j.test/|table', 'https://k.test/ref', 'https://l.test/']);
-	assert.equal(links.at(-1).title, 'a [b]');
+	assert.deepEqual(links.map(({ url }) => url), ['https://a.test/x_(y)', 'https://b.test/end', 'https://c.test/w_(z)', 'https://d.test/', 'https://e.test/', 'https://f.test/code', 'https://i.test/', 'https://j.test/|table', 'https://k.test/ref', 'https://l.test/', 'https://m.test/x_(y)_z']);
+	assert.equal(links.at(-2).title, 'a [b]');
 	assert.deepEqual(skipped, []);
 	assert.deepEqual(readLinks('nothing here'), { links: [], skipped: [] });
 });

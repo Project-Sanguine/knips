@@ -10,6 +10,10 @@ test "markdown: emphasis, code and escapes" {
     assert md_of("<p>1. x</p><p># y &lt;video&gt; &lt;b</p>")? == "1\\. x\n\n\\# y \\<video> \\<b"
 }
 
+test "markdown: the text of a page opens no comment" {
+    assert md_of("<p>&lt;!-- a</p><p>&lt;?php b</p><p>&lt;!DOCTYPE html> c &lt;! 1 &lt; 2</p>")? == "\\<!-- a\n\n\\<?php b\n\n\\<!DOCTYPE html> c \\<! 1 < 2"
+}
+
 test "markdown: links and images" {
     assert md_of("<p><a href=\"/a(b)\" title=\"t &quot;q&quot;\">x</a> <a href=\"javascript:x\">y</a></p>")? == "[x](/a\\(b\\) \"t &quot;q&quot;\") y"
     assert md_of("<img src=\"a.png\" alt=\"[a]\" srcset=\"b,c.png 10w, d e.png 20w\">")? == "![\\[a\\]](<d e.png>)"

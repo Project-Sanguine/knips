@@ -113,9 +113,9 @@ test('a long playlist comes in parts, and a missing video says why', options, as
 		if (url.pathname === '/playlist') return html(`<title>List</title><script>ytcfg.set({"INNERTUBE_CONTEXT":{"client":{}}});</script><script>var ytInitialData = ${JSON.stringify(list)};</script>`);
 		if (url.pathname.endsWith('/browse')) {
 			tokens.push(JSON.parse(body).continuation);
-			// As YouTube does it: the last part has no token for videos, but one for the comments.
-			return [200, 'application/json', JSON.stringify(tokens.length > 1 ? { onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [token('more comments')] } }] } : {
-				onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [video('video000001'), video('video000002')] } }],
+			// The first part has nothing new. As YouTube does it, the last part has no token for videos, but one for the comments.
+			return [200, 'application/json', JSON.stringify(tokens.length > 2 ? { onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [token('more comments')] } }] } : {
+				onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: tokens.length > 1 ? [video('video000001'), video('video000002')] : [video('video000000'), token('more videos')] } }],
 				panels: [{ contents: [token('comments')] }],
 			})];
 		}
@@ -126,7 +126,7 @@ test('a long playlist comes in parts, and a missing video says why', options, as
 	const title = await badge(tab, /^OK$/);
 	assert.match(title, /2 notes from "Long list", 3 videos\nNot loaded: 1: \S+video000002 \(YouTube answered with 500\.\)/);
 	assert.doesNotMatch(title, /whole list/);
-	assert.deepEqual(tokens, ['videos']);
+	assert.deepEqual(tokens, ['videos', 'more videos']);
 	fs.rmSync(path.join(dir, 'notes/Long list'), { recursive: true });
 });
 

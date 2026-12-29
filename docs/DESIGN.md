@@ -20,8 +20,8 @@ A click on knips does this:
 The rules for finding the article are ported from Defuddle 0.19.13, with Turndown 7.2.5 and mathml-to-latex
 1.8.0. The rule for the port: the result is exactly the same, or the page is refused. So a missing rule costs
 time, not correctness. Where Defuddle itself is wrong and knips corrects it, both ways do so: articles on X
-(`withArticleNames`), formulas on Wikipedia (`giveSources` in `src/clip.js`) and HTTP headers in coloured code
-(`tools/bundle.mjs`).
+(`withArticleNames`), formulas on Wikipedia (`giveSources` in `src/clip.js`), HTTP headers in coloured code, line
+breaks in headings and texts like `<!--` that would hide the rest of the note (all three in `tools/bundle.mjs`).
 
 Some pages always go the slow way: selected text, YouTube, Bilibili, LinkedIn, Threads, New York Times,
 Gmail, AI chats (ChatGPT, Claude, Gemini, Grok) and some rare cases. YouTube and others have to load more

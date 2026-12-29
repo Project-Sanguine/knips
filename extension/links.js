@@ -104,7 +104,8 @@ function* fromText(text) {
 	for (const [, picture, title, target, bare] of text.matchAll(/(!?)\[((?:[^[\]\\]|\\[^])*)\]\(\s*<?(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s>][^)\n]*)?\)|(https?:\/\/[^\s<>"]+)/gi)) {
 		if (picture) continue;
 		if (bare) yield { url: trim(bare), title: '', folder: [] };
-		else yield { url: target, title: title.replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim(), folder: [] };
+		// Obsidian Web Clipper and knips write \( for a bracket in an address.
+		else yield { url: target.replace(/\\([!-/:-@[-`{-~])/g, '$1'), title: title.replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim(), folder: [] };
 	}
 }
 

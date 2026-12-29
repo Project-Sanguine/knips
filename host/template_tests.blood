@@ -55,6 +55,19 @@ test "code that a plugin would run becomes plain code" {
     }
 }
 
+test "inline code that a plugin would run is broken, a formula is not" {
+    let cases = [
+        [r"a `$= x()` b", r"a `${}= x()` b"],
+        [r"`` $=`x` ``", r"`` ${}=`x` ``"],
+        ["````js\n\n$= x()\n````", "````js\n\n${"$"}{}= x()\n````"],
+        ["> ~~~\n> $= x()\n> ~~~", "> ~~~\n> ${"$"}{}= x()\n> ~~~"],
+        ["<td><code title=\">\"><b>$= x()</b></code>", "<td><code title=\">\"><b>${"$"}{}= x()</b></code>"],
+        ["a $=5$ b, `x` costs $5", "a $=5$ b, `x` costs $5"],
+        ["```\na$ = 1\nb$=2\n```", "```\na$ = 1\nb$=2\n```"],
+    ]
+    for c in cases { assert fill("{{content}}", Fields { content: c[0].clone() }) == c[1] }
+}
+
 test "a colon in a place does not end the name of a property" {
     let long = "---\na: >\n  {{published|date:\"YYYY\"}} at {{site}}\n---\n"
     assert fill(long, Fields { published: "2026-03-01", site: "S" }) == "---\na: >\n  2026 at S\n---"

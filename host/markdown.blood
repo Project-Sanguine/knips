@@ -29,7 +29,7 @@ const MQ_TABLE: Query = query("table")
 const MQ_NOTE_LINK: Query = query("a[href^=\"#fn:\"]")
 const MQ_FIGURE_TAG: Query = query(".ltx_tag_figure")
 
-const MR_TAG_START: Rx = rx(r"<(?=\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))")
+const MR_TAG_START: Rx = rx(r"<(?=[!?]|\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))")
 const MR_LAST_ANGLE: Rx = rx(r"<(?=[^<>\s]*$)")
 const MR_AUTOLINK: Rx = rx(r"<([^<>\s]+)>")
 const MR_ENTITY: Rx = rx(r"&(?=#\d+;|#x[\da-f]+;|[a-z][\da-z]*;)", "i")

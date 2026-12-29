@@ -171,9 +171,11 @@ priv fn to_trash(path: str, name: str, trash: str) needs { std.sys.Fs, std.sys.C
     let now = std.time.local(std.sys.Clock.wall())?
     let clock: str = "${now.time}"
     let info = "[Trash Info]\nPath=$place\nDeletionDate=${std.time.format_date(now.date)}T${clock[0..8]}\n"
-    let base = name[0..name.len() - 3]
+    // The names of the trash are longer, and Linux takes 255 bytes.
+    let cut = if name.len() - 3 < 230 { name.len() - 3 } else { 230 }
+    let base = name[0..name.floor_char_boundary(cut)]
     loop (n: u64 = 1) {
-        let free = if n == 1 { own(name) } else { "$base $n.md" }
+        let free = if n == 1 { "$base.md" } else { "$base $n.md" }
         if std.sys.Fs.exists("$trash/files/$free")? { continue(n + 1) }
         let fd = std.sys.Fs.open("$trash/info/$free.trashinfo", std.sys.OpenHow.CreateNew) catch {
             std.sys.IoError { kind: .Exists, .. } => continue(n + 1)

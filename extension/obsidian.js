@@ -13,6 +13,11 @@ export async function settings() {
 	return { vault, folder, tags };
 }
 
+/** Dataview, another plugin, runs such code. As plain code it can still be read. host/template.blood does the same. */
+const harmlessCode = (text) => text.replace(/(```|~~~)[ \t]*dataviewjs/g, '$1js')
+	// The start of a fence, of code in a line and of <code> in a table. With ${} a formula that follows a piece of code looks as before.
+	.replace(/((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*)\$=/g, (_, before) => `${before}\${}=`);
+
 /** The fields of clip.js as a finished note { title, text }, the same as the default template of the host gives. */
 export async function toNote(fields, today = new Date()) {
 	// Templater, a plugin of Obsidian, can run <% … %> in every new note. knips cannot see here whether it does.
@@ -33,8 +38,7 @@ export async function toNote(fields, today = new Date()) {
 		line('description', quoted(description)),
 		'tags:', ...tags.map((tag) => `  - ${JSON.stringify(tag)}`),
 		'---',
-		// Dataview, another plugin, runs such code. As plain code it can still be read.
-		content.replace(/(```|~~~)[ \t]*dataviewjs/g, '$1js'),
+		harmlessCode(content),
 	].join('\n');
 	return { title: oneLine(title), text };
 }
@@ -70,12 +74,26 @@ function copy(text) {
 /** The address goes to Obsidian as one argument of a command, for which Linux has a limit of 128 KB. */
 const MAX_ADDRESS = 100_000;
 
-/** Without Obsidian on the computer Firefox shows an error in place of the page. Brings the page back then. */
-async function checkPage(tabId, address) {
+/** Sends the tab to Obsidian. Without Obsidian on the computer Firefox shows an error in place of the page. Brings the page back then. */
+async function openInFirefox(tabId, url, address) {
+	// The error loads once. More means that the user followed a link, and that page is none of our business either.
+	let loads = 0;
+	const count = (id, { status }) => { if (id === tabId && status === 'loading') loads++; };
+	chrome.tabs.onUpdated.addListener(count);
+	try {
+		await chrome.tabs.update(tabId, { url });
+		await checkPage(tabId, address, () => loads > 1);
+	} finally {
+		chrome.tabs.onUpdated.removeListener(count);
+	}
+}
+
+async function checkPage(tabId, address, movedOn) {
 	const wait = () => new Promise((resolve) => { setTimeout(resolve, 500); });
 	await wait();
 	const there = await chrome.scripting.executeScript({ target: { tabId }, func: () => true }).catch(() => []);
-	if (there.length) return;
+	// Firefox tells no address if the user had left the page even before.
+	if (there.length || !address || movedOn()) return;
 	await chrome.tabs.update(tabId, { url: address });
 	// A page that still loads would clear the badge with the reason.
 	for (let i = 0; i < 20; i++) {
@@ -104,7 +122,7 @@ export async function handOver(tabId, note) {
 		url = `${url}${encodeURIComponent('Obsidian could not read the clipboard. The note is still there: paste it here.')}&clipboard`;
 	}
 	const { url: address } = await chrome.tabs.get(tabId);
-	await chrome.tabs.update(tabId, { url });
-	if (chrome.runtime.getURL('').startsWith('moz-')) await checkPage(tabId, address);
+	if (chrome.runtime.getURL('').startsWith('moz-')) await openInFirefox(tabId, url, address);
+	else await chrome.tabs.update(tabId, { url });
 	return { message: url.endsWith('&clipboard') ? `${name}\nIf the note is empty, paste it there.` : name };
 }

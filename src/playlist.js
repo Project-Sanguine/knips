@@ -43,7 +43,9 @@ export async function readPlaylist(url) {
 	let { ids, next } = readPart(list);
 	const videos = new Set(ids);
 	const context = readContext(html);
+	const asked = new Set();
 	while (next && context) {
+		asked.add(next);
 		const reply = await fetch('/youtubei/v1/browse?prettyPrint=false', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -51,13 +53,13 @@ export async function readPlaylist(url) {
 			signal: AbortSignal.timeout(20_000),
 		});
 		if (!reply.ok) break;
-		const before = videos.size;
 		// Only this holds videos. Beside it there is the token for the comments on the playlist.
 		const more = [...find(await reply.json(), 'appendContinuationItemsAction')];
 		if (!more.length) break;
 		const part = readPart(more);
 		for (const id of part.ids) videos.add(id);
-		if (videos.size === before) break;
+		// The same videos can come twice, the same part must not.
+		if (!part.ids.length || asked.has(part.next)) break;
 		next = part.next;
 	}
 	const title = data.metadata?.playlistMetadataRenderer?.title || 'Playlist';

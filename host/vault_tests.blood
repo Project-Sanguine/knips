@@ -80,6 +80,22 @@ test "take_back moves a note to the trash and nothing else" {
     }
 }
 
+test "the trash takes names of the greatest length" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/v")?
+        std.sys.Fs.make_dir_all("/d")?
+        let long: str = ""
+        for _ in 0..80 { long.push("日") }
+        for name in ["$long 10.md", "$long 10.md", "$long.md"] {
+            put("/v/$name", name)?
+            assert take_back("/v/$name", ["/v"], "/d")? == name
+        }
+        let kept = std.sys.Fs.list("/d/Trash/info")?
+        assert kept.len() == 3
+        for entry in kept { assert entry.name.len() <= 255 }
+    }
+}
+
 test "undo removes the empty folders, never the usual one and never a full one" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         std.sys.Fs.make_dir_all("/v/a/b/c")?

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { alone, handOver, safeFolder, toNote } from '../extension/obsidian.js';
 import { clip, extract } from '../extension/common.js';
 
-const FIELDS = { title: 'A "b": c\n---\nd', url: 'https://a.test/x?a=1', author: 'Ada [L], , Bob', published: '2026-03-01', description: 'One\u0085 two \\ ü', content: 'Text\n\n```dataviewjs\nx\n```\n~~~ dataviewjs\ny\n~~~' };
+const FIELDS = { title: 'A "b": c\n---\nd', url: 'https://a.test/x?a=1', author: 'Ada [L], , Bob', published: '2026-03-01', description: 'One\u0085 two \\ ü', content: 'Text\n\n```dataviewjs\nx\n```\n~~~ dataviewjs\ny\n~~~\n`$= a` `x` $=5$\n```\n$= b\n```\n<td><code>$= c</code>' };
 
 test('the note is the same as from the host with its default template', async () => {
 	store('linux');
@@ -107,6 +107,25 @@ test('Firefox without Obsidian: the page comes back and the reason is named', as
 	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /Is Obsidian installed/);
 	assert.equal(urls[2], 'https://a.test/x');
 	assert.equal(seen.clipboard, null);
+});
+
+test('Firefox: whoever follows a link right after the click stays there', async () => {
+	store('linux');
+	const urls = [];
+	let changed;
+	let loads = [1, 1, 2];
+	chrome.runtime.getURL = () => 'moz-extension://x/';
+	chrome.tabs.onUpdated.addListener = (f) => { changed = f; };
+	chrome.tabs.update = async (id, { url }) => { urls.push(url); for (const tab of loads) changed(tab, { status: 'loading' }); };
+	chrome.scripting.executeScript = async () => { throw new Error('Missing host permission for the tab'); };
+	await handOver(1, { title: 'x', text: 'x' });
+	assert.equal(urls.length, 1);
+	loads = [1, 2];
+	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /Is Obsidian installed/);
+	urls.length = 0;
+	chrome.tabs.get = async () => ({ status: 'complete' });
+	await handOver(1, { title: 'x', text: 'x' });
+	assert.equal(urls.length, 1, 'left before the note was ready');
 });
 
 test('a folder cannot leave the vault or be hidden', () => {

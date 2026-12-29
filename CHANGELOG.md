@@ -28,6 +28,11 @@ their entries come from the development notes.
 - On file systems without hard links notes are saved through a fallback.
 
 ### Fixed
+- A page that writes about `<!--` or `<?php` no longer hides the rest of the note.
+- A line break in a heading leaves a blank between the words.
+- Inline code that the plugin Dataview would run is broken.
+- If you follow a link while knips works, the next page is not saved in place of the first.
+- Undo works for names of the greatest length.
 - Coloured examples of HTTP headers, for example on MDN, keep all lines.
 - Formulas on Wikipedia keep their fractions, limits and exponents. Wikipedia now sends their source in another place.
 - After reloading a page, a click saves again instead of undoing the note from before.

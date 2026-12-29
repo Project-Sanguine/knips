@@ -6,19 +6,27 @@ import path from 'node:path';
 export const root = path.resolve(import.meta.dirname, '..');
 export const target = path.join(root, 'extension/clip.js');
 
-/**
- * Defuddle takes coloured pieces of code (class "token") for the title bar or a whole line of the code block if they are
- * called header or line, so that HTTP headers get lost. host/code.blood has the same changes.
- */
-const CHANGES = [['[class*="header"], [class*="toolbar"]', 1], ['span[class*="line"], .ec-line', 2]];
-const keepTokens = {
-	name: 'keep-tokens',
-	setup: (build) => build.onLoad({ filter: /[\\/]defuddle[\\/]dist[\\/]index\.js$/ }, async ({ path: file }) => {
+/** Corrections to files of Defuddle: [file, text, how often it is there, new text]. The host has the same ones. */
+const CORRECTIONS = [
+	// Coloured pieces of code (class "token") are no title bar and no whole line if they are called header or line.
+	['index', '[class*="header"], [class*="toolbar"]', 1, '[class*="header"]:not(.token), [class*="toolbar"]'],
+	['index', 'span[class*="line"], .ec-line', 2, 'span[class*="line"]:not(.token), .ec-line'],
+	// "<!--" and "<?php" in the text of a page would hide the rest of the note.
+	['markdown', String.raw`/<(?=\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))/g`, 1, String.raw`/<(?=[!?]|\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))/g`],
+	// A line break in a heading must not glue two words together.
+	['index', 'r.matches("math")||r.matches(o)?e.appendChild(r):a(r,e)', 1, 'r.matches("math")||r.matches(o)?e.appendChild(r):r.matches("br")?e.append(" "):a(r,e)'],
+];
+
+const correct = {
+	name: 'correct',
+	setup: (build) => build.onLoad({ filter: /[\\/]defuddle[\\/]dist[\\/].*\.js$/ }, async ({ path: file }) => {
+		const name = file.replaceAll('\\', '/').split('/defuddle/dist/')[1].slice(0, -3);
 		let contents = await readFile(file, 'utf8');
-		for (const [rule, times] of CHANGES) {
-			const parts = contents.split(rule);
-			if (parts.length !== times + 1) throw new Error(`Defuddle has changed its rule ${rule}`);
-			contents = parts.join(rule.replace(',', ':not(.token),'));
+		for (const [where, old, times, now] of CORRECTIONS) {
+			if (where !== name) continue;
+			const parts = contents.split(old);
+			if (parts.length !== times + 1) throw new Error(`Defuddle has changed ${name}: ${old}`);
+			contents = parts.join(now);
 		}
 		return { contents, loader: 'js' };
 	}),
@@ -37,9 +45,11 @@ export async function bundle() {
 		outfile: target,
 		metafile: true,
 		write: false,
-		plugins: [keepTokens],
+		plugins: [correct],
 	});
-	return { text: outputFiles[0].text, inputs: Object.keys(metafile.inputs) };
+	const inputs = Object.keys(metafile.inputs);
+	for (const [name] of CORRECTIONS) if (!inputs.includes(`node_modules/defuddle/dist/${name}.js`)) throw new Error(`Defuddle no longer uses ${name}.js`);
+	return { text: outputFiles[0].text, inputs };
 }
 
 if (import.meta.main) {

@@ -19,6 +19,7 @@ test "the title is not repeated" {
 test "headings lose links to themselves" {
     assert tidied("<h2><a href=\"#a\">#</a> Part <b>one</b></h2><p>x</p>") == "<h2>Part one</h2> <p>x</p>"
     assert tidied("<h2><a href=\"#a\">Part</a></h2><p>x</p>") == "<h2>Part</h2> <p>x</p>"
+    assert tidied("<h2>One<br>two</h2><p>x</p>") == "<h2>One two</h2> <p>x</p>"
 }
 
 test "wrappers go and paragraphs stay" {

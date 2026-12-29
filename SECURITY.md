@@ -49,6 +49,8 @@ Some Obsidian plugins execute what stands in a note, and the text of a note come
 
 - **Templater:** if "Trigger Templater on new file creation" is on in the vault you save to, knips breaks `<%`
   in the text, so that commands on a page are not run.
-- **Dataview:** knips turns `dataviewjs` blocks, however they are fenced, into `js` blocks.
+- **Dataview:** knips turns `dataviewjs` blocks, however they are fenced, into `js` blocks. In code that starts with `$=`,
+  which Dataview can run too, it writes `${}=`. If you chose another sign for that in the settings of Dataview,
+  knips does not know it.
 - The version from a store does not know the settings of the vault, so it always breaks `<%`.
 - Other plugins that execute note text, and other settings of these two, are your own risk.

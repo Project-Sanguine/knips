@@ -82,10 +82,13 @@ fn set_folder(wish: str, home: str) -> str needs { std.sys.Fs } fails { Failure 
 priv fn with_folder(text: str, line: str) -> str {
     let out: Vec<str> = []
     let done = false
+    let top = true
     for raw in text.lines() {
         let l = js_trim(raw)
-        if !done && l.starts_with("[") { out.push(own(line)); out.push(""); done = true }
-        if !done && l.starts_with("folder") && js_trim(l[6..]).starts_with("=") { out.push(own(line)); done = true } else { out.push(own(raw)) }
+        if l.starts_with("[") { top = false }
+        if !done && !top { out.push(own(line)); out.push(""); done = true }
+        // Of several lines the last one would win.
+        if top && l.starts_with("folder") && js_trim(l[6..]).starts_with("=") { if !done { out.push(own(line)); done = true } } else { out.push(own(raw)) }
     }
     if !done { out.push(own(line)) }
     "${std.text.join(out, "\n")}\n"

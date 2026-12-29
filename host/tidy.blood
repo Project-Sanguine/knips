@@ -206,10 +206,10 @@ priv fn Dom.tidy_headings(mut d: Dom, main: u32) {
 
 const Q_EVERY: Query = query("*")
 
-priv fn Dom.heading_parts(d: Dom, n: u32, mut parts: Vec<u32>) {
+priv fn Dom.heading_parts(mut d: Dom, n: u32, mut parts: Vec<u32>) {
     let k = d.first(n)
     while k != NONE {
-        if d.is_text(k) || d.tag(k) == T_MATH || (d.tag(k) == T_SUP && d.attr(k, A_ID).starts_with("fnref:")) { parts.push(k) } else if d.is_el(k) { d.heading_parts(k, mut parts) }
+        if d.is_text(k) || d.tag(k) == T_MATH || (d.tag(k) == T_SUP && d.attr(k, A_ID).starts_with("fnref:")) { parts.push(k) } else if d.tag(k) == T_BR { parts.push(d.new_text(" ")) } else if d.is_el(k) { d.heading_parts(k, mut parts) }
         k = d.next(k)
     }
 }

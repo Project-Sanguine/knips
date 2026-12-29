@@ -31,6 +31,14 @@ can also undo, find pages you already saved, save YouTube playlists and use your
 | Playlists, templates, rules per website | no | yes |
 | Speed | fast | about the same, faster on very long pages |
 
+Until knips is in the store, the extension alone is installed by hand:
+
+1. Download `knips-chrome-VERSION.zip` from the releases of this repository and unpack it into a folder you keep.
+2. Open `chrome://extensions` (Brave has `brave://extensions`, other browsers their own page).
+3. Turn on **Developer mode**, click **Load unpacked** and choose that folder.
+
+The Firefox package next to it is not signed yet, so a normal Firefox does not keep it.
+
 ## Supported browsers
 
 Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The program needs x86-64 Linux with glibc
@@ -65,8 +73,8 @@ No compiler is needed for a release.
 To update, download the new release, unpack it, run `./install.sh` again and click the reload button of knips
 on `chrome://extensions`. If the extension and the host program do not fit together, knips says so.
 
-To remove, run `./install.sh --remove` and remove the extension on `chrome://extensions`. Your notes and
-settings stay.
+To remove, run `./install.sh --remove` and remove the extension on `chrome://extensions`. If you deleted the
+unpacked folder, download and unpack the release again for that. Your notes and settings stay.
 
 ## Use
 

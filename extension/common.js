@@ -172,8 +172,18 @@ export async function fromScript(tabId) {
 	return result;
 }
 
+/** Remembers the document of the tab. Returns a function that runs clip.js, but not in the next page. */
+function scriptLater(tabId) {
+	const first = documentOf(tabId).catch(() => {});
+	return async () => {
+		if (await documentOf(tabId) !== await first) throw new Error('You left the page.');
+		return fromScript(tabId);
+	};
+}
+
 /** What clip.js finds on the page, but from reader.wasm where that can do it: it is several times faster. */
 async function withoutHost(tabId) {
+	const script = scriptLater(tabId);
 	const compiled = load(); // While page.js runs.
 	compiled.catch(() => {}); // Asked for below, if at all.
 	const page = await run(tabId, 'page.js');
@@ -181,7 +191,7 @@ async function withoutHost(tabId) {
 		const fields = await compiled.then((module) => readInTime(page, module)).catch(({ message }) => ({ why: message }));
 		if (!fields.why) return fields;
 	}
-	return fromScript(tabId);
+	return script();
 }
 
 async function make(tabId, options) {
@@ -189,8 +199,9 @@ async function make(tabId, options) {
 		const note = toNote(await withoutHost(tabId));
 		return options.save ? handOver(tabId, note) : note;
 	}
+	const script = scriptLater(tabId);
 	const note = await fromHost(tabId, options);
-	return note.why ? { ...note, ...check(await ask({ fields: await fromScript(tabId), ...options })) } : note;
+	return note.why ? { ...note, ...check(await ask({ fields: await script(), ...options })) } : note;
 }
 
 /**

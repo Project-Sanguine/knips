@@ -13,6 +13,9 @@ npm run build   # src/ to extension/clip.js
 npm test        # Blood tests, the host build, Node tests and the comparison of both ways
 ```
 
+`./install.sh` builds the host program from this folder and registers it with your browsers. Then load the folder
+`extension/` with **Load unpacked** on `chrome://extensions`.
+
 `tools/release.sh` builds the release packages into `dist/` (it also needs `zip` and `objdump`).
 
 `node tools/pictures.mjs` makes the pictures in `docs/images` again after a change to the looks. It needs ImageMagick and

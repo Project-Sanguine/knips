@@ -139,3 +139,15 @@ test('leaving the page ends the wait, a new address of the same page does not', 
 	assert.deepEqual(sent, []);
 	assert.deepEqual(scripts, ['page.js', 'page.js'], 'clip.js must not read the next page');
 });
+
+test('clip.js does not read the next page if the host gives up later', async () => {
+	let left = false;
+	answer = () => {
+		if (left) chrome.document++;
+		return [{ ok: false, slow: true, message: 'too long' }];
+	};
+	assert.equal((await clip(1)).message, 'T.md');
+	left = true;
+	await assert.rejects(clip(1), /You left the page/);
+	assert.deepEqual(scripts, ['page.js', 'clip.js', 'page.js']);
+});
