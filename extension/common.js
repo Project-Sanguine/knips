@@ -246,7 +246,7 @@ export async function clipPlaylist(tabId, progress, into = []) {
 		const video = await inPage(tabId, { func: (address) => knips.clipVideo(address), args: [url] });
 		if (!video) throw new Error('You left the page before knips was done.');
 		if (video.error) {
-			all.failed.push(url);
+			all.failed.push(`${url} (${video.error})`);
 			if (++inARow >= GIVE_UP) throw Object.assign(new Error(`YouTube wants a break. Click again later, knips then gets the rest. (${video.error})`), { site: true, busy: true });
 			return;
 		}

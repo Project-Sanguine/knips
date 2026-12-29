@@ -52,7 +52,10 @@ export async function readPlaylist(url) {
 		});
 		if (!reply.ok) break;
 		const before = videos.size;
-		const part = readPart(await reply.json());
+		// Only this holds videos. Beside it there is the token for the comments on the playlist.
+		const more = [...find(await reply.json(), 'appendContinuationItemsAction')];
+		if (!more.length) break;
+		const part = readPart(more);
 		for (const id of part.ids) videos.add(id);
 		if (videos.size === before) break;
 		next = part.next;

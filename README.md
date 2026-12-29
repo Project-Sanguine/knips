@@ -117,7 +117,8 @@ counts along. Keep the tab open until it says **OK**.
   you are not signed in.
 - For 25 seconds after the **OK**, a click moves all notes of this run to the trash.
 - YouTube blocks who asks too much. In one test that happened after about 250 videos in 80 seconds, and knips
-  now asks more slowly. Where the limit is, is not known. If YouTube blocks, knips stops and says so, and
+  now asks more slowly. A list of 158 videos then went through in 85 seconds, but YouTube sent no more video pages a few
+  minutes later. Where the limit is, is not known. If YouTube blocks, knips stops and says so, and
   YouTube may ask you for a captcha for a while.
 - There is no preview for playlists. A video opened from a playlist is saved alone, like any page.
 

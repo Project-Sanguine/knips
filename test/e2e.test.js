@@ -103,6 +103,33 @@ for (const next of ['https://www.youtube.com/other', 'https://a.test/two']) {
 	});
 }
 
+test('a long playlist comes in parts, and a missing video says why', options, async () => {
+	const plain = youtube({ count: 3 });
+	const token = (name) => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: name } } } });
+	const video = (id) => ({ lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO' } });
+	const list = { contents: [{ itemSectionRenderer: { contents: [video('video000000'), token('videos')] } }], metadata: { playlistMetadataRenderer: { title: 'Long list' } } };
+	const tokens = [];
+	const tab = await open(LIST, async (url, body) => {
+		if (url.pathname === '/playlist') return html(`<title>List</title><script>ytcfg.set({"INNERTUBE_CONTEXT":{"client":{}}});</script><script>var ytInitialData = ${JSON.stringify(list)};</script>`);
+		if (url.pathname.endsWith('/browse')) {
+			tokens.push(JSON.parse(body).continuation);
+			// As YouTube does it: the last part has no token for videos, but one for the comments.
+			return [200, 'application/json', JSON.stringify(tokens.length > 1 ? { onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [token('more comments')] } }] } : {
+				onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [video('video000001'), video('video000002')] } }],
+				panels: [{ contents: [token('comments')] }],
+			})];
+		}
+		if (url.searchParams.get('v') === 'video000002') return [500, 'text/plain', ''];
+		return plain(url, body);
+	});
+	await click(tab);
+	const title = await badge(tab, /^OK$/);
+	assert.match(title, /2 notes from "Long list", 3 videos\nNot loaded: 1: \S+video000002 \(YouTube answered with 500\.\)/);
+	assert.doesNotMatch(title, /whole list/);
+	assert.deepEqual(tokens, ['videos']);
+	fs.rmSync(path.join(dir, 'notes/Long list'), { recursive: true });
+});
+
 test('a playlist that the browser cut off says so', options, async () => {
 	const tab = await open(LIST, youtube({ count: 9, slow: 150 }));
 	await click(tab);

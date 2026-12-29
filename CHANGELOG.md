@@ -39,6 +39,8 @@ their entries come from the development notes.
 - Date places on the second line of a property in a template work.
 - Long blocks of coloured code are quick to save.
 - A page made to keep knips busy no longer blocks it in Firefox and in the preview.
+- A complete playlist with more than 100 videos no longer claims that YouTube did not send the whole list.
+- The tooltip says why a video of a playlist was not loaded.
 - Pages whose address has a `/` before a `#` are recognised as already saved.
 - Commands for Templater are also broken if the folder for notes is a link into the vault.
 - The setup page keeps blanks in the name of a folder, and settings that are a link stay one.
