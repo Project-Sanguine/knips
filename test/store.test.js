@@ -14,6 +14,11 @@ before(async () => {
 	fs.copyFileSync(`${root}/build/reader.wasm`, `${folder}/reader.wasm`);
 	const manifest = JSON.parse(fs.readFileSync(`${folder}/manifest.json`));
 	fs.writeFileSync(`${folder}/manifest.json`, JSON.stringify(manifestFor('chrome', manifest)));
+	// These tests read the note from the address, as on Linux. On a Mac it goes through the clipboard, see real-obsidian.mjs.
+	const script = fs.readFileSync(`${folder}/obsidian.js`, 'utf8');
+	const linux = script.replace('chrome.runtime.getPlatformInfo()', `{ os: 'linux' }`);
+	assert.notEqual(linux, script);
+	fs.writeFileSync(`${folder}/obsidian.js`, linux);
 	await start(folder);
 	// There is no Obsidian here. Notes what it would get, and whether clip.js had to help.
 	await run(`globalThis.sent = []; globalThis.ran = [];
@@ -228,7 +233,7 @@ test('saves directly into the folder of the options, and takes it back', options
 	const popup = await openPreview(second);
 	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
 	await run(`document.getElementById('name').value = 'Mine'; document.getElementById('text').value = 'My own text'; document.getElementById('save').click()`, popup);
-	assert.equal(await until(async () => (await notes())['Mine.md'], 'the note of the preview'), 'My own text');
+	assert.equal(await until(async () => (await notes().catch(() => ({})))['Mine.md'], 'the note of the preview'), 'My own text');
 	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === popup.targetId), 'the preview to close');
 	assert.deepEqual(await run('sent.splice(0)'), [], 'Obsidian stays out of it');
 });

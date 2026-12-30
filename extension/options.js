@@ -140,8 +140,8 @@ async function allowAgain() {
 
 // Also without a way to choose a folder, if one is in use: Brave has a switch for that, and it can be turned off again.
 if (able() || await isDirect()) {
-	at('how').hidden = false;
 	await showPlace(await unanswered() ? undefined : await isDirect());
+	at('how').hidden = false;
 	if (!at('last').hidden) at('allow').focus();
 	at('how').addEventListener('change', async ({ target }) => {
 		const direct = target.value === 'direct';

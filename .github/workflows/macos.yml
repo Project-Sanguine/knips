@@ -1,0 +1,58 @@
+# The package for Chrome's store on a Mac, also with the real Obsidian. Only started by hand: gh workflow run macos.yml
+name: macos
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    uses: ./.github/workflows/test.yml
+  macos:
+    needs: package
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      CHROMIUM: /Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing
+      KNIPS_PACKAGE: build/package
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: |
+          mkdir -p "$KNIPS_PACKAGE"
+          unzip -q dist/knips-chrome-*.zip -d "$KNIPS_PACKAGE"
+          cp "$KNIPS_PACKAGE/reader.wasm" build/
+          # The tests with a stand-in take the extension from here, so it has to be the same as in the package.
+          diff -r -x manifest.json -x reader.wasm -x LICENSE -x THIRD-PARTY.txt -x 'setup.*' extension "$KNIPS_PACKAGE"
+          sw_vers
+          "$CHROMIUM" --version # Without the browser the tests would only be skipped.
+      - name: The store version, with a stand-in for Obsidian
+        run: node --test test/store.test.js
+      - name: Many links, as in the store
+        if: ${{ !cancelled() }}
+        run: node --test --test-name-pattern='as in the store' test/import.test.js
+      # A program from the internet starts only after a question that nobody can answer here.
+      - name: Install Obsidian
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          brew install --cask obsidian
+          xattr -dr com.apple.quarantine /Applications/Obsidian.app
+          defaults read /Applications/Obsidian.app/Contents/Info CFBundleShortVersionString
+      - name: The package with the real Obsidian
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: node --test test/real-obsidian.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: build/macos/*.png
+          retention-days: 7

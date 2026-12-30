@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const root = path.resolve(import.meta.dirname, '..');
-export const skip = spawnSync('chromium', ['--version']).error ? 'chromium is not installed' : false;
+/** On a Mac no browser is called "chromium", so its path can be given. */
+const program = process.env.CHROMIUM || 'chromium';
+export const skip = spawnSync(program, ['--version']).error ? 'chromium is not installed' : false;
 /** A browser that stops answering must not hold up the other tests. */
 export const options = { skip, timeout: 30_000 };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,14 +28,18 @@ export const html = (body) => [200, 'text/html', body];
 export let dir, call, extension, worker;
 let chromium, on;
 
-/** Starts a Chromium with the extension in this folder. `rules` can lead names to a server of the test on this computer. */
-export async function start(folder, rules = 'MAP * ~NOTFOUND') {
+/** Starts a Chromium with the extension in this folder. `rules` can lead names to a server of the test on this computer. `prefs` are settings of the profile. */
+export async function start(folder, rules = 'MAP * ~NOTFOUND', { window = false, prefs } = {}) {
 	if (skip) return;
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knips-e2e-'));
 	for (const name of ['notes', 'data', '.config/knips', 'profile/NativeMessagingHosts']) fs.mkdirSync(path.join(dir, name), { recursive: true });
 	fs.writeFileSync(path.join(dir, '.config/knips/config'), 'folder = ~/notes\n');
-	chromium = spawn('chromium', [
-		'--headless=new', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${dir}/profile`,
+	if (prefs) {
+		fs.mkdirSync(path.join(dir, 'profile/Default'));
+		fs.writeFileSync(path.join(dir, 'profile/Default/Preferences'), JSON.stringify(prefs));
+	}
+	chromium = spawn(program, [
+		...(window ? [] : ['--headless=new']), '--no-first-run', '--use-mock-keychain', '--remote-debugging-port=0', `--user-data-dir=${dir}/profile`,
 		`--host-resolver-rules=${rules}`, '--disable-background-networking', '--disable-component-update',
 		'--disable-features=DisableLoadExtensionCommandLineSwitch', `--load-extension=${folder}`, 'about:blank',
 	], { env: { ...process.env, HOME: dir, XDG_DATA_HOME: `${dir}/data`, XDG_CONFIG_HOME: `${dir}/.config` }, stdio: ['ignore', 'ignore', 'pipe'] });
@@ -68,6 +74,7 @@ export async function stop() {
 	call?.('Browser.close').catch(() => {});
 	await Promise.race([gone, sleep(3000)]);
 	chromium.kill('SIGKILL');
+	chromium.stderr.destroy(); // A program that the browser started can hold it open.
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
@@ -134,6 +141,8 @@ export async function catchTabs(answer) {
 export async function go(tab, address) {
 	await call('Page.navigate', { url: address }, tab.sessionId);
 	await until(() => run(`location.href === ${JSON.stringify(address)} && document.readyState === 'complete'`, tab).catch(() => false), address);
+	// The page can know its address before the browser does, and until then a click would mean the page before.
+	await until(async () => (await targets('page')).some(({ targetId, url }) => targetId === tab.targetId && url === address), address);
 }
 
 /** A click on the icon like that of a user, with nothing but the permissions the extension asks for. */
