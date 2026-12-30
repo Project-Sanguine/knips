@@ -5,30 +5,44 @@ const LIMIT = 10_000;
 
 let ready;
 
-/** Compiles the reader once for as long as this script lives. */
-export const load = () => (ready ??= fetch(chrome.runtime.getURL('reader.wasm'))
-	.then(async (reply) => WebAssembly.compile(await reply.arrayBuffer()))
+const file = () => fetch(chrome.runtime.getURL('reader.wasm'));
+
+/**
+ * Compiles the reader once for as long as this script lives. Only with compileStreaming Chromium also keeps the optimised
+ * code for the next time. The other way is for browsers that do not give the file its type.
+ */
+export const load = () => (ready ??= WebAssembly.compileStreaming(file())
+	.catch(async () => WebAssembly.compile(await (await file()).arrayBuffer()))
 	.catch((error) => { ready = undefined; throw error; }));
 
 /** The result of page.js as the fields clip.js gives, or { why } where only clip.js can do it. */
 export async function read(page, module) {
 	let answer;
+	let content;
 	let memory;
+	const text = (at, length) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(new Uint8Array(memory.buffer, at >>> 0, Number(length)));
 	const env = {
-		answer: (at, length) => { answer = new TextDecoder().decode(new Uint8Array(memory.buffer, at >>> 0, Number(length))); },
+		answer: (at, length, contentAt, contentLength) => {
+			answer = JSON.parse(text(at, length));
+			content = text(contentAt, contentLength);
+		},
 		zone: (seconds) => BigInt(-60 * new Date(Number(seconds) * 1000).getTimezoneOffset()),
 	};
 	// A new one for each page: after an error in it the old one could not be used any more.
 	const { exports } = await WebAssembly.instantiate(module, { env });
 	memory = exports.memory;
 	exports.__wasm_call_ctors?.();
-	const json = new TextEncoder().encode(JSON.stringify(page));
-	const at = exports.blood_alloc(json.length, 16) >>> 0;
-	if (!at) throw new Error('The page is too large.');
-	new Uint8Array(memory.buffer, at, json.length).set(json);
-	exports.knips_read(at, json.length);
-	const { why, fields } = JSON.parse(answer);
-	return why ? { why } : fields;
+	const put = (string) => {
+		const bytes = new TextEncoder().encode(string);
+		const at = exports.blood_alloc(bytes.length, 16) >>> 0;
+		if (!at) throw new Error('The page is too large.');
+		new Uint8Array(memory.buffer, at, bytes.length).set(bytes);
+		return [at, bytes.length];
+	};
+	// The html apart from the rest: as a part of the JSON all of it would be escaped here and unescaped there.
+	const { html, ...rest } = page;
+	exports.knips_read(...put(JSON.stringify(rest)), ...put(html));
+	return answer.why ? { why: answer.why } : { ...answer.fields, content };
 }
 
 /**

@@ -4,7 +4,8 @@
 
 This is about knips with the program for Linux. The version for the stores has the same two ways, without the program:
 the page reader of the program runs as WebAssembly (`reader.wasm`, a compiled program inside the browser), `clip.js`
-does what it refuses, and the note goes to Obsidian (`extension/obsidian.js`).
+does what it refuses, and the note goes to Obsidian (`extension/obsidian.js`) or straight
+into a folder ([Save directly](#save-directly), `extension/folder.js`).
 
 A click on knips does this:
 
@@ -20,8 +21,10 @@ A click on knips does this:
 The rules for finding the article are ported from Defuddle 0.19.13, with Turndown 7.2.5 and mathml-to-latex
 1.8.0. The rule for the port: the result is exactly the same, or the page is refused. So a missing rule costs
 time, not correctness. Where Defuddle itself is wrong and knips corrects it, both ways do so: articles on X
-(`withArticleNames`), formulas on Wikipedia (`giveSources` in `src/clip.js`), HTTP headers in coloured code, line
-breaks in headings and texts like `<!--` that would hide the rest of the note (all three in `tools/bundle.mjs`).
+(`withArticleNames`), formulas on Wikipedia (`giveSources` in `src/clip.js`), and what the list `CORRECTIONS` in
+`tools/bundle.mjs` holds: HTTP headers in coloured code, line breaks in headings, texts like `<!--` that would hide the
+rest of the note, "See also" sections, joined emoji, the language of code, links within a page, titles with a dash, and
+pictures whose caption links to a social network. `test/pages/corrected.html` has an example of most of them.
 
 Some pages always go the slow way: selected text, YouTube, Bilibili, LinkedIn, Threads, New York Times,
 Gmail, AI chats (ChatGPT, Claude, Gemini, Grok) and some rare cases. YouTube and others have to load more
@@ -43,14 +46,16 @@ others and keeps the author's own follow-up posts.
   after an update until the changes are carried over.
 
 The host program has no network access: `host/package.blood` grants it files, environment, standard input and
-output, the clock, and one call of the system that ends the program after 20 seconds.
+output, the clock, several threads, and one call of the system that ends the program after 20 seconds.
 
 ## Why WebAssembly in the store version
 
 There is no program that could read the page. An early experiment loaded the WebAssembly in the page on every click,
 which took 87 ms for 900 KB. Now the background script loads it, and it stays compiled while that script lives.
-Compiling the 2.2 MB takes about 15 ms. A click is two to seven times faster than with Defuddle in the page,
-see [BENCHMARKS.md](BENCHMARKS.md).
+Compiling the 2.1 MB takes about 15 ms. Chromium ends the script after 30 quiet seconds. It is loaded with
+`WebAssembly.compileStreaming`, because only then Chromium keeps the optimised code for the next start. A whole click,
+with Obsidian, is 1.2 times (short page) to 11 times (5 MB) as fast as with Defuddle in the page, see
+[BENCHMARKS.md](BENCHMARKS.md#what-the-program-in-blood-brings).
 
 - `host/browser.blood` is the entry, `tools/reader.sh` builds it, `extension/reader.js` calls it. Everything else is the
   code of the program.
@@ -59,7 +64,37 @@ see [BENCHMARKS.md](BENCHMARKS.md).
 - A page can be made to keep it busy. In Firefox and in the preview it runs in a worker, which is stopped after 10 seconds.
   Then `clip.js` does the page. The background script of Chromium has no workers; there Chromium itself ended the script
   after less than a minute.
-- The store package grows by 2.2 MB unpacked.
+- The store package grows by 2.1 MB unpacked.
+
+## How the reader stays fast
+
+The rules of Defuddle ask the same questions about every block of a page. The answers are the same as there, but most
+come from one walk:
+
+- `Dom.weigh` counts words, links and so on for all blocks at once, and has the text of each as a part of one text.
+- `Rx.test_part` looks for dates and authors in the parts of that text and remembers each result for the blocks inside.
+  Only where the pattern reached the end of a block it has to run again.
+- `Dom.seen` knows every tag, attribute, class and id the page ever had. A search for something else ends at once.
+- `Rx.start` looks at two bytes before a pattern runs.
+- In the version from a store the HTML goes to `reader.wasm` as plain text beside a small JSON, and the Markdown comes back
+  the same way. Inside the JSON every quote and line break would be escaped on one side and unescaped on the other.
+
+## Save directly
+
+In browsers based on Chromium the version from a store can write the note itself. The user picks a folder in the options,
+and the browser gives knips a handle for it, which is kept in IndexedDB, the only storage that can hold one.
+
+- A lasting access exists only with the answer "Allow on every visit". Chromium offers it when a folder from storage is
+  asked for again after the last page of the extension was closed, and only while no script of the extension holds the
+  folder. A back button that could lead to the page counts as open. So after the choice `background.js` replaces the
+  tab with a new one, without reading the folder. This was tried with Chromium 159.
+- Without access or folder knips does not fall back to Obsidian. Who saves directly may not have it, and the browser would
+  not tell. The badge shows the reason and the options open.
+- The background script writes. A page for that (an offscreen document) is not needed.
+- Undo deletes, because a browser has no trash. It only does so if size and time of the file are still the same.
+- Chromium refuses more names than Obsidian: format characters, a `~` at the start or end, names that Windows reserves.
+  `safeName` was tried with 37,000 names against Chromium.
+- For a moment there is a second file with the ending `.crswap` beside the note. Chromium writes there first.
 
 ## Save many links
 
@@ -80,9 +115,8 @@ would miss everything that scripts add, and the sign-ins.
 
 ## Measurements
 
-[BENCHMARKS.md](BENCHMARKS.md) compares knips with the Obsidian Web Clipper. All numbers were measured on the development machine (Intel i7-7700, Linux) in a test Chromium, a separate
-browser started by the test scripts. The versions of Chromium were not recorded. The numbers have not been
-repeated with later versions of knips.
+[BENCHMARKS.md](BENCHMARKS.md) compares knips with the Obsidian Web Clipper. It has the current numbers. The older ones below were measured on the development machine (Intel i7-7700, Linux) in a test Chromium, a separate
+browser started by the test scripts. The versions of Chromium were not recorded for them.
 
 ### knips and the Obsidian Web Clipper
 

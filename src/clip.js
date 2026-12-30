@@ -15,7 +15,8 @@ function selectedHtml() {
 	for (let i = 0; i < selection.rangeCount; i++) box.append(selection.getRangeAt(i).cloneContents());
 	for (const name of ['href', 'src']) {
 		for (const element of box.querySelectorAll(`[${name}]`)) {
-			const url = URL.parse(element.getAttribute(name), document.baseURI);
+			const address = element.getAttribute(name);
+			const url = URL.parse(address, address.startsWith('#') ? document.URL : document.baseURI);
 			if (url) element.setAttribute(name, url.href);
 		}
 	}

@@ -73,3 +73,23 @@ test "HTML in a drawing is refused, except where it belongs" {
     assert says("<svg><foreignObject><div><p>a</p></div></foreignObject></svg>") == "fine"
     assert says("<svg><g><div>a</div></g></svg>") == "HTML in a drawing"
 }
+
+test "words are counted as in the HTML, without writing it" {
+    for html in [
+        "<div>one two<b>three</b>four</div>", "<div>a &amp; b&nbsp;c &lt;d&gt; &amp;amp; &amp;nbsp; x&amp;lt;y</div>", "<div>é à\u{a0}b 日本語 text한국 &amp;日</div>",
+        "<div>a<!-- one two > three -->b</div>", "<div><iframe>one <b> two</iframe>x<br>y</div>", "<div> \n\t</div>", "<div title=\"a > b c\">&amp;#12; &amp;copy; \"q\"</div>"
+    ] {
+        let d = parse(html)?
+        assert d.html_words(0) == count_html_words(d.html_of(0))
+        assert d.html_words(d.first(0)) == count_html_words(d.html_of(d.first(0)))
+    }
+    // Texts that touch each other are one word.
+    let d = parse("<div>on<b></b>e two</div>")?
+    let box = d.first(0)
+    d.remove(d.next(d.first(box)))
+    let more = d.new_text("&nbs")
+    d.append(box, more)
+    let rest = d.new_text("p;x")
+    d.append(box, rest)
+    assert d.html_words(box) == count_html_words(d.html_of(box)) && d.html_words(box) == 3
+}

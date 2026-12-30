@@ -1,17 +1,20 @@
 # Privacy policy of knips
 
-As of 2026-12-29, for knips 1.9.0.
+As of 2026-12-30, for knips 1.9.0.
 
 knips saves web pages that you choose as notes on your own computer. The project runs no server,
 collects no data and has no analytics, ads or accounts. Its developers receive nothing from your use of knips.
 
 ## What knips processes, all on your computer
 
-- **The page**, only after you click the icon, press the shortcut, use the preview or start
+- **The page**, only after you click the icon, press the shortcut, use the preview, choose an entry of knips in a menu or start
   "Save many links": its address, title,
   text and other content, and facts about how the browser shows it. For selected text, only the selection is
   saved. The version from a store hands the note to Obsidian on your computer: in the address that opens
   Obsidian, or, if the note is long or the system is not Linux, through the clipboard, which then holds the note.
+  If you choose "Save directly" in its options, the browser writes the note into your folder instead, and neither
+  Obsidian nor the clipboard gets it, unless you choose "Open in Obsidian" or "Copy to clipboard" for a note.
+  "Copy to clipboard" and "Download as file" give the note only to the clipboard or to the downloads of your browser.
   The version with the host program, a small program for Linux that you install yourself, hands the page to
   that program through the browser's native messaging, and it writes the note. The points about
   the program are only about that version.
@@ -21,13 +24,14 @@ collects no data and has no analytics, ads or accounts. Its developers receive n
   report is only saved if you click "Save report".
 - **Your notes folders**: to see whether you already have a note of a page, the host program reads the
   beginning of the `.md` files in the folders of your settings and below. In the version from a store only "Save many
-  links" does this, in the folder that you choose there. It also writes the notes there.
+  links" does this, in the folder that you choose there. It also writes the notes there. "Save directly" reads no notes:
+  it only looks whether the name of the new note is taken.
 - **Your settings**: `~/.config/knips`. The setup page shows the folders of the vaults that Obsidian lists in
   its own settings file, so you can pick one.
 - **Obsidian's Templater settings** of the vault you save to, to know whether text of a page has to be made
   harmless.
 - **In the browser**: whether the preview is switched on, in the version from a store also the vault, folder and tags
-  of its options. While a playlist or "Save many links" runs, how many videos are done and which tabs are open.
+  of its options, whether it saves directly, and the folder for that. While a playlist or "Save many links" runs, how many videos are done and which tabs are open.
 
 The host program has no access to the network.
 
@@ -35,11 +39,11 @@ The host program has no access to the network.
 
 Your browser has already loaded the page. Only "Save many links" loads pages itself: those of your list, from their
 websites. On the websites below, the library that reads pages
-([Defuddle](https://github.com/kepano/defuddle)) asks for more when you save. It can only do so on pages of
+([Defuddle](https://github.com/kepano/defuddle)) asks for more when you save, preview, copy or download a page. It can only do so on pages of
 YouTube, Bilibili, the C2 wiki, Reddit and X, and it does not when you save selected text. As with every request, the receiving server sees your IP address and details of your
 browser.
 
-| When you save | Asked | What is sent | Your cookies of that site |
+| When you save, preview, copy or download | Asked | What is sent | Your cookies of that site |
 |---|---|---|---|
 | a page on YouTube | YouTube | the video's number, to get the transcript and chapters | sent, on `www.youtube.com` |
 | a YouTube playlist | YouTube | requests for the list and for the page and transcript of each video | sent |
@@ -68,7 +72,7 @@ Limited Use requirements. The data is used only to save your notes.
 ## Firefox data categories
 
 `browsingActivity` (the address of the pages you save) and `websiteContent` (their content). Both go to
-Obsidian or the host program on your computer, and on the websites in the table above to the servers named there.
+Obsidian, the host program or the folder you chose on your computer, or if you ask for it to the clipboard or the downloads of your browser, and on the websites in the table above to the servers named there.
 
 ## Questions
 

@@ -31,6 +31,7 @@ priv struct MetaSource {
     times: Vec<u32>
     title: u32
     h1: u32
+    h1s: Vec<u32>
     abbr: u32
     ld: Ld
 }
@@ -62,6 +63,8 @@ const R_META_COMMA: Rx = rx(r"(.*),\s(.*)")
 const R_META_BYLINE: Rx = rx(r"^By\s+([A-Z].+)$", "i")
 const R_META_SEPARATOR: Rx = rx(r"\s+[|\-–—/·]\s+")
 const R_META_STRONG: Rx = rx(r"\s+([|/·])\s+")
+const R_META_BLANKS: Rx = rx(r"\s+")
+const R_META_OWN_LINK: Rx = rx(r"\s*[#¶§]\s*$")
 const R_META_DASH: Rx = rx(r"\s+[-–—]\s+")
 const R_META_DAY_FIRST: Rx = rx(r"\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b", "i")
 const R_META_MONTH_FIRST: Rx = rx(r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b", "i")
@@ -78,7 +81,7 @@ fn read_facts(d: Dom, page: Page) -> Facts fails { Refuse } {
     }
     let named = s.first_of(d, META_SITE)?
     if count_words(named) > 6 { named = "" }
-    let (title, found) = meta_title(s.best_title(d, host, named)?, named)
+    let (title, found) = meta_title(s.best_title(d, host, named)?, named, host, s.headings(d))
     let author = s.author(d)?
     let site = if !named.is_empty() { named } else if !found.is_empty() { found } else if !author.is_empty() && !author.contains(",") { own(author) } else { host }
     let meta = Meta {
@@ -95,6 +98,7 @@ priv fn meta_source(d: Dom) -> MetaSource fails { Refuse } {
     let scripts: Vec<u32> = []
     let title: u32 = NONE
     let h1: u32 = NONE
+    let h1s: Vec<u32> = []
     let abbr: u32 = NONE
     let k = d.step(0, 0)
     while k != NONE {
@@ -103,13 +107,13 @@ priv fn meta_source(d: Dom) -> MetaSource fails { Refuse } {
             if x.tag == T_META { metas.push(k) }
             if x.tag == T_TIME { times.push(k) }
             if x.tag == T_TITLE && title == NONE { title = k }
-            if x.tag == T_H1 && h1 == NONE { h1 = k }
+            if x.tag == T_H1 { h1s.push(k); if h1 == NONE { h1 = k } }
             if d.matches(k, Q_META_DATA) { scripts.push(k) }
             if abbr == NONE && d.matches(k, Q_META_ABBR) { abbr = k }
         }
         k = d.step(0, k)
     }
-    MetaSource { metas, times, title, h1, abbr, ld: ld_read(d, scripts)? }
+    MetaSource { metas, times, title, h1, h1s, abbr, ld: ld_read(d, scripts)? }
 }
 
 /// The meta tags with this name or property. One without content does not count.
@@ -204,8 +208,8 @@ priv fn meta_letters(s: str) -> str {
     out.to_str() ?? ""
 }
 
-/// Cuts the site's name off a title; also returns the name that was found.
-fn meta_title(title: str, site: str) -> (str, str) {
+/// Cuts the site's name off a title; also returns the name that was found. `headings` are the main ones on the page.
+fn meta_title(title: str, site: str, host: str, headings: Vec<str>) -> (str, str) {
     if title.is_empty() { return ("", "") }
     let site_low = js_lower(site)
     if !site.is_empty() && site_low != js_lower(title) && count_words(site) <= 6 {
@@ -238,7 +242,9 @@ fn meta_title(title: str, site: str) -> (str, str) {
             }
         }
     }
-    // Without a known name: a short part at the end of a longer title is probably the site.
+    // Without a known name: a short part at the end of a longer title is probably the site. A dash is also used within
+    // titles, so after one it has to be the name in the address, or something that the headings do not end with.
+    // tools/bundle.mjs corrects Defuddle the same way.
     let strong = meta_matches(R_META_STRONG, title)
     if strong.len() > 0 {
         let last = strong[strong.len() - 1]
@@ -254,9 +260,36 @@ fn meta_title(title: str, site: str) -> (str, str) {
         let before = js_trim(title[0..last.0])
         let after = js_trim(title[last.1..])
         let words = count_words(after)
-        if words <= 2 && count_words(before) >= 2 && count_words(before) > words { return (own(before), own(after)) }
+        if words <= 2 && count_words(before) >= 2 && count_words(before) > words && (meta_names_host(after, host) || !headings.is_empty() && !meta_ends_heading(after, headings)) { return (own(before), own(after)) }
     }
     (own(js_trim(title)), "")
+}
+
+/// Whether a heading goes on with this. One that is nothing else is the name of the site again.
+priv fn meta_ends_heading(name: str, headings: Vec<str>) -> bool {
+    let end = meta_joined(name)
+    for h in headings { if h.len() > end.len() && h.ends_with(end) { return true } }
+    false
+}
+
+/// In small letters, with one blank for all white space, without the sign of a link to itself.
+priv fn meta_joined(s: str) -> str { own(js_trim(R_META_OWN_LINK.replace_first(js_lower(R_META_BLANKS.replace_all(s, " ")), ""))) }
+
+priv fn MetaSource.headings(s: MetaSource, d: Dom) -> Vec<str> {
+    let list: Vec<str> = []
+    for n in s.h1s { let h = meta_joined(d.text_of(n)); if !h.is_empty() { list.push(h) } }
+    list
+}
+
+/// Whether this is a name for the host: a part of it, or something around its main part.
+priv fn meta_names_host(name: str, host: str) -> bool {
+    let said = meta_letters(js_lower(name))
+    if said.is_empty() { return false }
+    let parts = js_lower(host).split(".")
+    for p in parts { if meta_letters(p) == said { return true } }
+    if parts.len() < 2 { return false }
+    let main = meta_letters(parts[parts.len() - 2])
+    main.len() > 3 && said.contains(main)
 }
 
 priv fn meta_site_like(title: str, site: str) -> bool {
@@ -515,7 +548,7 @@ priv fn Dom.meta_byline_of(d: Dom, n: u32) -> str {
         }
         k = d.step(n, k)
     }
-    let line = js_trim(s).replace("\u{a0}", " ")
+    let line = own(js_trim(s)).replace("\u{a0}", " ")
     if js_len(line) >= 50 { return "" }
     if R_META_BYLINE.find(line) is .Some(f) { own(js_trim(f.group(line, 1))) } else { "" }
 }

@@ -4,10 +4,19 @@ html { overflow-x: hidden; }
 body::before { content: ''; display: block; width: 460px; }
 label { display: block; margin-bottom: 4px; color: var(--quiet); }
 input { margin-bottom: 8px; font-weight: 600; }
-textarea { display: block; height: 380px; resize: none; font-size: 12px; }
+textarea { display: block; height: 330px; margin-bottom: 8px; resize: none; font-size: 12px; }
+#folder { margin: 0; font-weight: 400; }
 footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0; background: var(--paper); }
 #note[hidden] + footer { padding-top: 0; }
 #state { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 p { margin: 0; }
 #head { font: 600 15px/22px var(--mono); }
 #status:not(.error) { color: var(--quiet); }
+/* One button with a second one at its end for the other ways. */
+#do { display: flex; gap: 1px; }
+#save { border-radius: 3px 0 0 3px; }
+#more { border-radius: 0 3px 3px 0; }
+#more::before { content: ''; display: block; width: 6px; height: 6px; margin: -4px 0 0; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#ways { inset: auto 12px 64px auto; margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); color: inherit; }
+#ways button { display: block; width: 100%; border-color: transparent; text-align: left; font-weight: 400; }
+#ways button:is(:hover, :focus-visible) { border-color: var(--ink); }

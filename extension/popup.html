@@ -9,6 +9,8 @@
 	<input id="name" spellcheck="false" disabled>
 	<label for="text">Note</label>
 	<textarea id="text" spellcheck="false" disabled></textarea>
+	<label id="where" for="folder">Folder in the vault</label>
+	<input id="folder" spellcheck="false" autocomplete="off" disabled>
 </div>
 <footer>
 	<img id="knips" class="knips" src="art/cut.png" alt="">
@@ -17,7 +19,15 @@
 		<p id="status">Reading the page …</p>
 	</div>
 	<button id="setup" class="main" hidden>Set up knips</button>
-	<button id="save" class="main" disabled>Save</button>
+	<div id="do">
+		<button id="save" class="main" disabled>Save</button>
+		<button id="more" class="main" popovertarget="ways" aria-label="More" title="More" disabled></button>
+		<div id="ways" popover>
+			<button id="obsidian" hidden>Open in Obsidian</button>
+			<button id="copy">Copy to clipboard</button>
+			<button id="download">Download as file</button>
+		</div>
+	</div>
 </footer>
 <script type="module" src="popup.js"></script>
 </html>

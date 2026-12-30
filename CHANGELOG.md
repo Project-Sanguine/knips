@@ -1,7 +1,7 @@
 # Changelog
 
-The format follows [Keep a Changelog](https://keepachangelog.com/). Versions before 1.5.0 were not committed;
-their entries come from the development notes.
+The format follows [Keep a Changelog](https://keepachangelog.com/). The public history starts with 1.9.0;
+the entries before it come from the earlier development.
 
 ## [Unreleased] 1.9.0
 
@@ -9,6 +9,11 @@ their entries come from the development notes.
 - "Save many links …": saves the pages of exported bookmarks or of a list of links, with their folders, a list of the
   saved pages, a report and undo.
 - Options for the version from a store: vault, folder and tags.
+- "Save directly" for the version from a store in Chrome and Edge: the browser writes the note into a folder you choose,
+  without Obsidian, and a second click takes it back.
+- After the installation from a store, Chrome and Edge ask once whether knips saves directly or with Obsidian.
+- "Copy to clipboard" and "Download as file" in the menu of a right click on the page or the icon.
+- In the preview: another folder for this note, and a menu to copy it, download it or open it in Obsidian.
 - Dr. Knips in the popup and on the pages of knips.
 - Pictures and a demo in the README.
 - A version for the stores that needs nothing but Obsidian. It reads pages with the code of the host program, compiled
@@ -21,13 +26,22 @@ their entries come from the development notes.
 - More supported browsers.
 
 ### Changed
+- Reading a long page takes about a fifth to a half less time, and in Chromium the first click after a pause is faster too.
+- In a folder with 20,000 notes the program finds out in about a third of the time that a page is new.
 - Undo of a playlist also removes its folder if that is empty.
+- A video of a playlist that YouTube did not send gets a second try at the end.
 - Temporary files that a power cut left behind are removed after a day.
 - Time limits, so that a page cannot keep knips busy.
 - Text from a page no longer runs as a Templater command or a `dataviewjs` block.
 - On file systems without hard links notes are saved through a fallback.
 
 ### Fixed
+- "See also" and "Further reading" stay in the note, with everything after them.
+- Joined emoji like 👩‍👩‍👧‍👦 stay one sign, and so do joined letters in the scripts of India.
+- Code on GitHub and in the documentation of Python and React keeps the name of its language.
+- A link to another part of the same page has the full address, so it works in the note.
+- A title with a dash is only cut if what follows is the name of the website.
+- A picture and its caption stay if the caption links to a social network.
 - A page that writes about `<!--` or `<?php` no longer hides the rest of the note.
 - A line break in a heading leaves a blank between the words.
 - Inline code that the plugin Dataview would run is broken.
@@ -76,7 +90,7 @@ their entries come from the development notes.
 
 ## [1.5.0] - 2026-12-28
 
-First committed version: one click saves a page as a note.
+One click saves a page as a note.
 
 ## [1.4.0]
 

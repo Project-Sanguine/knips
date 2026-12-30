@@ -726,6 +726,8 @@ const TIGHT: Names = names("sub sup code")
 
 priv fn is_zero_width(c: u32) -> bool { (c >= 0x200b && c <= 0x200f) || c == 0xfeff }
 
+priv fn joins(c: u32) -> bool { c > 0xa0 && !is_zero_width(c) }
+
 /// Joins white space as a browser shows it and drops invisible characters.
 priv fn clean_text(s: str, french: bool) -> str {
     let b: [u8] = s
@@ -760,7 +762,17 @@ priv fn clean_text(s: str, french: bool) -> str {
     if !t.contains("\u{200b}") && !t.contains("\u{200d}") && !t.contains("\u{200e}") && !t.contains("\u{200f}") && !t.contains("\u{feff}") && !t.contains("\u{a0}\u{a0}") { return t }
     let out: str = ""
     let hard = false
+    let at: u64 = 0
+    let before = false
+    let indic = false
     for c in t.chars() {
+        at += std.text.from_scalar(c).len()
+        let last = before
+        before = joins(c)
+        let alone = indic
+        indic = c >= 0x900 && c <= 0xdff
+        // U+200D joins emoji and the letters of some scripts; in those of India it also changes the last one of a word. tools/bundle.mjs corrects Defuddle the same way.
+        if c == 0x200d && (alone || last && at < t.len() && joins(std.text.decode_char(t, at).c)) { out.push("\u{200d}"); hard = false; continue }
         if is_zero_width(c) && c != 0x200c { continue }
         if c == 0xa0 && hard { continue }
         hard = c == 0xa0

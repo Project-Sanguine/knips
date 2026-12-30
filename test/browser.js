@@ -14,6 +14,7 @@ export function browser({ run, host, session = {} }) {
 	const badge = {};
 	const local = {};
 	const setups = [];
+	const entries = [];
 	const area = (data) => ({
 		get: async () => ({ ...data }),
 		set: async (more) => void Object.assign(data, more),
@@ -23,6 +24,8 @@ export function browser({ run, host, session = {} }) {
 	const chrome = {
 		badge,
 		session,
+		/** What is in the menus. */
+		entries,
 		/** How often the setup page was opened. */
 		setups,
 		/** The document in the tab. Only the watch over the page asks for it, with a function without arguments. */
@@ -31,8 +34,8 @@ export function browser({ run, host, session = {} }) {
 		permissions: { remove: async () => true },
 		tabs: { onUpdated: event(), onRemoved: event() },
 		action: { onClicked: event(), setBadgeText: set('text'), getBadgeText: async () => badge.text ?? '', setTitle: set('title'), setBadgeTextColor: set('ink'), setBadgeBackgroundColor: set('color'), setPopup: set('popup') },
-		contextMenus: { onClicked: event(), update: async () => {}, removeAll: () => {} },
-		storage: { local: area(local), session: area(session) },
+		contextMenus: { onClicked: event(), update: async () => {}, removeAll: (done) => { entries.length = 0; done(); }, create: (entry, done) => { entries.push(entry); done?.(); } },
+		storage: { local: area(local), session: area(session), onChanged: event() },
 		runtime: {
 			onMessage: event(),
 			onInstalled: event(),

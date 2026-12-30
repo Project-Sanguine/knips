@@ -1,10 +1,23 @@
 namespace knips
 
+const R_TAGS: Rx = rx(r"<[^>]*>")
+const R_ANY_ENTITY: Rx = rx(r"&#\d+;|&\w+;")
+
+/// Step by step like countHtmlWords in defuddle.
+fn words_as_original(html: str) -> u64 {
+    let t = R_TAGS.replace_all(html, " ")
+    for x in [("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\"")] { t = t.replace(x.0, x.1) }
+    count_words(R_ANY_ENTITY.replace_all(t, " "))
+}
+
 test "words count like in the rules" {
     assert count_words("") == 0
     assert count_words("a b\n c\u{a0}d") == 3
     assert count_words("日本 x語y") == 5
     assert count_html_words("<p>a&nbsp;b</p><b>&amp;lt;</b>&#39;x&copy;y") == 5
+    for html in ["a<b>c</b>d &amp;nbsp;e", "&am<i></i>p; 1 < 2 <", "<p title=\"a > b\">日本&nbsp;x</p>y", "a&#9;b&ampx &quot;<br>&lt;p&gt;", "", ">", "<a<b>c", "é&\u{a0}<i>\n</i>語&nbsp;"] {
+        assert count_html_words(html) == words_as_original(html)
+    }
     assert normalize_text(" “A”\u{a0}–  B…") == "\"a\" - b..."
     assert tokens("  a \n b ") == ["a", "b"]
 }

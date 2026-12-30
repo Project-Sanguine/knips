@@ -196,17 +196,83 @@ fn count_words(s: str) -> u64 {
     w.n
 }
 
-const R_TAGS: Rx = rx(r"<[^>]*>")
 const R_ENTITY: Rx = rx(r"&#\d+;|&\w+;")
 
-/// Words of an HTML text without parsing it; the rules compare attempts with this number.
+/// Words of an HTML text without parsing it; the rules compare attempts with this number. The original replaces each tag
+/// and then the entities, so only words with an entity need that.
 fn count_html_words(html: str) -> u64 {
-    let t = R_TAGS.replace_all(html, " ")
-    if t.contains("&") {
-        for x in ENTITIES { t = replace_fold(t, x.0, x.1) }
-        t = R_ENTITY.replace_all(t, " ")
+    let b: [u8] = html
+    let last = b.len()
+    while last > 0 && b[last - 1] != '>' { last -= 1 }
+    let n: u64 = 0
+    let at: u64 = 0
+    while at < b.len() {
+        if b[at] <= 32 { at += 1; continue }
+        // Without a ">" behind it this is no tag.
+        if b[at] == '<' && at < last { at = std.bytes.find_byte(b, at, b.len(), '>') + 1; continue }
+        let from = at
+        let plain = true
+        while at < b.len() && b[at] > 32 && !(b[at] == '<' && at < last) {
+            if b[at] == '&' || b[at] >= 0xe3 { plain = false }
+            at += 1
+        }
+        n += if plain { 1 } else { count_entity_words(html[from..at]) }
     }
-    count_words(t)
+    n
+}
+
+/// count_html_words of the HTML of an element, without writing that HTML.
+fn Dom.html_words(d: Dom, root: u32) -> u64 {
+    let n: u64 = 0
+    let k = root
+    while k != NONE {
+        let x = d.at(k)
+        // What these hold is not written as escaped text, or not at all.
+        if x.kind != .Element && x.kind != .Text || (x.kind == .Element && x.first != NONE && (RAW.has(x.tag) || VOID.has(x.tag))) {
+            return count_html_words(d.html_of(root))
+        }
+        if x.kind == .Text && !d.is_text(x.prev) {
+            if d.is_text(x.next) {
+                // Between two texts in a row there is no tag, so a word can go on.
+                let all = own(d.data(k))
+                let next = x.next
+                while d.is_text(next) { all.push(d.data(next)); next = d.next(next) }
+                n += count_text_words(all)
+            } else { n += count_text_words(d.data(k)) }
+        }
+        k = d.step(root, k)
+    }
+    n
+}
+
+/// count_html_words of a text that push_escaped would write.
+priv fn count_text_words(s: str) -> u64 {
+    let b: [u8] = s
+    let n: u64 = 0
+    let at: u64 = 0
+    while at < b.len() {
+        if b[at] <= 32 { at += 1; continue }
+        let from = at
+        let plain = true
+        while at < b.len() && b[at] > 32 {
+            let c = b[at]
+            // 0xc2 can start a no-break space, which is written as an entity.
+            if c == '&' || c == '<' || c == '>' || c == 0xc2 || c >= 0xe3 { plain = false }
+            at += 1
+        }
+        if plain { n += 1; continue }
+        let word: str = ""
+        push_escaped(mut word, s[from..at], false)
+        n += count_entity_words(word)
+    }
+    n
+}
+
+priv fn count_entity_words(word: str) -> u64 {
+    if !word.contains("&") { return count_words(word) }
+    let t: str = own(word)
+    for x in ENTITIES { t = replace_fold(t, x.0, x.1) }
+    count_words(R_ENTITY.replace_all(t, " "))
 }
 
 const ENTITIES: Vec<(str, str)> = [("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\"")]

@@ -3,8 +3,8 @@
 namespace knips
 
 shareable extern service Browser {
-    /// Takes the answer as JSON.
-    fn answer(data: [u8]) = "answer"
+    /// Takes the answer as JSON, and the Markdown for it as plain text.
+    fn answer(data: [u8], content: [u8]) = "answer"
     /// How many seconds local time is ahead of UTC at that second.
     fn zone(seconds: i64) -> i64 = "zone"
 }
@@ -23,9 +23,10 @@ struct Answer {
     fields: Fields = Fields {}
 }
 
-priv fn answer_to(text: [u8]) -> Answer needs { std.sys.Clock } {
+priv fn answer_to(data: [u8], html: [u8]) -> Answer needs { std.sys.Clock } {
     try {
-        let page = std.json.decode<Page>(std.text.from_utf8_slice(text)?)?
+        let page = std.json.decode_bytes<Page>(data)?
+        page.html = std.text.from_utf8_slice(html)?
         let found = extract(page)?
         let markdown = found.article.d.markdown(found.article.main)?
         Answer { fields: page_fields(page, found, markdown)? }
@@ -36,11 +37,13 @@ priv fn answer_to(text: [u8]) -> Answer needs { std.sys.Clock } {
     }
 }
 
+/// The page as JSON, but its html as plain text: that way nobody has to escape and copy all of it.
 @export("knips_read")
-pub fn read(data: [u8]) -> u32 {
+pub fn read(data: [u8], html: [u8]) -> u32 {
     provide { Browser, InBrowser } {
-        let json = std.json.encode(answer_to(data))
-        Browser.answer(std.bytes.of_str(json))
+        let answer = answer_to(data, html)
+        let content = std.mem.take(mut answer.fields.content)
+        Browser.answer(std.bytes.of_str(std.json.encode(answer)), std.bytes.of_str(content))
     }
     0
 }

@@ -61,6 +61,15 @@ pub struct Dom {
     pub quirks: bool
     pub root: u32
     pub cut: Cut
+    pub seen: Seen
+}
+
+/// What any element of the page ever had, so that a search for something else can end at once.
+pub struct Seen {
+    pub tags: Names
+    pub attrs: Names
+    /// One bit of 4096 for each class and id.
+    pub words: Vec<u64>
 }
 
 /// Text of the body that did not come along but counts in the search for the main content.
@@ -91,6 +100,13 @@ fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' || 
 
 @inline
 fn sig_bit(word: [u8]) -> u64 { 1u64 << (hash_fold(word) & 63) }
+
+/// The bit of a class or id in Seen.words, from its hash_fold.
+fn word_key(hash: u64) -> u16 { ((hash >> 6) & 4095).to_u16() }
+
+fn Seen.word(s: Seen, key: u16) -> bool { (s.words[(key >> 6).to_u64()] >> (key & 63).to_u64()) & 1 == 1 }
+
+fn Seen.tag(mut s: Seen, tag: u16) { if tag < 512 { s.tags.add(tag) } }
 
 fn name_bit(name: u16) -> u64 { 1u64 << (name.to_u64() & 63) }
 
@@ -144,7 +160,7 @@ fn parse(src: str) -> Dom fails { Refuse } {
     let end = src.len()
     if end > 200_000_000 { fail Refuse { why: "page too big" } }
     let d = Dom {
-        text: std.text.with_capacity(end), nodes: Vec.with_capacity(end / 40 + 16), attrs: Vec.with_capacity(end / 40 + 16), names: NAMES.clone(), ids: Map.new(), templates: [], quirks: false, root: 0, cut: Cut {}
+        text: std.text.with_capacity(end), nodes: Vec.with_capacity(end / 40 + 16), attrs: Vec.with_capacity(end / 40 + 16), names: NAMES.clone(), ids: Map.new(), templates: [], quirks: false, root: 0, cut: Cut {}, seen: Seen { tags: only(0), attrs: only(0), words: Vec.filled(64, 0) }
     }
     let top = d.read(src)?
     let kid = d.nodes[top.to_u64()].first
@@ -266,6 +282,7 @@ fn Dom.read(mut d: Dom, src: str) -> u32 fails { Refuse } {
 }
 
 fn Dom.add(mut d: Dom, n: Node) -> u32 {
+    d.seen.tag(n.tag)
     let id = d.nodes.len().to_u32()
     d.nodes.push(n)
     id
@@ -280,10 +297,12 @@ priv fn Dom.add_text(mut d: Dom, parent: u32, from: u32, to: u32) {
 priv fn Dom.sign(mut d: Dom, n: u32) {
     let has: u64 = 0
     let sig: u64 = 0
+    let words = std.mem.take(mut d.seen.words)
     let i = d.nodes[n.to_u64()].attr
     while i != NONE {
         let a = d.attrs[i.to_u64()]
         has |= name_bit(a.name)
+        if a.name < 512 { d.seen.attrs.add(a.name) }
         if a.name == A_CLASS || a.name == A_ID {
             let text: [u8] = d.text
             let v = text[a.from.to_u64()..a.to.to_u64()]
@@ -292,11 +311,17 @@ priv fn Dom.sign(mut d: Dom, n: u32) {
                 while at < v.len() && is_space(v[at]) { at += 1 }
                 let from = at
                 while at < v.len() && !is_space(v[at]) { at += 1 }
-                if at > from { sig |= sig_bit(v[from..at]) }
+                if at > from {
+                    let hash = hash_fold(v[from..at])
+                    sig |= 1u64 << (hash & 63)
+                    let key = word_key(hash)
+                    words[(key >> 6).to_u64()] |= 1u64 << (key & 63).to_u64()
+                }
             }
         }
         i = a.next
     }
+    d.seen.words = words
     d.nodes[n.to_u64()].has = has
     d.nodes[n.to_u64()].sig = sig
 }
@@ -374,10 +399,11 @@ fn Dom.kid_els(d: Dom, n: u32) -> Vec<u32> {
     v
 }
 
-fn Dom.count_els(d: Dom, n: u32) -> u64 {
+/// Stops at `most`.
+fn Dom.count_els(d: Dom, n: u32, most: u64 = std.u64.MAX) -> u64 {
     let c: u64 = 0
     let k = d.first_el(n)
-    while k != NONE { c += 1; k = d.next_el(k) }
+    while k != NONE && c < most { c += 1; k = d.next_el(k) }
     c
 }
 
@@ -396,7 +422,10 @@ fn Dom.after(d: Dom, root: u32, n: u32) -> u32 {
 @inline
 fn Dom.step(d: Dom, root: u32, n: u32) -> u32 {
     let f = d.first(n)
-    if f != NONE { f } else { d.after(root, n) }
+    if f != NONE { return f }
+    // Most often the next one is right beside it.
+    if n != root && d.next(n) != NONE { return d.next(n) }
+    d.after(root, n)
 }
 
 fn Dom.contains(d: Dom, outer: u32, n: u32) -> bool {
@@ -684,6 +713,7 @@ fn Dom.duplicate(mut d: Dom, n: u32, deep: bool) -> u32 {
 /// moving the content over.
 fn Dom.retag(mut d: Dom, n: u32, tag: u16, keep_attrs: bool) {
     d.nodes[n.to_u64()].tag = tag
+    d.seen.tag(tag)
     if !keep_attrs {
         d.nodes[n.to_u64()].attr = NONE
         d.sign(n)

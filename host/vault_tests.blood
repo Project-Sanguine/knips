@@ -27,7 +27,7 @@ test "addresses of the same page have one key" {
 priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.write_text(path, text)? }
 
 test "find_note looks below the folders, but only at properties" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
         std.sys.Fs.make_dir_all("/v/.trash")?
         std.sys.Fs.make_dir_all("/v/read/2026")?
         put("/v/.trash/gone.md", "---\nsource: \"https://a.com/gone\"\n---\n")?
@@ -127,5 +127,26 @@ test "undo removes the empty folders, never the usual one and never a full one" 
         put("/v/site/x/4.md", "x")?
         assert undo("/v/site/x/4.md", ["/v", "/v/site"], ["site", "x"], .None, "/d")? == "4.md"
         assert std.sys.Fs.exists("/v/site")? && !std.sys.Fs.exists("/v/site/x")?
+    }
+}
+
+test "find_note looks through many notes and takes the first one" {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("/v/below")?
+        // Enough for the way with many processors, and more than one tile of it.
+        for i in 0..900 { put("/v/n$i.md", "---\nsource: \"https://a.com/$i\"\n---\n")? }
+        put("/v/below/again.md", "---\nsource: \"https://a.com/899\"\n---\n")?
+        let order: Vec<str> = []
+        list_notes("/v", mut order)
+        assert order.len() == 901
+        for at in [0u64, 399, 400, 463, 464, 900] {
+            let text = std.sys.Fs.read_text(order[at])?
+            let url: str = own(text[text.find("https")?..text.find("\"\n")?])
+            let found = find_note(url, ["/v"], address_names(""))
+            let first = order[at]
+            for p in order { if std.sys.Fs.read_text(p)?.contains("$url\"") { first = p; break } }
+            assert found == first
+        }
+        assert find_note("https://a.com/none", ["/v"], address_names("")) == ""
     }
 }

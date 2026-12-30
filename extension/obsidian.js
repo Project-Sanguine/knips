@@ -59,7 +59,7 @@ function safe(text) {
 export const safeFolder = (path) => path.split('/').map((name) => safe(name).replace(/[. ]+$/, '')).filter(Boolean).join('/');
 
 /** Runs in the page. Goes around handlers of the page, which could change what is copied. */
-function copy(text) {
+export function copy(text) {
 	let ran = false; // A page can hold the event back, and the browser would still say yes.
 	const put = (event) => {
 		ran = true;
@@ -69,6 +69,19 @@ function copy(text) {
 	};
 	addEventListener('copy', put, true);
 	try { return document.execCommand('copy') && ran; } finally { removeEventListener('copy', put, true); }
+}
+
+/** Runs in the page or in the preview. The link never is in the page, so the page cannot see or stop the click on it. */
+export function download(name, text) {
+	// Some websites, such as raw.githubusercontent.com, shut their pages in. There the browser drops a download without a word.
+	if (self.origin === 'null' && location.protocol !== 'file:') return false;
+	const link = document.createElementNS('http://www.w3.org/1999/xhtml', 'a');
+	link.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+	link.download = name;
+	link.click();
+	// The browser may first ask where to put it.
+	setTimeout(() => URL.revokeObjectURL(link.href), 600_000);
+	return true;
 }
 
 /** The address goes to Obsidian as one argument of a command, for which Linux has a limit of 128 KB. */
@@ -103,26 +116,24 @@ async function checkPage(tabId, address, movedOn) {
 	throw new Error('No program on this computer opens notes for Obsidian. Is Obsidian installed?');
 }
 
-/** Lets Obsidian save a note, { title, text } or a promise of it, in the vault and folder of the settings. */
+/** Lets Obsidian save a note, { title, text } or a promise of it, in the vault of the settings and their folder or its own `folder`. */
 export async function handOver(tabId, note) {
-	const { title, text } = await note;
-	const { vault, folder } = await settings();
+	// The browser answers while the page is still being read.
+	const [{ title, text, folder: own }, { vault, folder }, { os }] = await Promise.all([note, settings(), chrome.runtime.getPlatformInfo()]);
 	const name = safe(title) || 'Untitled';
 	// With these ends Obsidian would not make a note of it.
-	const file = [safeFolder(folder), /\.(?:canvas|base)$/i.test(name) ? `${name}.md` : name].filter(Boolean).join('/');
+	const file = [safeFolder(own ?? folder), /\.(?:canvas|base)$/i.test(name) ? `${name}.md` : name].filter(Boolean).join('/');
 	let url = `obsidian://new?${vault && `vault=${encodeURIComponent(vault)}&`}file=${encodeURIComponent(file)}&content=`;
-	const whole = url + encodeURIComponent(text);
-	const { os } = await chrome.runtime.getPlatformInfo();
-	// On Linux Obsidian often cannot read the clipboard. Windows takes only short addresses.
-	if (os === 'linux' && whole.length < MAX_ADDRESS) url = whole;
+	// On Linux Obsidian often cannot read the clipboard. Windows takes only short addresses. Encoding makes no text shorter.
+	const whole = os === 'linux' && url.length + text.length < MAX_ADDRESS ? url + encodeURIComponent(text) : '';
+	if (whole && whole.length < MAX_ADDRESS) url = whole;
 	else {
 		const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: copy, args: [text] });
-		if (!result) throw new Error('The browser did not let knips copy the note for Obsidian.');
+		if (!result) throw new Error('The browser did not let knips copy the note.');
 		// Obsidian takes the clipboard instead of this text. If that is empty, version 1.16 makes an empty note.
 		url = `${url}${encodeURIComponent('Obsidian could not read the clipboard. The note is still there: paste it here.')}&clipboard`;
 	}
-	const { url: address } = await chrome.tabs.get(tabId);
-	if (chrome.runtime.getURL('').startsWith('moz-')) await openInFirefox(tabId, url, address);
+	if (chrome.runtime.getURL('').startsWith('moz-')) await openInFirefox(tabId, url, (await chrome.tabs.get(tabId)).url);
 	else await chrome.tabs.update(tabId, { url });
 	return { message: url.endsWith('&clipboard') ? `${name}\nIf the note is empty, paste it there.` : name };
 }

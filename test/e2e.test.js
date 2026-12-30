@@ -57,6 +57,18 @@ test('save and undo; after a reload a click saves again', options, async () => {
 	assert.deepEqual(files('notes'), ['Hello.md']);
 });
 
+/** Opens the preview for a tab, in a tab of its own, and waits for the note. */
+async function openPreview(tab) {
+	const { targetId } = await call('Target.createTarget', { url: 'about:blank', background: true });
+	const popup = await call('Target.attachToTarget', { targetId, flatten: true });
+	await call('Page.enable', {}, popup.sessionId);
+	// In a tab of its own the popup would show itself.
+	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; chrome.tabs.update = async () => {}; }` }, popup.sessionId);
+	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, popup.sessionId);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+	return popup;
+}
+
 test('the preview saves the name and the text as they were changed', options, async () => {
 	const tab = await open('https://a.test/preview', () => html(ARTICLE));
 	// A click gives access to the page, a second one takes the note back.
@@ -66,13 +78,7 @@ test('the preview saves the name and the text as they were changed', options, as
 	await click(tab);
 	await badge(tab, /^↶$/);
 	const earlier = files('notes');
-	const { targetId } = await call('Target.createTarget', { url: 'about:blank', background: true });
-	const popup = await call('Target.attachToTarget', { targetId, flatten: true });
-	await call('Page.enable', {}, popup.sessionId);
-	// In a tab of its own the popup would show itself.
-	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; chrome.tabs.update = async () => {}; }` }, popup.sessionId);
-	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, popup.sessionId);
-	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+	const popup = await openPreview(tab);
 	assert.match(await run(`document.getElementById('text').value`, popup), /Some words here/);
 	const key = (composing) => run(`document.getElementById('name').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: ${composing} })); document.getElementById('save').disabled`, popup);
 	await run(`document.getElementById('name').value = 'My name'; document.getElementById('text').value = 'My own text'; 0`, popup);
@@ -82,6 +88,12 @@ test('the preview saves the name and the text as they were changed', options, as
 	assert.equal(fs.readFileSync(path.join(dir, 'notes/My name.md'), 'utf8'), 'My own text');
 	assert.deepEqual(files('notes'), [...earlier, 'My name.md'].sort());
 	fs.rmSync(path.join(dir, 'notes/My name.md'));
+	// The program can put it into another folder below the usual one.
+	const next = await openPreview(tab);
+	assert.equal(await run(`document.getElementById('obsidian').hidden`, next), true);
+	await run(`document.getElementById('name').value = 'My name'; document.getElementById('folder').value = 'Web/ Ferns'; document.getElementById('save').click()`, next);
+	await until(() => files('notes').includes('Web/Ferns/My name.md'), 'the note in its folder');
+	fs.rmSync(path.join(dir, 'notes/Web'), { recursive: true });
 });
 
 for (const next of ['https://www.youtube.com/other', 'https://a.test/two']) {

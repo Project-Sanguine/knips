@@ -1,0 +1,8048 @@
+{
+	"about": {
+		"texts": {
+			"about": "texts",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-29T22:30:50.967Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				2.67,
+				4.55,
+				4.74
+			],
+			"seconds": 585.25,
+			"busy": 0.257,
+			"finished": true
+		},
+		"click": {
+			"about": "click",
+			"options": {
+				"pages": "blog,news,encyclopedia,local:guardian,local:github-readme,local:wikipedia-bridge",
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-29T22:40:36.406Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				3.12,
+				3.45,
+				4.07
+			],
+			"seconds": 5891.017,
+			"busy": 0.351,
+			"finished": true
+		},
+		"sizes": {
+			"about": "sizes",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T03:57:43.679Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				3.46,
+				2.63,
+				2.82
+			],
+			"seconds": 3805.243,
+			"busy": 0.24,
+			"finished": true
+		},
+		"firefox": {
+			"about": "firefox",
+			"options": {
+				"runs": "30",
+				"warm": "5",
+				"pages": "blog,news,encyclopedia"
+			},
+			"date": "2026-12-30T02:15:04.731Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				2.02,
+				2.7,
+				3.71
+			],
+			"busy": 0.358,
+			"finished": true
+		},
+		"phases": {
+			"about": "phases",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T02:49:15.552Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				9.72,
+				6.87,
+				5.46
+			],
+			"seconds": 3674.306,
+			"busy": 0.259,
+			"finished": true
+		},
+		"vault": {
+			"about": "vault",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T05:34:00.781Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				3.97,
+				3.56,
+				3.34
+			],
+			"seconds": 119.08,
+			"busy": 0.222,
+			"finished": true
+		},
+		"cold": {
+			"about": "cold",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T05:50:34.409Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				3.07,
+				3.24,
+				3.2
+			],
+			"seconds": 781.716,
+			"busy": 0.213,
+			"finished": true
+		},
+		"load": {
+			"about": "load",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T06:03:36.457Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				4.93,
+				3.08,
+				2.88
+			],
+			"seconds": 963.26,
+			"busy": 0.202,
+			"finished": true
+		},
+		"series": {
+			"about": "series",
+			"options": {
+				"runs": "1",
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T06:19:39.900Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				1.18,
+				1.63,
+				2.17
+			],
+			"seconds": 1542.862,
+			"busy": 0.154,
+			"finished": true
+		},
+		"idle": {
+			"about": "idle",
+			"options": {
+				"runs": "3",
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T06:46:51.104Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				1.18,
+				1.01,
+				1.35
+			],
+			"seconds": 480.185,
+			"busy": 0.143,
+			"finished": true
+		},
+		"network": {
+			"about": "network",
+			"options": {
+				"name": "",
+				"program": "chromium",
+				"headless": false,
+				"seed": "1"
+			},
+			"date": "2026-12-30T02:03:27.888Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				1.99,
+				4.42,
+				5.01
+			],
+			"seconds": 696.687,
+			"busy": 0.179,
+			"finished": true
+		},
+		"headless": {
+			"about": "click",
+			"options": {
+				"name": "headless",
+				"headless": true,
+				"only": "knips-program,owc-file,mdthispage",
+				"pages": "blog,news",
+				"runs": "15",
+				"warm": "3",
+				"program": "chromium",
+				"seed": "1"
+			},
+			"date": "2026-12-30T06:45:22.931Z",
+			"commit": "710920e6182b2c2da2b0744de0afd49d5f66aca1",
+			"changed": [],
+			"processor": "Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz",
+			"threads": 8,
+			"memory": 31975,
+			"governor": "powersave",
+			"preference": "performance",
+			"model": "Precision Tower 3620",
+			"system": "Arch Linux based",
+			"kernel": "7.3.11-zen1-2-zen",
+			"node": "v26.15.1",
+			"files": "btrfs",
+			"load": [
+				0.46,
+				0.82,
+				1.33
+			],
+			"seconds": 88.005,
+			"busy": 0.204,
+			"finished": true
+		}
+	},
+	"click": [
+		{
+			"who": "knips-program-defuddle",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 193.772,
+			"p90": 247.534,
+			"p95": 267.967,
+			"min": 158.864,
+			"max": 460.301,
+			"mean": 204.23566666666662,
+			"sd": 56.36989334334623,
+			"mad": 20.734499999999997,
+			"iqr": 41.078,
+			"cpu": 226.28750000000002,
+			"cpuBrowser": 226.28750000000002,
+			"extra": 17950720,
+			"bytes": 10551,
+			"notes": 2
+		},
+		{
+			"who": "knips-store",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 414.7835,
+			"p90": 557.425,
+			"p95": 660.219,
+			"min": 337.149,
+			"max": 708.755,
+			"mean": 447.75046666666674,
+			"sd": 92.7090712735027,
+			"mad": 43.52449999999999,
+			"iqr": 108.279,
+			"cpu": 938.1585,
+			"cpuBrowser": 793.915,
+			"extra": 77330432,
+			"bytes": 1571,
+			"notes": 2
+		},
+		{
+			"who": "owc-file",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 576.71,
+			"p90": 616.065,
+			"p95": 692.529,
+			"min": 536.069,
+			"max": 693.161,
+			"mean": 584.4223,
+			"sd": 40.85436456838127,
+			"mad": 18.095500000000072,
+			"iqr": 35.662000000000035,
+			"opened": 279.1755,
+			"ready": 553.0385,
+			"cpu": 944.9985,
+			"cpuBrowser": 944.9985,
+			"extra": 37607424,
+			"bytes": 1571,
+			"notes": 2
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 1084.0555,
+			"p90": 1226.552,
+			"p95": 1331.242,
+			"min": 944.937,
+			"max": 1482.922,
+			"mean": 1102.9534333333331,
+			"sd": 121.33673545442362,
+			"mad": 79.10750000000002,
+			"iqr": 158.21500000000003,
+			"opened": 279.337,
+			"ready": 670.7629999999999,
+			"cpu": 1958.152,
+			"cpuBrowser": 1795.955,
+			"extra": 113219584,
+			"bytes": 10551,
+			"notes": 2
+		},
+		{
+			"who": "knips-store",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 475.5305,
+			"p90": 625.647,
+			"p95": 693.546,
+			"min": 390.68,
+			"max": 717.481,
+			"mean": 496.8462999999999,
+			"sd": 86.83078170435674,
+			"mad": 36.87250000000003,
+			"iqr": 74.16000000000003,
+			"cpu": 1027.1775,
+			"cpuBrowser": 862.8969999999999,
+			"extra": 83453952,
+			"bytes": 41035,
+			"notes": 2
+		},
+		{
+			"who": "knips-store",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 477.445,
+			"p90": 575.7,
+			"p95": 614.901,
+			"min": 389.646,
+			"max": 857.147,
+			"mean": 488.2396666666666,
+			"sd": 94.12678140946787,
+			"mad": 57.19,
+			"iqr": 103.69,
+			"cpu": 1057.6625,
+			"cpuBrowser": 876.107,
+			"extra": 88178688,
+			"bytes": 10551,
+			"notes": 2
+		},
+		{
+			"who": "knips-program",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 50.1295,
+			"p90": 80.977,
+			"p95": 91.993,
+			"min": 35.766,
+			"max": 110.262,
+			"mean": 56.957999999999984,
+			"sd": 19.47376473352166,
+			"mad": 11.742999999999999,
+			"iqr": 32.842,
+			"cpu": 72.7675,
+			"cpuBrowser": 72.7675,
+			"extra": 6680576,
+			"bytes": 10551,
+			"notes": 2
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 2593.635,
+			"p90": 2883.981,
+			"p95": 3314.456,
+			"min": 2310.558,
+			"max": 3360.745,
+			"mean": 2665.8388,
+			"sd": 243.34325030328154,
+			"mad": 144.77100000000019,
+			"iqr": 282.8309999999997,
+			"opened": 278.3915,
+			"ready": 2164.5344999999998,
+			"cpu": 4061.065,
+			"cpuBrowser": 3738.922,
+			"extra": 248053760,
+			"bytes": 259355,
+			"notes": 2
+		},
+		{
+			"who": "llmfeeder",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 773.1395,
+			"p90": 877.315,
+			"p95": 921.938,
+			"min": 673.536,
+			"max": 1051.478,
+			"mean": 781.9435333333332,
+			"sd": 80.31985273407187,
+			"mad": 43.153999999999996,
+			"iqr": 77.231,
+			"cpu": 1527.307,
+			"cpuBrowser": 1527.307,
+			"extra": 120725504,
+			"bytes": 360128,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 183.1495,
+			"p90": 260.819,
+			"p95": 288.637,
+			"min": 151.157,
+			"max": 334.037,
+			"mean": 196.32513333333335,
+			"sd": 43.74963595886636,
+			"mad": 16.992499999999993,
+			"iqr": 33.474999999999994,
+			"cpu": 571.332,
+			"cpuBrowser": 571.332,
+			"extra": 14858240,
+			"bytes": 10957,
+			"notes": 30
+		},
+		{
+			"who": "mdthispage",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 157.19650000000001,
+			"p90": 180.632,
+			"p95": 200.371,
+			"min": 131.781,
+			"max": 285.368,
+			"mean": 161.45826666666667,
+			"sd": 27.821880245756134,
+			"mad": 11.115000000000009,
+			"iqr": 20.847999999999985,
+			"cpu": 486.924,
+			"cpuBrowser": 486.924,
+			"extra": 15370240,
+			"bytes": 1632,
+			"notes": 1
+		},
+		{
+			"who": "knips-store",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 730.4955,
+			"p90": 971.323,
+			"p95": 1006.365,
+			"min": 586.55,
+			"max": 1052.459,
+			"mean": 770.3183666666666,
+			"sd": 135.5608705023086,
+			"mad": 85.68200000000002,
+			"iqr": 223.774,
+			"cpu": 1656.4215000000002,
+			"cpuBrowser": 1395.4945,
+			"extra": 127909888,
+			"bytes": 259355,
+			"notes": 2
+		},
+		{
+			"who": "marksnip",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 2009.001,
+			"p90": 2218.138,
+			"p95": 2374.139,
+			"min": 1666.05,
+			"max": 2614.911,
+			"mean": 2011.9752999999994,
+			"sd": 205.6778656326022,
+			"mad": 98.91399999999999,
+			"iqr": 197.82799999999997,
+			"cpu": 3095.8715,
+			"cpuBrowser": 3095.8715,
+			"extra": 119500800,
+			"bytes": 431988,
+			"notes": 30
+		},
+		{
+			"who": "cpdown",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 317.2955,
+			"p90": 352.309,
+			"p95": 396.908,
+			"min": 265.046,
+			"max": 405.736,
+			"mean": 321.4736666666667,
+			"sd": 33.236812149859645,
+			"mad": 22.612000000000023,
+			"iqr": 45.673,
+			"cpu": 578.5455,
+			"cpuBrowser": 578.5455,
+			"extra": 68001792,
+			"bytes": 36293,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 201.6615,
+			"p90": 228.461,
+			"p95": 245.41,
+			"min": 179.38,
+			"max": 251.775,
+			"mean": 206.37503333333336,
+			"sd": 18.08884411488594,
+			"mad": 12.049000000000007,
+			"iqr": 25.162000000000006,
+			"cpu": 511.433,
+			"cpuBrowser": 511.433,
+			"extra": 17909760,
+			"bytes": 41465,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1849.8485,
+			"p90": 2153.702,
+			"p95": 2222.944,
+			"min": 1669.511,
+			"max": 2275.458,
+			"mean": 1907.7711666666664,
+			"sd": 178.1814102974605,
+			"mad": 136.76049999999998,
+			"iqr": 295.9999999999998,
+			"opened": 276.57000000000005,
+			"ready": 1824.339,
+			"cpu": 2776.2295,
+			"cpuBrowser": 2776.2295,
+			"extra": 176175104,
+			"bytes": 309914,
+			"notes": 2
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1099.145,
+			"p90": 1251.196,
+			"p95": 1337.963,
+			"min": 925.27,
+			"max": 2112.875,
+			"mean": 1118.3452333333335,
+			"sd": 213.04302841666447,
+			"mad": 89.87599999999998,
+			"iqr": 159.01200000000006,
+			"cpu": 1364.827,
+			"cpuBrowser": 1364.827,
+			"extra": 78342144,
+			"bytes": 309914,
+			"notes": 2
+		},
+		{
+			"who": "owc-file",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 662.067,
+			"p90": 726.094,
+			"p95": 798.453,
+			"min": 596.669,
+			"max": 1128.528,
+			"mean": 679.9710666666667,
+			"sd": 94.89436055368071,
+			"mad": 26.757000000000005,
+			"iqr": 53.51400000000001,
+			"opened": 279.5625,
+			"ready": 638.1915,
+			"cpu": 1059.3975,
+			"cpuBrowser": 1059.3975,
+			"extra": 37482496,
+			"bytes": 41035,
+			"notes": 2
+		},
+		{
+			"who": "mwc",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 891.457,
+			"p90": 929.303,
+			"p95": 1124.172,
+			"min": 841.619,
+			"max": 1160.681,
+			"mean": 902.4466,
+			"sd": 70.33667666577806,
+			"mad": 22.31099999999998,
+			"iqr": 38.625,
+			"cpu": 701.0640000000001,
+			"cpuBrowser": 701.0640000000001,
+			"extra": 34742272,
+			"bytes": 36662,
+			"notes": 2
+		},
+		{
+			"who": "marksnip",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 97.2895,
+			"p90": 120.05,
+			"p95": 141.536,
+			"min": 77.267,
+			"max": 151.499,
+			"mean": 100.85566666666666,
+			"sd": 17.51655002903084,
+			"mad": 11.3705,
+			"iqr": 23.129000000000005,
+			"cpu": 457.6625,
+			"cpuBrowser": 457.6625,
+			"extra": 9070592,
+			"bytes": 41121,
+			"notes": 30
+		},
+		{
+			"who": "mwc",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 730.5225,
+			"p90": 776.128,
+			"p95": 783.396,
+			"min": 690.713,
+			"max": 806.219,
+			"mean": 733.1917333333333,
+			"sd": 32.28181907015404,
+			"mad": 24.718999999999994,
+			"iqr": 49.43799999999999,
+			"cpu": 532.8975,
+			"cpuBrowser": 532.8975,
+			"extra": 21323776,
+			"bytes": 10553,
+			"notes": 2
+		},
+		{
+			"who": "owc-file",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 907.1099999999999,
+			"p90": 994.189,
+			"p95": 1066.757,
+			"min": 819.128,
+			"max": 1100.61,
+			"mean": 913.5634333333335,
+			"sd": 70.1769753894092,
+			"mad": 43.510000000000105,
+			"iqr": 92.26199999999994,
+			"opened": 278.661,
+			"ready": 884.5135,
+			"cpu": 1374.482,
+			"cpuBrowser": 1374.482,
+			"extra": 63205376,
+			"bytes": 33750,
+			"notes": 2
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 571.181,
+			"p90": 677.998,
+			"p95": 859.082,
+			"min": 496.707,
+			"max": 1040.05,
+			"mean": 600.6910333333333,
+			"sd": 113.90958965730412,
+			"mad": 35.997000000000014,
+			"iqr": 69.14199999999994,
+			"cpu": 1155.9234999999999,
+			"cpuBrowser": 1005.792,
+			"extra": 92024832,
+			"bytes": 10551,
+			"notes": 2
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 513.962,
+			"p90": 624.163,
+			"p95": 815.658,
+			"min": 447.785,
+			"max": 848.952,
+			"mean": 549.8672,
+			"sd": 94.76021908585902,
+			"mad": 49.95449999999997,
+			"iqr": 111.49599999999998,
+			"cpu": 1073.644,
+			"cpuBrowser": 928.3710000000001,
+			"extra": 86960128,
+			"bytes": 1571,
+			"notes": 2
+		},
+		{
+			"who": "cpdown",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 1103.7655,
+			"p90": 1394.147,
+			"p95": 1429,
+			"min": 927.672,
+			"max": 1502.895,
+			"mean": 1134.5344333333335,
+			"sd": 157.96626509582035,
+			"mad": 119.52049999999997,
+			"iqr": 237.79099999999994,
+			"cpu": 1954.548,
+			"cpuBrowser": 1954.548,
+			"extra": 185167872,
+			"bytes": 264912,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 81.5875,
+			"p90": 113.705,
+			"p95": 153.707,
+			"min": 64.365,
+			"max": 188.472,
+			"mean": 89.64883333333334,
+			"sd": 27.1148777421412,
+			"mad": 9.945500000000003,
+			"iqr": 21.305999999999997,
+			"cpu": 512.818,
+			"cpuBrowser": 512.818,
+			"extra": 20656128,
+			"bytes": 10333,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 2153.478,
+			"p90": 2473.33,
+			"p95": 2680.083,
+			"min": 1836.384,
+			"max": 2968.024,
+			"mean": 2171.014666666667,
+			"sd": 257.21580293562073,
+			"mad": 179.34950000000003,
+			"iqr": 336.9399999999998,
+			"cpu": 2682.266,
+			"cpuBrowser": 2682.266,
+			"extra": 34965504,
+			"bytes": 36491,
+			"notes": 30
+		},
+		{
+			"who": "owc-quick",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"empty": 30
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 1312.8229999999999,
+			"p90": 1578.162,
+			"p95": 1686.677,
+			"min": 1136.54,
+			"max": 1808.635,
+			"mean": 1362.3772666666664,
+			"sd": 169.63075782435322,
+			"mad": 108.92549999999994,
+			"iqr": 230.70299999999997,
+			"cpu": 1641.525,
+			"cpuBrowser": 1641.525,
+			"extra": 81051648,
+			"bytes": 259355,
+			"notes": 2
+		},
+		{
+			"who": "mdthispage",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 211.7665,
+			"p90": 238.125,
+			"p95": 257.175,
+			"min": 190.01,
+			"max": 1080.254,
+			"mean": 243.77103333333332,
+			"sd": 158.75397188351525,
+			"mad": 9.320999999999998,
+			"iqr": 18.39699999999999,
+			"cpu": 535.3910000000001,
+			"cpuBrowser": 535.3910000000001,
+			"extra": 20133888,
+			"bytes": 10505,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 680.295,
+			"p90": 736.095,
+			"p95": 847.36,
+			"min": 610.026,
+			"max": 944.538,
+			"mean": 692.7205333333332,
+			"sd": 72.60870424344897,
+			"mad": 33.190999999999974,
+			"iqr": 66.38199999999995,
+			"opened": 279.6635,
+			"ready": 653.5264999999999,
+			"cpu": 1098.29,
+			"cpuBrowser": 1098.29,
+			"extra": 35420160,
+			"bytes": 10551,
+			"notes": 2
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 1289.8339999999998,
+			"p90": 1408.982,
+			"p95": 1442.952,
+			"min": 1156.375,
+			"max": 1564.395,
+			"mean": 1294.5185000000004,
+			"sd": 93.47835668724753,
+			"mad": 70.12099999999998,
+			"iqr": 135.44000000000005,
+			"opened": 275.85699999999997,
+			"ready": 877.2685,
+			"cpu": 2219.9049999999997,
+			"cpuBrowser": 2015.4105,
+			"extra": 134555648,
+			"bytes": 33750,
+			"notes": 2
+		},
+		{
+			"who": "mdthispage",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 1389.9535,
+			"p90": 1643.827,
+			"p95": 1774.42,
+			"min": 1195.905,
+			"max": 1972.322,
+			"mean": 1431.4379333333338,
+			"sd": 182.14097358136587,
+			"mad": 111.14150000000006,
+			"iqr": 252.86300000000006,
+			"cpu": 2090.177,
+			"cpuBrowser": 2090.177,
+			"extra": 96868352,
+			"bytes": 249878,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 60.491,
+			"p90": 85.244,
+			"p95": 101.595,
+			"min": 44.097,
+			"max": 149.926,
+			"mean": 66.48903333333334,
+			"sd": 21.46669205277109,
+			"mad": 8.181499999999996,
+			"iqr": 19.749000000000002,
+			"cpu": 501.85450000000003,
+			"cpuBrowser": 501.85450000000003,
+			"extra": 18722816,
+			"bytes": 41041,
+			"notes": 1
+		},
+		{
+			"who": "owc-quick",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"empty": 30
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 776.9905,
+			"p90": 887.912,
+			"p95": 906.35,
+			"min": 637.353,
+			"max": 912.172,
+			"mean": 776.2860333333332,
+			"sd": 77.62856616561899,
+			"mad": 56.998500000000035,
+			"iqr": 117.15700000000004,
+			"cpu": 1456.607,
+			"cpuBrowser": 1240.756,
+			"extra": 93845504,
+			"bytes": 33750,
+			"notes": 2
+		},
+		{
+			"who": "knips-program",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 125.12450000000001,
+			"p90": 149.739,
+			"p95": 183.135,
+			"min": 96.447,
+			"max": 183.156,
+			"mean": 126.75213333333333,
+			"sd": 22.69463279512905,
+			"mad": 16.839499999999987,
+			"iqr": 34.10799999999999,
+			"cpu": 153.024,
+			"cpuBrowser": 153.024,
+			"extra": 15708160,
+			"bytes": 309914,
+			"notes": 2
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 131.238,
+			"p90": 161.877,
+			"p95": 196.849,
+			"min": 109.274,
+			"max": 2880.594,
+			"mean": 228.30813333333336,
+			"sd": 501.39505592068394,
+			"mad": 13.1785,
+			"iqr": 31.380999999999986,
+			"cpu": 159.7165,
+			"cpuBrowser": 159.7165,
+			"extra": 10858496,
+			"bytes": 1571,
+			"notes": 2
+		},
+		{
+			"who": "owc-quick",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"empty": 30
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "cpdown",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 66.71799999999999,
+			"p90": 101.569,
+			"p95": 115.083,
+			"min": 52.698,
+			"max": 116.588,
+			"mean": 74.038,
+			"sd": 19.004574177159885,
+			"mad": 7.663499999999992,
+			"iqr": 29.712999999999994,
+			"cpu": 205.417,
+			"cpuBrowser": 205.417,
+			"extra": 8601600,
+			"bytes": 41088,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 86.3115,
+			"p90": 113.088,
+			"p95": 123.734,
+			"min": 73.132,
+			"max": 129.272,
+			"mean": 91.85493333333335,
+			"sd": 15.577908216740635,
+			"mad": 8.695500000000003,
+			"iqr": 18.967000000000013,
+			"cpu": 218.0855,
+			"cpuBrowser": 218.0855,
+			"extra": 6156288,
+			"bytes": 10100,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 223.6125,
+			"p90": 258.44,
+			"p95": 289.046,
+			"min": 183.02,
+			"max": 292.389,
+			"mean": 229.67280000000002,
+			"sd": 28.179427161158443,
+			"mad": 18.315500000000014,
+			"iqr": 45.347999999999985,
+			"cpu": 312.87649999999996,
+			"cpuBrowser": 312.87649999999996,
+			"extra": 42299392,
+			"bytes": 259355,
+			"notes": 2
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 585.0025,
+			"p90": 780.957,
+			"p95": 854.316,
+			"min": 502.02,
+			"max": 854.668,
+			"mean": 610.6772333333333,
+			"sd": 99.71282451627094,
+			"mad": 43.5985,
+			"iqr": 87.197,
+			"cpu": 1159.752,
+			"cpuBrowser": 1003.4639999999999,
+			"extra": 89989120,
+			"bytes": 41035,
+			"notes": 2
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 2210.6255,
+			"p90": 2597.741,
+			"p95": 2662.222,
+			"min": 1959.917,
+			"max": 3459.247,
+			"mean": 2298.661966666667,
+			"sd": 295.8082537281347,
+			"mad": 99.05100000000016,
+			"iqr": 262.7930000000001,
+			"opened": 277.0815,
+			"ready": 1783.847,
+			"cpu": 3475.9695,
+			"cpuBrowser": 3213.202,
+			"extra": 255371264,
+			"bytes": 309914,
+			"notes": 2
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 1777.0465,
+			"p90": 2050.733,
+			"p95": 2384.317,
+			"min": 1489.804,
+			"max": 2536.316,
+			"mean": 1823.7101333333333,
+			"sd": 247.87026647348557,
+			"mad": 130.09750000000008,
+			"iqr": 233.18399999999997,
+			"cpu": 2828.953,
+			"cpuBrowser": 2536.0815000000002,
+			"extra": 160864256,
+			"bytes": 259355,
+			"notes": 2
+		},
+		{
+			"who": "llmfeeder",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 184.347,
+			"p90": 222.149,
+			"p95": 228.365,
+			"min": 149.867,
+			"max": 269.448,
+			"mean": 192.45653333333334,
+			"sd": 25.052310181495937,
+			"mad": 16.28200000000001,
+			"iqr": 31.34699999999998,
+			"cpu": 633.863,
+			"cpuBrowser": 633.863,
+			"extra": 27660288,
+			"bytes": 40538,
+			"notes": 1
+		},
+		{
+			"who": "owc-quick",
+			"page": "local:guardian",
+			"tried": 30,
+			"outcomes": {
+				"empty": 30
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "owc-file",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 2227.6175,
+			"p90": 2556.538,
+			"p95": 2705.148,
+			"min": 1943.908,
+			"max": 2882.601,
+			"mean": 2277.2268666666664,
+			"sd": 231.6969167340183,
+			"mad": 151.66099999999983,
+			"iqr": 312.8270000000002,
+			"opened": 277.95000000000005,
+			"ready": 2205.596,
+			"cpu": 3154.4335,
+			"cpuBrowser": 3154.4335,
+			"extra": 170813440,
+			"bytes": 259355,
+			"notes": 2
+		},
+		{
+			"who": "mdthispage",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1175.259,
+			"p90": 1297.746,
+			"p95": 1405.28,
+			"min": 998.141,
+			"max": 1512.312,
+			"mean": 1178.4821666666664,
+			"sd": 113.9498480430765,
+			"mad": 61.26649999999995,
+			"iqr": 121.87900000000013,
+			"cpu": 1793.487,
+			"cpuBrowser": 1793.487,
+			"extra": 128491520,
+			"bytes": 309401,
+			"notes": 1
+		},
+		{
+			"who": "knips-store",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 573.9225,
+			"p90": 656.463,
+			"p95": 676.244,
+			"min": 468.045,
+			"max": 686.674,
+			"mean": 587.2325,
+			"sd": 57.786186522475646,
+			"mad": 30.384500000000003,
+			"iqr": 83.67899999999997,
+			"cpu": 1321.851,
+			"cpuBrowser": 1104.6105,
+			"extra": 92794880,
+			"bytes": 33750,
+			"notes": 2
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1054.221,
+			"p90": 1187.343,
+			"p95": 1318.11,
+			"min": 937.488,
+			"max": 1525.14,
+			"mean": 1074.2388666666666,
+			"sd": 122.42323808558945,
+			"mad": 69.85700000000003,
+			"iqr": 141.97000000000003,
+			"opened": 280.363,
+			"ready": 635.335,
+			"cpu": 1846.238,
+			"cpuBrowser": 1663.7105,
+			"extra": 110233600,
+			"bytes": 41035,
+			"notes": 2
+		},
+		{
+			"who": "marksnip",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 43.598,
+			"p90": 55.753,
+			"p95": 68.713,
+			"min": 34.969,
+			"max": 161.964,
+			"mean": 48.56983333333333,
+			"sd": 22.583564478564302,
+			"mad": 3.6265,
+			"iqr": 7.253,
+			"cpu": 358.24199999999996,
+			"cpuBrowser": 358.24199999999996,
+			"extra": 6311936,
+			"bytes": 1642,
+			"notes": 30
+		},
+		{
+			"who": "mwc",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 692.1475,
+			"p90": 748.108,
+			"p95": 793.202,
+			"min": 655.948,
+			"max": 811.274,
+			"mean": 699.0581,
+			"sd": 38.6181291519482,
+			"mad": 16.84899999999999,
+			"iqr": 28.34699999999998,
+			"cpu": 470.102,
+			"cpuBrowser": 470.102,
+			"extra": 13912064,
+			"bytes": 41033,
+			"notes": 2
+		},
+		{
+			"who": "llmfeeder",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 573.3734999999999,
+			"p90": 667.35,
+			"p95": 751.511,
+			"min": 502.705,
+			"max": 968.486,
+			"mean": 589.0902,
+			"sd": 93.42141979719713,
+			"mad": 46.65999999999997,
+			"iqr": 84.63800000000003,
+			"cpu": 1160.122,
+			"cpuBrowser": 1160.122,
+			"extra": 96790528,
+			"bytes": 392595,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 29,
+				"nothing": 1
+			},
+			"n": 29,
+			"median": 1622.766,
+			"p90": 1953.75,
+			"p95": 1961.401,
+			"min": 1471.971,
+			"max": 2178.196,
+			"mean": 1649.8041034482756,
+			"sd": 168.2618682660506,
+			"mad": 101.50400000000013,
+			"iqr": 157.89699999999993,
+			"cpu": 1717.95,
+			"cpuBrowser": 1717.95,
+			"extra": 102252544,
+			"bytes": 238996,
+			"notes": 2
+		},
+		{
+			"who": "knips-program",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 42.96,
+			"p90": 72.486,
+			"p95": 88.48,
+			"min": 28.789,
+			"max": 97.329,
+			"mean": 50.90786666666666,
+			"sd": 19.18447042169576,
+			"mad": 13.441,
+			"iqr": 30.03000000000001,
+			"cpu": 59.221000000000004,
+			"cpuBrowser": 59.221000000000004,
+			"extra": 2488320,
+			"bytes": 41035,
+			"notes": 2
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1510.7620000000002,
+			"p90": 1726.651,
+			"p95": 2797.248,
+			"min": 1292.541,
+			"max": 3012.905,
+			"mean": 1600.3312000000005,
+			"sd": 377.7757985794914,
+			"mad": 102.76150000000018,
+			"iqr": 231.07600000000002,
+			"cpu": 2442.9224999999997,
+			"cpuBrowser": 2177.475,
+			"extra": 159830016,
+			"bytes": 309914,
+			"notes": 2
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 332.3935,
+			"p90": 384.107,
+			"p95": 509.619,
+			"min": 280.385,
+			"max": 513.507,
+			"mean": 350.54636666666664,
+			"sd": 53.66881539300552,
+			"mad": 20.319999999999993,
+			"iqr": 51.245000000000005,
+			"cpu": 438.29499999999996,
+			"cpuBrowser": 438.29499999999996,
+			"extra": 20039680,
+			"bytes": 33750,
+			"notes": 2
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 169.745,
+			"p90": 214.553,
+			"p95": 307.816,
+			"min": 145.761,
+			"max": 485.483,
+			"mean": 188.96450000000004,
+			"sd": 64.13373674663131,
+			"mad": 10.522499999999994,
+			"iqr": 23.895999999999987,
+			"cpu": 208.85750000000002,
+			"cpuBrowser": 208.85750000000002,
+			"extra": 13797376,
+			"bytes": 41035,
+			"notes": 2
+		},
+		{
+			"who": "knips-program",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 107.8805,
+			"p90": 137.526,
+			"p95": 157.846,
+			"min": 76.34,
+			"max": 183.731,
+			"mean": 110.98813333333335,
+			"sd": 25.405917578029126,
+			"mad": 17.326500000000003,
+			"iqr": 34.653000000000006,
+			"cpu": 149.062,
+			"cpuBrowser": 149.062,
+			"extra": 21075968,
+			"bytes": 33750,
+			"notes": 2
+		},
+		{
+			"who": "mwc",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1359.058,
+			"p90": 1565.342,
+			"p95": 1721.148,
+			"min": 1228.722,
+			"max": 1780.309,
+			"mean": 1402.4971333333333,
+			"sd": 131.70864904015076,
+			"mad": 42.4045000000001,
+			"iqr": 137.11599999999999,
+			"cpu": 1273.0945000000002,
+			"cpuBrowser": 1273.0945000000002,
+			"extra": 93366272,
+			"bytes": 308140,
+			"notes": 2
+		},
+		{
+			"who": "owc-quick",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"empty": 30
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "marksnip",
+			"page": "local:wikipedia-bridge",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 3278.147,
+			"p90": 3906.346,
+			"p95": 4316.19,
+			"min": 2769.025,
+			"max": 5182.232,
+			"mean": 3363.464133333334,
+			"sd": 496.26224680718923,
+			"mad": 236.19150000000013,
+			"iqr": 440.846,
+			"cpu": 4525.5755,
+			"cpuBrowser": 4525.5755,
+			"extra": 161499136,
+			"bytes": 693141,
+			"notes": 30
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 987.933,
+			"p90": 1123.264,
+			"p95": 1193.159,
+			"min": 875.566,
+			"max": 1482.059,
+			"mean": 1010.6495333333336,
+			"sd": 118.53381563539182,
+			"mad": 46.27150000000006,
+			"iqr": 85.09699999999998,
+			"opened": 278.6175,
+			"ready": 586.8375000000001,
+			"cpu": 1756.6345000000001,
+			"cpuBrowser": 1611.5945,
+			"extra": 102684672,
+			"bytes": 1571,
+			"notes": 2
+		},
+		{
+			"who": "owc-quick",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"empty": 29,
+				"nothing": 1
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "knips-program",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 28.162,
+			"p90": 64.694,
+			"p95": 70.553,
+			"min": 21.639,
+			"max": 80.928,
+			"mean": 36.467699999999994,
+			"sd": 17.789503697502305,
+			"mad": 5.421499999999998,
+			"iqr": 16.575,
+			"cpu": 55.6725,
+			"cpuBrowser": 55.6725,
+			"extra": 1300480,
+			"bytes": 1571,
+			"notes": 2
+		},
+		{
+			"who": "knips-store",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 626.6379999999999,
+			"p90": 696.064,
+			"p95": 770.827,
+			"min": 491.388,
+			"max": 806.501,
+			"mean": 623.8121333333333,
+			"sd": 74.83375385697578,
+			"mad": 40.608500000000106,
+			"iqr": 97.62,
+			"cpu": 1441.588,
+			"cpuBrowser": 1213.609,
+			"extra": 99719168,
+			"bytes": 309914,
+			"notes": 2
+		},
+		{
+			"who": "cpdown",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 691.8495,
+			"p90": 790.947,
+			"p95": 870.182,
+			"min": 606.845,
+			"max": 882.939,
+			"mean": 712.6451333333333,
+			"sd": 74.12028150975317,
+			"mad": 42.450500000000034,
+			"iqr": 90.96000000000004,
+			"cpu": 1327.967,
+			"cpuBrowser": 1327.967,
+			"extra": 132538368,
+			"bytes": 341244,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "local:github-readme",
+			"tried": 30,
+			"outcomes": {
+				"saved": 30
+			},
+			"n": 30,
+			"median": 378.669,
+			"p90": 442.981,
+			"p95": 465.999,
+			"min": 322.125,
+			"max": 491.01,
+			"mean": 391.7095333333333,
+			"sd": 47.13773278875817,
+			"mad": 35.58850000000001,
+			"iqr": 84.86800000000005,
+			"cpu": 780.0225,
+			"cpuBrowser": 780.0225,
+			"extra": 26566656,
+			"bytes": 35980,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 34.069,
+			"p90": 68.505,
+			"p95": 77.704,
+			"min": 26.283,
+			"max": 97.885,
+			"mean": 44.93293333333333,
+			"sd": 19.659829165661346,
+			"mad": 6.210000000000003,
+			"iqr": 34.498000000000005,
+			"cpu": 130.5455,
+			"cpuBrowser": 130.5455,
+			"extra": 1386496,
+			"bytes": 1402,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 35.1185,
+			"p90": 60.239,
+			"p95": 63.127,
+			"min": 24.504,
+			"max": 67.519,
+			"mean": 39.0181,
+			"sd": 12.568257488609946,
+			"mad": 7.166499999999997,
+			"iqr": 14.967000000000002,
+			"cpu": 449.7605,
+			"cpuBrowser": 449.7605,
+			"extra": 13205504,
+			"bytes": 1543,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 643.5364999999999,
+			"p90": 768.78,
+			"p95": 806.586,
+			"min": 629.629,
+			"max": 1224.236,
+			"mean": 687.2323333333333,
+			"sd": 112.47982097472307,
+			"mad": 12.247999999999934,
+			"iqr": 67.73000000000002,
+			"cpu": 427.6785,
+			"cpuBrowser": 427.6785,
+			"extra": 9275392,
+			"bytes": 1569,
+			"notes": 2
+		}
+	],
+	"clickRatios": [
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "local:guardian",
+			"ratio": 3.8654285400811896,
+			"low": 2.9932984692110547,
+			"high": 4.475265131919297
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "local:guardian",
+			"ratio": 9.524232238502279,
+			"low": 7.206883542263303,
+			"high": 10.794075789115935
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "local:guardian",
+			"ratio": 13.570751752959833,
+			"low": 10.604066007008226,
+			"high": 15.371730805942661
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-obsidian",
+			"page": "local:guardian",
+			"ratio": 21.62510098843994,
+			"low": 16.765286117843193,
+			"high": 24.62198431845597
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "local:guardian",
+			"ratio": 1.6275346851654218,
+			"low": 1.2640125962859479,
+			"high": 1.8978938057328647
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "local:guardian",
+			"ratio": 3.6535273641269113,
+			"low": 2.8656550531791725,
+			"high": 4.164424247161152
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "local:guardian",
+			"ratio": 4.22438883292273,
+			"low": 3.282683194146432,
+			"high": 4.789236752883013
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "local:guardian",
+			"ratio": 1.7217706141094564,
+			"low": 1.345834426760933,
+			"high": 2.0039563286079995
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "local:guardian",
+			"ratio": 14.572706689673746,
+			"low": 11.442429107299978,
+			"high": 16.5207111998095
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store-defuddle",
+			"page": "local:guardian",
+			"ratio": 11.394109257024308,
+			"low": 8.934406900116294,
+			"high": 13.048455379501634
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "blog",
+			"ratio": 4.660109367232441,
+			"low": 3.595955721174923,
+			"high": 5.592019095415877
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "blog",
+			"ratio": 14.728481641928841,
+			"low": 11.404510083296799,
+			"high": 17.552795476981064
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "blog",
+			"ratio": 20.478304097720333,
+			"low": 15.746342064883821,
+			"high": 23.998000693636904
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-obsidian",
+			"page": "blog",
+			"ratio": 35.080356508770684,
+			"low": 27.07998136782113,
+			"high": 41.178073034177324
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "blog",
+			"ratio": 1.247017257297067,
+			"low": 0.9728694891149765,
+			"high": 1.5626076162255236
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "blog",
+			"ratio": 1.548114480505646,
+			"low": 1.196805601137731,
+			"high": 1.8199966727665944
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "blog",
+			"ratio": 5.581865634543002,
+			"low": 4.307225449364314,
+			"high": 6.520782345376862
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "blog",
+			"ratio": 1.209750727931255,
+			"low": 0.9347946888160973,
+			"high": 2.138049424636861
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "blog",
+			"ratio": 22.851235707691213,
+			"low": 17.57911825953529,
+			"high": 26.764951755115618
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store-defuddle",
+			"page": "blog",
+			"ratio": 18.250195298629357,
+			"low": 14.056503664806913,
+			"high": 22.107115684939735
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "news",
+			"ratio": 3.951233705772812,
+			"low": 2.6788184461712863,
+			"high": 4.550325056787029
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "news",
+			"ratio": 11.069145716945997,
+			"low": 7.400831768594529,
+			"high": 12.572495047166717
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "news",
+			"ratio": 15.411243016759776,
+			"low": 10.286766729304095,
+			"high": 17.47876034568288
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-obsidian",
+			"page": "news",
+			"ratio": 24.53959497206704,
+			"low": 16.233923278322468,
+			"high": 28.117304578053105
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "news",
+			"ratio": 1.4080772811918063,
+			"low": 0.9201271637613702,
+			"high": 1.6939795865499196
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "news",
+			"ratio": 2.264653165735568,
+			"low": 1.5128511561716214,
+			"high": 2.613717657502415
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "news",
+			"ratio": 4.694168994413407,
+			"low": 3.141468860811246,
+			"high": 5.3199133181901255
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "news",
+			"ratio": 1.5530260707635006,
+			"low": 1.0340834729869923,
+			"high": 1.8001800180018002
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "news",
+			"ratio": 16.111440875232777,
+			"low": 10.777750190096366,
+			"high": 18.155570350643586
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store-defuddle",
+			"page": "news",
+			"ratio": 13.61737662942272,
+			"low": 9.111909036505084,
+			"high": 15.584029509292343
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "local:wikipedia-bridge",
+			"ratio": 5.870973223768796,
+			"low": 5.322631220036795,
+			"high": 6.603236620151713
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "local:wikipedia-bridge",
+			"ratio": 3.266791883280228,
+			"low": 2.91261271245353,
+			"high": 3.683392349028297
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "local:wikipedia-bridge",
+			"ratio": 9.96195427357594,
+			"low": 9.08395958523214,
+			"high": 10.811557777378832
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-obsidian",
+			"page": "local:wikipedia-bridge",
+			"ratio": 11.598792554083515,
+			"low": 10.676773121607225,
+			"high": 12.6505317045762
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "local:wikipedia-bridge",
+			"ratio": 3.45749678573425,
+			"low": 3.153366825922054,
+			"high": 3.676036044383701
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "local:wikipedia-bridge",
+			"ratio": 14.659945217731567,
+			"low": 13.343174159471117,
+			"high": 15.607412289278207
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "local:wikipedia-bridge",
+			"ratio": 6.215902509922299,
+			"low": 5.689631846853703,
+			"high": 6.7746577405082355
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "local:wikipedia-bridge",
+			"ratio": 4.936063502711163,
+			"low": 4.448111468208792,
+			"high": 5.475795661869045
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "local:wikipedia-bridge",
+			"ratio": 7.257045111521046,
+			"low": 6.621610328107181,
+			"high": 7.686819121828723
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store-defuddle",
+			"page": "local:wikipedia-bridge",
+			"ratio": 7.9469908882553515,
+			"low": 7.337108717773053,
+			"high": 8.631372139684307
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "encyclopedia",
+			"ratio": 8.78441072691599,
+			"low": 7.817189831092985,
+			"high": 9.77652790777009
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "encyclopedia",
+			"ratio": 5.008115916547118,
+			"low": 4.565214070198219,
+			"high": 5.6709314949996035
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "encyclopedia",
+			"ratio": 14.784063073179112,
+			"low": 13.759011199416474,
+			"high": 16.819921099337517
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-obsidian",
+			"page": "encyclopedia",
+			"ratio": 17.66740726236668,
+			"low": 16.369913971703852,
+			"high": 19.760981659753675
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "encyclopedia",
+			"ratio": 4.582423905789832,
+			"low": 4.1273039758622,
+			"high": 5.093751913438241
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "encyclopedia",
+			"ratio": 16.056016207856974,
+			"low": 14.837691019706188,
+			"high": 17.919832404677972
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "encyclopedia",
+			"ratio": 9.392716854013402,
+			"low": 8.670495268545107,
+			"high": 10.397253413464075
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "encyclopedia",
+			"ratio": 5.529288828326986,
+			"low": 5.151476530696395,
+			"high": 6.209574067093856
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "encyclopedia",
+			"ratio": 10.86164580078242,
+			"low": 10.119331914023137,
+			"high": 12.095600529469138
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store-defuddle",
+			"page": "encyclopedia",
+			"ratio": 12.07407022605485,
+			"low": 11.118583341752869,
+			"high": 13.495911418419952
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "local:github-readme",
+			"ratio": 3.0811268023414797,
+			"low": 2.7263280924120217,
+			"high": 3.5328614762386246
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "local:github-readme",
+			"ratio": 5.31998368565218,
+			"low": 4.687305757452698,
+			"high": 6.06109915293261
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "local:github-readme",
+			"ratio": 8.408470483544292,
+			"low": 7.37448834004707,
+			"high": 9.303680636517969
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-obsidian",
+			"page": "local:github-readme",
+			"ratio": 11.956136651202023,
+			"low": 10.453344494078452,
+			"high": 13.24278058645096
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "local:github-readme",
+			"ratio": 1.708807430443871,
+			"low": 1.4910730879310132,
+			"high": 2.0149282930279453
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "local:github-readme",
+			"ratio": 19.961698360686132,
+			"low": 17.395479898227265,
+			"high": 22.426304206472263
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "local:github-readme",
+			"ratio": 3.5100782810609887,
+			"low": 3.0626880267857883,
+			"high": 4.146614297251609
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "local:github-readme",
+			"ratio": 2.9411756526897816,
+			"low": 2.5659286425229113,
+			"high": 3.3553346480460418
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "local:github-readme",
+			"ratio": 8.263374752619796,
+			"low": 7.303098656480507,
+			"high": 9.098484153439962
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store-defuddle",
+			"page": "local:github-readme",
+			"ratio": 7.202325721515937,
+			"low": 6.235267394365907,
+			"high": 8.116782792333197
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "local:guardian",
+			"ratio": 0.4058519829509158,
+			"low": 0.3577822185508232,
+			"high": 0.47099271047215974
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "local:guardian",
+			"ratio": 1.4248656913361748,
+			"low": 1.3260703103388831,
+			"high": 1.5942485054662725
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "local:guardian",
+			"ratio": 2.2705348260009006,
+			"low": 2.09880577318244,
+			"high": 2.5744902629657282
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "local:guardian",
+			"ratio": 0.10499533977735656,
+			"low": 0.091611017167751,
+			"high": 0.13634957509569828
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "local:guardian",
+			"ratio": 0.17088355726837648,
+			"low": 0.15410853944505368,
+			"high": 0.19838677941645427
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "local:guardian",
+			"ratio": 0.3836033469823749,
+			"low": 0.3539876938603595,
+			"high": 0.4330280148554016
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "local:guardian",
+			"ratio": 0.4435411408643928,
+			"low": 0.4194857240936107,
+			"high": 0.4962948650794804
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "local:guardian",
+			"ratio": 0.18077789064709024,
+			"low": 0.1691045969810089,
+			"high": 0.20835182018290138
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "local:guardian",
+			"ratio": 1.5300662903580518,
+			"low": 1.437764184178909,
+			"high": 1.7112263907597947
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-store-defuddle",
+			"page": "local:guardian",
+			"ratio": 1.1963283729015908,
+			"low": 1.1080302602765315,
+			"high": 1.3523983994376152
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "blog",
+			"ratio": 0.3164012068946812,
+			"low": 0.2772933146966405,
+			"high": 0.34831048214651333
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "blog",
+			"ratio": 1.3903879975939255,
+			"low": 1.2261203139353924,
+			"high": 1.4649501179260154
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "blog",
+			"ratio": 2.3818040013645674,
+			"low": 2.1035093927019677,
+			"high": 2.5027706073845417
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "blog",
+			"ratio": 0.06789566123049735,
+			"low": 0.05673249804670953,
+			"high": 0.08766635475772812
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "blog",
+			"ratio": 0.08466706125002561,
+			"low": 0.07182210661319749,
+			"high": 0.09830173831171568
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "blog",
+			"ratio": 0.10511025631443874,
+			"low": 0.09207918793160791,
+			"high": 0.11292372525040903
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "blog",
+			"ratio": 0.3789844581570868,
+			"low": 0.33039954181423287,
+			"high": 0.4017012962380776
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "blog",
+			"ratio": 0.08213682559696807,
+			"low": 0.07110874682598312,
+			"high": 0.142743250809416
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "blog",
+			"ratio": 1.551499758307647,
+			"low": 1.3679161579550803,
+			"high": 1.6668981041234079
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-store-defuddle",
+			"page": "blog",
+			"ratio": 1.2391090773861544,
+			"low": 1.0988645688182856,
+			"high": 1.3927478653499312
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "news",
+			"ratio": 0.3569592276415498,
+			"low": 0.33911746406198384,
+			"high": 0.3830048212602124
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "news",
+			"ratio": 1.3922703170459096,
+			"low": 1.3223811811057136,
+			"high": 1.4604162726512138
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "news",
+			"ratio": 2.2169366633685956,
+			"low": 2.0659447635007715,
+			"high": 2.3610245842718167
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "news",
+			"ratio": 0.0903412083977789,
+			"low": 0.07970897961028409,
+			"high": 0.1351085477111324
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "news",
+			"ratio": 0.12720740310032688,
+			"low": 0.11395531257183086,
+			"high": 0.14363522884582575
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "news",
+			"ratio": 0.20459150359440667,
+			"low": 0.1919444903151624,
+			"high": 0.22455479674660367
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "news",
+			"ratio": 0.42407689937869386,
+			"low": 0.40429361472142067,
+			"high": 0.44941436871714474
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "news",
+			"ratio": 0.14030225190602913,
+			"low": 0.13051544416106534,
+			"high": 0.15170510997670275
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "news",
+			"ratio": 1.4555270376978975,
+			"low": 1.3891132949724014,
+			"high": 1.5143415435139573
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-store-defuddle",
+			"page": "news",
+			"ratio": 1.230210259909722,
+			"low": 1.150863283333966,
+			"high": 1.3094032770315898
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "local:wikipedia-bridge",
+			"ratio": 1.7971678128065127,
+			"low": 1.579446627464026,
+			"high": 2.0337654874638704
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "local:wikipedia-bridge",
+			"ratio": 3.0494609480825,
+			"low": 2.7283220676270776,
+			"high": 3.3808537666263967
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "local:wikipedia-bridge",
+			"ratio": 3.55051468489539,
+			"low": 3.187508546585374,
+			"high": 3.9363502034458415
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "local:wikipedia-bridge",
+			"ratio": 0.30611071526107964,
+			"low": 0.26941594686078874,
+			"high": 0.3427069712659331
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "local:wikipedia-bridge",
+			"ratio": 1.058376814093995,
+			"low": 0.9422636508171168,
+			"high": 1.155972540996684
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "local:wikipedia-bridge",
+			"ratio": 4.487566316288054,
+			"low": 4.0002572350448125,
+			"high": 4.909419571997516
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "local:wikipedia-bridge",
+			"ratio": 1.902754363305455,
+			"low": 1.700057608195775,
+			"high": 2.115388034355708
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "local:wikipedia-bridge",
+			"ratio": 1.5109819293890243,
+			"low": 1.3273863103760442,
+			"high": 1.6912834507389052
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "local:wikipedia-bridge",
+			"ratio": 2.221459269769629,
+			"low": 1.9684199239632254,
+			"high": 2.417571941849205
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-store-defuddle",
+			"page": "local:wikipedia-bridge",
+			"ratio": 2.4326590649771282,
+			"low": 2.1782366785019525,
+			"high": 2.694021361401187
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "encyclopedia",
+			"ratio": 1.7540350250064634,
+			"low": 1.5629239417516765,
+			"high": 1.8808292409500464
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "encyclopedia",
+			"ratio": 2.952020943511246,
+			"low": 2.762009102147504,
+			"high": 3.298338783992518
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "encyclopedia",
+			"ratio": 3.5277552590171686,
+			"low": 3.3010180404673766,
+			"high": 3.8364956456384105
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "encyclopedia",
+			"ratio": 0.19967588942898457,
+			"low": 0.17498739205660774,
+			"high": 0.2200055895381623
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "encyclopedia",
+			"ratio": 0.9149995691292261,
+			"low": 0.8215924106335065,
+			"high": 0.983672968836616
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "encyclopedia",
+			"ratio": 3.2059993169900327,
+			"low": 2.986015153441228,
+			"high": 3.462786668025686
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "encyclopedia",
+			"ratio": 1.8754990919797399,
+			"low": 1.7470856176443401,
+			"high": 2.011115521701494
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "encyclopedia",
+			"ratio": 1.1040656647059388,
+			"low": 1.0413406988749454,
+			"high": 1.2111473911342951
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "encyclopedia",
+			"ratio": 2.168808785933825,
+			"low": 2.0409353346096,
+			"high": 2.325259912343288
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-store-defuddle",
+			"page": "encyclopedia",
+			"ratio": 2.4109007114155228,
+			"low": 2.242036938618914,
+			"high": 2.5932414559173536
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "local:github-readme",
+			"ratio": 0.5791609494313257,
+			"low": 0.5413183802169487,
+			"high": 0.6210997945962183
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "local:github-readme",
+			"ratio": 1.5805444114841287,
+			"low": 1.4687252566781996,
+			"high": 1.6262997834062678
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "local:github-readme",
+			"ratio": 2.2474009992638377,
+			"low": 2.0695645300446186,
+			"high": 2.317575287738571
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "local:github-readme",
+			"ratio": 0.1879705012436348,
+			"low": 0.16411883182275933,
+			"high": 0.2138623253496981
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "local:github-readme",
+			"ratio": 0.321205389229382,
+			"low": 0.2951189183363868,
+			"high": 0.35517745207620155
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "local:github-readme",
+			"ratio": 3.7522104465324153,
+			"low": 3.398460185493615,
+			"high": 3.9362630841043553
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "local:github-readme",
+			"ratio": 0.6597911738954301,
+			"low": 0.606096176060125,
+			"high": 0.7324536975644255
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "local:github-readme",
+			"ratio": 0.5528542616816731,
+			"low": 0.5090950098860593,
+			"high": 0.5883235738064581
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "local:github-readme",
+			"ratio": 1.55327069421394,
+			"low": 1.450055806744574,
+			"high": 1.5878946205189408
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-store-defuddle",
+			"page": "local:github-readme",
+			"ratio": 1.3538247759932742,
+			"low": 1.241681934934564,
+			"high": 1.4296827332400996
+		}
+	],
+	"sizes": [
+		{
+			"who": "owc-file",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 570.3824999999999,
+			"p90": 598.47,
+			"p95": 797.45,
+			"min": 548.759,
+			"max": 797.45,
+			"mean": 593.8952999999999,
+			"sd": 73.24656235247876,
+			"mad": 11.18199999999996,
+			"iqr": 31.778999999999996,
+			"opened": 278.4715,
+			"ready": 553.308,
+			"cpu": 809.337,
+			"cpuBrowser": 809.337,
+			"extra": 37935104,
+			"bytes": 9484,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 2056.9745000000003,
+			"p90": 2183.662,
+			"p95": 2209.177,
+			"min": 1968.507,
+			"max": 2209.177,
+			"mean": 2067.9322,
+			"sd": 75.93519700200515,
+			"mad": 27.936500000000024,
+			"iqr": 55.87300000000005,
+			"cpu": 2410.844,
+			"cpuBrowser": 2410.844,
+			"extra": 171427840,
+			"bytes": 1000127,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 1,
+				"nothing": 3,
+				"given up": 1
+			},
+			"n": 1,
+			"median": 29324.547,
+			"p90": 29324.547,
+			"p95": 29324.547,
+			"min": 29324.547,
+			"max": 29324.547,
+			"mean": 29324.547,
+			"sd": 0,
+			"mad": 0,
+			"iqr": 0,
+			"cpu": 32802.589,
+			"cpuBrowser": 32802.589,
+			"extra": 545411072,
+			"bytes": 5003318,
+			"notes": 1
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 590.7435,
+			"p90": 609.977,
+			"p95": 659.105,
+			"min": 535.575,
+			"max": 659.105,
+			"mean": 590.5449,
+			"sd": 33.41250847428914,
+			"mad": 17.81899999999996,
+			"iqr": 41.928999999999974,
+			"cpu": 709.6585,
+			"cpuBrowser": 709.6585,
+			"extra": 51163136,
+			"bytes": 495111,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 44.43899999999999,
+			"p90": 64.889,
+			"p95": 79.578,
+			"min": 26.325,
+			"max": 79.578,
+			"mean": 45.8472,
+			"sd": 17.83316235930502,
+			"mad": 13.908500000000002,
+			"iqr": 27.817000000000004,
+			"cpu": 340.43449999999996,
+			"cpuBrowser": 340.43449999999996,
+			"extra": 14063616,
+			"bytes": 9400,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 2164.2015,
+			"p90": 2222.21,
+			"p95": 2245.42,
+			"min": 2112.759,
+			"max": 2245.42,
+			"mean": 2172.8913000000002,
+			"sd": 43.08255087116668,
+			"mad": 30.846000000000004,
+			"iqr": 68.5609999999997,
+			"cpu": 2110.4265,
+			"cpuBrowser": 2110.4265,
+			"extra": 156448768,
+			"bytes": 990443,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 16186.706,
+			"p90": 16542.979,
+			"p95": 16542.979,
+			"min": 15927.109,
+			"max": 16542.979,
+			"mean": 16227.647,
+			"sd": 254.62314477380016,
+			"mad": 237.80299999999806,
+			"iqr": 367.5769999999975,
+			"cpu": 23448.437,
+			"cpuBrowser": 23448.437,
+			"extra": 1279696896,
+			"bytes": 4990727,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 1503.5194999999999,
+			"p90": 1556.326,
+			"p95": 1688.87,
+			"min": 1428.071,
+			"max": 1688.87,
+			"mean": 1516.1624,
+			"sd": 72.12394925743382,
+			"mad": 25.374000000000024,
+			"iqr": 50.74800000000005,
+			"opened": 275.788,
+			"ready": 1466.778,
+			"cpu": 1913.806,
+			"cpuBrowser": 1913.806,
+			"extra": 164255744,
+			"bytes": 495111,
+			"notes": 1
+		},
+		{
+			"who": "knips-store",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 4158.965,
+			"p90": 4260.246,
+			"p95": 4260.246,
+			"min": 4089.921,
+			"max": 4260.246,
+			"mean": 4174.648999999999,
+			"sd": 64.00170927795605,
+			"mad": 50.6909999999998,
+			"iqr": 55.198999999999614,
+			"cpu": 7012.401,
+			"cpuBrowser": 5175.287,
+			"extra": 631275520,
+			"bytes": 9910331,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "mdthispage",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 783.3775,
+			"p90": 796.776,
+			"p95": 810.08,
+			"min": 768.365,
+			"max": 810.08,
+			"mean": 784.2665,
+			"sd": 12.991261774746908,
+			"mad": 9.358000000000004,
+			"iqr": 18.716000000000008,
+			"cpu": 1033.2820000000002,
+			"cpuBrowser": 1033.2820000000002,
+			"extra": 110034944,
+			"bytes": 499925,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 92.66,
+			"p90": 107.346,
+			"p95": 116.119,
+			"min": 75.841,
+			"max": 116.119,
+			"mean": 93.5044,
+			"sd": 13.621582060180168,
+			"mad": 12.824499999999993,
+			"iqr": 25.648999999999987,
+			"cpu": 392.37699999999995,
+			"cpuBrowser": 392.37699999999995,
+			"extra": 20795392,
+			"bytes": 98644,
+			"notes": 1
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "marksnip",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "llmfeeder",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 1192.199,
+			"p90": 1230.926,
+			"p95": 1244.078,
+			"min": 1141.519,
+			"max": 1244.078,
+			"mean": 1193.5571,
+			"sd": 34.06689735880797,
+			"mad": 27.587000000000103,
+			"iqr": 55.174000000000206,
+			"cpu": 1670.7559999999999,
+			"cpuBrowser": 1670.7559999999999,
+			"extra": 133761024,
+			"bytes": 991556,
+			"notes": 1
+		},
+		{
+			"who": "knips-store",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 480.485,
+			"p90": 506.433,
+			"p95": 515.188,
+			"min": 382.625,
+			"max": 515.188,
+			"mean": 465.10929999999996,
+			"sd": 47.38305419556658,
+			"mad": 23.912999999999982,
+			"iqr": 87.99099999999999,
+			"cpu": 1137.901,
+			"cpuBrowser": 987.048,
+			"extra": 92698624,
+			"bytes": 98617,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "knips-program",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 204.3985,
+			"p90": 211.845,
+			"p95": 220.075,
+			"min": 162.919,
+			"max": 220.075,
+			"mean": 201.26260000000002,
+			"sd": 15.3472091360829,
+			"mad": 5.727499999999992,
+			"iqr": 11.454999999999984,
+			"cpu": 261.044,
+			"cpuBrowser": 261.044,
+			"extra": 28901376,
+			"bytes": 990445,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 1304.1734999999999,
+			"p90": 1327.36,
+			"p95": 1373.911,
+			"min": 1271.99,
+			"max": 1373.911,
+			"mean": 1309.0366,
+			"sd": 27.71619289713346,
+			"mad": 13.841999999999985,
+			"iqr": 27.68399999999997,
+			"cpu": 2533.5665,
+			"cpuBrowser": 2533.5665,
+			"extra": 277067776,
+			"bytes": 997388,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 471.5385,
+			"p90": 498.642,
+			"p95": 530.988,
+			"min": 457.467,
+			"max": 530.988,
+			"mean": 480.6411,
+			"sd": 22.108386641222346,
+			"mad": 10.023500000000013,
+			"iqr": 25.439999999999998,
+			"cpu": 1026.788,
+			"cpuBrowser": 1026.788,
+			"extra": 132564992,
+			"bytes": 498460,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 8
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "owc-file",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "knips-store",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 526.085,
+			"p90": 653.581,
+			"p95": 668.349,
+			"min": 502.221,
+			"max": 668.349,
+			"mean": 567.0749,
+			"sd": 63.09645696946859,
+			"mad": 13.360000000000014,
+			"iqr": 110.65300000000002,
+			"cpu": 1289.454,
+			"cpuBrowser": 1039.9205,
+			"extra": 101056512,
+			"bytes": 495111,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 725.8779999999999,
+			"p90": 881.874,
+			"p95": 892.691,
+			"min": 696.515,
+			"max": 892.691,
+			"mean": 764.0646999999999,
+			"sd": 80.92347539091759,
+			"mad": 26.002499999999998,
+			"iqr": 153.33900000000006,
+			"cpu": 432.198,
+			"cpuBrowser": 432.198,
+			"extra": 28471296,
+			"bytes": 98615,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "knips-store",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 2061.729,
+			"p90": 2162.376,
+			"p95": 2162.376,
+			"min": 2032.773,
+			"max": 2162.376,
+			"mean": 2075.696,
+			"sd": 52.55061129520772,
+			"mad": 23.858999999999924,
+			"iqr": 45.86200000000008,
+			"cpu": 4132.048,
+			"cpuBrowser": 2787.706,
+			"extra": 288739328,
+			"bytes": 4955024,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "owc-file",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 708.597,
+			"p90": 778.431,
+			"p95": 858.67,
+			"min": 692.552,
+			"max": 858.67,
+			"mean": 731.9970999999999,
+			"sd": 52.28348563244207,
+			"mad": 10.33850000000001,
+			"iqr": 50.830999999999904,
+			"opened": 272.738,
+			"ready": 693.2755,
+			"cpu": 1003.4525,
+			"cpuBrowser": 1003.4525,
+			"extra": 49629184,
+			"bytes": 98617,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 67.08500000000001,
+			"p90": 73.717,
+			"p95": 75.04,
+			"min": 34.302,
+			"max": 75.04,
+			"mean": 56.9824,
+			"sd": 18.2441280794062,
+			"mad": 7.2934999999999945,
+			"iqr": 35.666,
+			"cpu": 93.9365,
+			"cpuBrowser": 93.9365,
+			"extra": 13299712,
+			"bytes": 98617,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 14886.035,
+			"p90": 14949.418,
+			"p95": 14949.418,
+			"min": 14579.447,
+			"max": 14949.418,
+			"mean": 14837.244,
+			"sd": 152.55352989688564,
+			"mad": 59.44800000000032,
+			"iqr": 118.14600000000064,
+			"cpu": 17704.131,
+			"cpuBrowser": 17704.131,
+			"extra": 525737984,
+			"bytes": 4960912,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 165.1855,
+			"p90": 185.536,
+			"p95": 205.991,
+			"min": 148.556,
+			"max": 205.991,
+			"mean": 169.0376,
+			"sd": 17.580621194940754,
+			"mad": 9.50699999999999,
+			"iqr": 21.574000000000012,
+			"cpu": 372.136,
+			"cpuBrowser": 372.136,
+			"extra": 14272512,
+			"bytes": 9635,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 108.4755,
+			"p90": 132.521,
+			"p95": 144.313,
+			"min": 92.036,
+			"max": 144.313,
+			"mean": 113.18509999999999,
+			"sd": 18.482398776794213,
+			"mad": 13.670000000000002,
+			"iqr": 34.76599999999999,
+			"cpu": 142.017,
+			"cpuBrowser": 142.017,
+			"extra": 12730368,
+			"bytes": 495111,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 26.051000000000002,
+			"p90": 52.311,
+			"p95": 95.535,
+			"min": 20.555,
+			"max": 95.535,
+			"mean": 37.0945,
+			"sd": 23.512620876882274,
+			"mad": 5.245000000000003,
+			"iqr": 27.351000000000003,
+			"cpu": 53.869,
+			"cpuBrowser": 53.869,
+			"extra": 1415168,
+			"bytes": 9484,
+			"notes": 1
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 139.90800000000002,
+			"p90": 160.522,
+			"p95": 174.584,
+			"min": 123.434,
+			"max": 174.584,
+			"mean": 144.85750000000002,
+			"sd": 16.094679467658455,
+			"mad": 12.085500000000003,
+			"iqr": 21.200000000000017,
+			"cpu": 179.7065,
+			"cpuBrowser": 179.7065,
+			"extra": 12013568,
+			"bytes": 9484,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		},
+		{
+			"who": "mdthispage",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 241.74,
+			"p90": 271.075,
+			"p95": 324.616,
+			"min": 224.39,
+			"max": 324.616,
+			"mean": 251.25789999999998,
+			"sd": 30.224892877119235,
+			"mad": 15.384999999999991,
+			"iqr": 34.15899999999999,
+			"cpu": 417.9015,
+			"cpuBrowser": 417.9015,
+			"extra": 19458048,
+			"bytes": 99619,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 17830.531,
+			"p90": 18615.2,
+			"p95": 18615.2,
+			"min": 17261.365,
+			"max": 18615.2,
+			"mean": 17917.4568,
+			"sd": 517.1744067973588,
+			"mad": 377.88600000000224,
+			"iqr": 536.6460000000006,
+			"cpu": 18476.581,
+			"cpuBrowser": 18476.581,
+			"extra": 682930176,
+			"bytes": 4955022,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 115.331,
+			"p90": 123.272,
+			"p95": 131.971,
+			"min": 81.926,
+			"max": 131.971,
+			"mean": 107.5447,
+			"sd": 18.87254161208818,
+			"mad": 12.290500000000002,
+			"iqr": 37.001999999999995,
+			"cpu": 322.278,
+			"cpuBrowser": 322.278,
+			"extra": 17424384,
+			"bytes": 99140,
+			"notes": 1
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 1180.6970000000001,
+			"p90": 1201.103,
+			"p95": 1204.743,
+			"min": 1150.046,
+			"max": 1204.743,
+			"mean": 1179.1651,
+			"sd": 18.930964555164344,
+			"mad": 18.492500000000064,
+			"iqr": 36.98500000000013,
+			"cpu": 1350.6335,
+			"cpuBrowser": 1350.6335,
+			"extra": 77522944,
+			"bytes": 990445,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 865.199,
+			"p90": 1060.077,
+			"p95": 1060.077,
+			"min": 816.268,
+			"max": 1060.077,
+			"mean": 892.8,
+			"sd": 96.18447398099134,
+			"mad": 18.317999999999984,
+			"iqr": 28.694000000000074,
+			"cpu": 884.656,
+			"cpuBrowser": 884.656,
+			"extra": 106323968,
+			"bytes": 4955024,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 646.5409999999999,
+			"p90": 680.596,
+			"p95": 784.854,
+			"min": 635.65,
+			"max": 784.854,
+			"mean": 662.5161,
+			"sd": 45.087465135248216,
+			"mad": 9.173499999999933,
+			"iqr": 21.75400000000002,
+			"cpu": 214.0965,
+			"cpuBrowser": 214.0965,
+			"extra": 8648704,
+			"bytes": 9482,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 2291.541,
+			"p90": 2524.889,
+			"p95": 2524.889,
+			"min": 2268.35,
+			"max": 2524.889,
+			"mean": 2356.2074000000002,
+			"sd": 108.29441790461777,
+			"mad": 23.19100000000026,
+			"iqr": 113.36699999999973,
+			"cpu": 2322.749,
+			"cpuBrowser": 2322.749,
+			"extra": 191721472,
+			"bytes": 9910331,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 437.41150000000005,
+			"p90": 468.474,
+			"p95": 688.037,
+			"min": 401.322,
+			"max": 688.037,
+			"mean": 457.963,
+			"sd": 82.99405783682482,
+			"mad": 13.065500000000043,
+			"iqr": 25.187000000000012,
+			"cpu": 765.0235,
+			"cpuBrowser": 765.0235,
+			"extra": 93396992,
+			"bytes": 495625,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 60.2415,
+			"p90": 223.953,
+			"p95": 225.311,
+			"min": 54.975,
+			"max": 225.311,
+			"mean": 97.8143,
+			"sd": 69.35870306850067,
+			"mad": 5.210500000000003,
+			"iqr": 59.759,
+			"cpu": 240.3845,
+			"cpuBrowser": 240.3845,
+			"extra": 6973440,
+			"bytes": 9873,
+			"notes": 10
+		},
+		{
+			"who": "knips-store",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 395.2025,
+			"p90": 459.223,
+			"p95": 479.718,
+			"min": 355.513,
+			"max": 479.718,
+			"mean": 408.83549999999997,
+			"sd": 47.28440676551487,
+			"mad": 36.696499999999986,
+			"iqr": 89.23200000000003,
+			"cpu": 931.5535,
+			"cpuBrowser": 727.707,
+			"extra": 82878464,
+			"bytes": 9484,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 3017.75,
+			"p90": 3084.543,
+			"p95": 3153.225,
+			"min": 2886.915,
+			"max": 3153.225,
+			"mean": 3016.7948000000006,
+			"sd": 76.1292317689686,
+			"mad": 57.28300000000013,
+			"iqr": 114.56600000000026,
+			"opened": 277.30899999999997,
+			"ready": 2966.532,
+			"cpu": 3679.2394999999997,
+			"cpuBrowser": 3679.2394999999997,
+			"extra": 240926720,
+			"bytes": 990445,
+			"notes": 1
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-5mb",
+			"tried": 5,
+			"outcomes": {
+				"complete": 5
+			},
+			"n": 5,
+			"median": 18463.389,
+			"p90": 19034.27,
+			"p95": 19034.27,
+			"min": 17771.501,
+			"max": 19034.27,
+			"mean": 18477.6264,
+			"sd": 549.1822625620754,
+			"mad": 534.4660000000003,
+			"iqr": 876.7380000000012,
+			"cpu": 19595.967,
+			"cpuBrowser": 19595.967,
+			"extra": 255930368,
+			"bytes": 4955024,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 712.2045,
+			"p90": 726.256,
+			"p95": 730.026,
+			"min": 686.762,
+			"max": 730.026,
+			"mean": 710.9947,
+			"sd": 14.078451469848847,
+			"mad": 9.105000000000018,
+			"iqr": 18.210000000000036,
+			"cpu": 980.98,
+			"cpuBrowser": 980.98,
+			"extra": 29489152,
+			"bytes": 99567,
+			"notes": 10
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-100kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 226.918,
+			"p90": 232.975,
+			"p95": 247.754,
+			"min": 186.258,
+			"max": 247.754,
+			"mean": 218.5909,
+			"sd": 19.148614782798255,
+			"mad": 13.446499999999986,
+			"iqr": 27.110000000000014,
+			"cpu": 285.57349999999997,
+			"cpuBrowser": 285.57349999999997,
+			"extra": 22761472,
+			"bytes": 98617,
+			"notes": 1
+		},
+		{
+			"who": "cpdown",
+			"page": "size-10kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 51.887,
+			"p90": 71.561,
+			"p95": 71.672,
+			"min": 32.407,
+			"max": 71.672,
+			"mean": 51.678399999999996,
+			"sd": 16.24284001029377,
+			"mad": 15.023500000000002,
+			"iqr": 30.047000000000004,
+			"cpu": 153.87349999999998,
+			"cpuBrowser": 153.87349999999998,
+			"extra": 6375424,
+			"bytes": 9377,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 14433.509,
+			"p90": 14835.544,
+			"p95": 14900.166,
+			"min": 14148.069,
+			"max": 14900.166,
+			"mean": 14468.5125,
+			"sd": 249.18509377847778,
+			"mad": 158.0009999999993,
+			"iqr": 316.0019999999986,
+			"cpu": 14847.3685,
+			"cpuBrowser": 14847.3685,
+			"extra": 166221824,
+			"bytes": 498600,
+			"notes": 10
+		},
+		{
+			"who": "knips-store",
+			"page": "size-1mb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 755.27,
+			"p90": 794.494,
+			"p95": 794.847,
+			"min": 666.508,
+			"max": 794.847,
+			"mean": 744.7321000000001,
+			"sd": 50.99268451334737,
+			"mad": 39.40050000000002,
+			"iqr": 87.63900000000001,
+			"cpu": 1718.607,
+			"cpuBrowser": 1423.549,
+			"extra": 118798336,
+			"bytes": 990445,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "size-500kb",
+			"tried": 10,
+			"outcomes": {
+				"complete": 10
+			},
+			"n": 10,
+			"median": 1195.0635,
+			"p90": 1246.996,
+			"p95": 1333.781,
+			"min": 1141.393,
+			"max": 1333.781,
+			"mean": 1202.8577,
+			"sd": 58.88764271625905,
+			"mad": 42.70150000000001,
+			"iqr": 85.40300000000002,
+			"cpu": 993.219,
+			"cpuBrowser": 993.219,
+			"extra": 106016768,
+			"bytes": 495109,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "size-10mb",
+			"tried": 5,
+			"outcomes": {
+				"nothing": 2,
+				"given up": 3
+			},
+			"n": 0,
+			"notes": 0
+		}
+	],
+	"sizesRatios": [
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "size-10kb",
+			"ratio": 21.89484088902537,
+			"low": 11.407648486933914,
+			"high": 25.714202898550724
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "size-10kb",
+			"ratio": 6.3408506391309345,
+			"low": 3.318422511517654,
+			"high": 7.600761871401362
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "size-10kb",
+			"ratio": 5.370542397604699,
+			"low": 2.8107521697203475,
+			"high": 6.555553193750664
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "size-10kb",
+			"ratio": 1.7058462247130624,
+			"low": 0.8232450813699296,
+			"high": 2.3134812483206018
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "size-10kb",
+			"ratio": 24.81827952861694,
+			"low": 12.949011571841849,
+			"high": 29.22220735785953
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "size-10kb",
+			"ratio": 1.991746957890292,
+			"low": 0.9417731958762886,
+			"high": 2.738528428093645
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "size-10kb",
+			"ratio": 15.170338950520131,
+			"low": 7.939619495339119,
+			"high": 19.13338293123605
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "size-10kb",
+			"ratio": 2.312444819776592,
+			"low": 1.2178961748633879,
+			"high": 5.46188246132586
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "size-1mb",
+			"ratio": 14.76405159529057,
+			"low": 14.314892340881443,
+			"high": 15.33426206731703
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "size-1mb",
+			"ratio": 10.063549879279936,
+			"low": 9.762104871335232,
+			"high": 10.508055562661482
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "size-1mb",
+			"ratio": 5.776446500341246,
+			"low": 5.606987500949777,
+			"high": 5.984071427127348
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "size-1mb",
+			"ratio": 5.832718928954958,
+			"low": 5.655535293670694,
+			"high": 6.08267796130441
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "size-1mb",
+			"ratio": 10.58814766253177,
+			"low": 10.288578499524624,
+			"high": 11.020459737581627
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "size-1mb",
+			"ratio": 6.380543399291089,
+			"low": 6.214288103121253,
+			"high": 6.621891615955361
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "size-1mb",
+			"ratio": 3.695085824993823,
+			"low": 3.4076898940406943,
+			"high": 3.9597457840676573
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "size-5mb",
+			"ratio": 21.340048936718606,
+			"low": 17.417026310352927,
+			"high": 22.619273326897538
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "size-5mb",
+			"ratio": 17.205330796730003,
+			"low": 14.04240918348384,
+			"high": 18.236700446422006
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "size-5mb",
+			"ratio": 20.60858946901233,
+			"low": 16.820033827731383,
+			"high": 21.980892238697056
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "size-5mb",
+			"ratio": 18.708650842176194,
+			"low": 15.269368168538701,
+			"high": 19.830136670799295
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "size-5mb",
+			"ratio": 2.382953517052146,
+			"low": 1.9448860790301081,
+			"high": 2.552754732514321
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "size-500kb",
+			"ratio": 13.860452360210369,
+			"low": 11.398476096374553,
+			"high": 15.633579190942523
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "size-500kb",
+			"ratio": 7.2216998308373785,
+			"low": 5.937241329693173,
+			"high": 8.113709144250237
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "size-500kb",
+			"ratio": 5.44587026563602,
+			"low": 4.45484111952068,
+			"high": 6.166187076659545
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "size-500kb",
+			"ratio": 4.032352927619601,
+			"low": 3.304279090978187,
+			"high": 4.546428866575761
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "size-500kb",
+			"ratio": 11.01689782485446,
+			"low": 9.049167743406551,
+			"high": 12.429997727366638
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "size-500kb",
+			"ratio": 4.34695852980627,
+			"low": 3.577912898077069,
+			"high": 4.934057098937107
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "size-500kb",
+			"ratio": 4.849804794631046,
+			"low": 3.9955004940335943,
+			"high": 6.056548100875796
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "size-500kb",
+			"ratio": 133.05777802360902,
+			"low": 109.40636163259103,
+			"high": 149.62203433202947
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "size-10mb",
+			"ratio": 1.8149206145558818,
+			"low": 1.647187262489559,
+			"high": 1.8591183836553655
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "size-100kb",
+			"ratio": 10.562674219274054,
+			"low": 9.755397373876988,
+			"high": 19.73059935144806
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "size-100kb",
+			"ratio": 3.6034881120965934,
+			"low": 3.2825279617765233,
+			"high": 6.807055701466404
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-program-defuddle",
+			"page": "size-100kb",
+			"ratio": 3.382544533055079,
+			"low": 2.8895638474530565,
+			"high": 6.185748555228438
+		},
+		{
+			"me": "knips-program",
+			"who": "llmfeeder",
+			"page": "size-100kb",
+			"ratio": 1.3812327644033686,
+			"low": 1.1791041766101764,
+			"high": 2.6580608146873206
+		},
+		{
+			"me": "knips-program",
+			"who": "mwc",
+			"page": "size-100kb",
+			"ratio": 10.820272788253705,
+			"low": 9.889326153479871,
+			"high": 20.869814379961984
+		},
+		{
+			"me": "knips-program",
+			"who": "cpdown",
+			"page": "size-100kb",
+			"ratio": 1.7191771633002906,
+			"low": 1.2741215756966815,
+			"high": 3.180893657911595
+		},
+		{
+			"me": "knips-program",
+			"who": "knips-store",
+			"page": "size-100kb",
+			"ratio": 7.162331370649175,
+			"low": 6.108861891630021,
+			"high": 13.326126414691437
+		},
+		{
+			"me": "knips-program",
+			"who": "marksnip",
+			"page": "size-100kb",
+			"ratio": 10.616449280763211,
+			"low": 9.795860803603825,
+			"high": 19.555236375574523
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "size-10kb",
+			"ratio": 1.4432664267052966,
+			"low": 1.2449125288715506,
+			"high": 1.5773621137228406
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "size-10kb",
+			"ratio": 0.41797685996419554,
+			"low": 0.34798863431397126,
+			"high": 0.47567141783365646
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "size-10kb",
+			"ratio": 0.3540159791499295,
+			"low": 0.3056825842386199,
+			"high": 0.4142957518554684
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "size-10kb",
+			"ratio": 0.1124461510238422,
+			"low": 0.06857231733194094,
+			"high": 0.14779811419333486
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "size-10kb",
+			"ratio": 1.6359739627153167,
+			"low": 1.4147072080942815,
+			"high": 1.7832826822549808
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "size-10kb",
+			"ratio": 0.1312921856516596,
+			"low": 0.08251252596847122,
+			"high": 0.17491286112815585
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "size-10kb",
+			"ratio": 0.15243198107299424,
+			"low": 0.12919932718417781,
+			"high": 0.38295241068592994
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "size-10kb",
+			"ratio": 0.06591810527514376,
+			"low": 0.05221358604236981,
+			"high": 0.12717034735777136
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "size-1mb",
+			"ratio": 3.9955909807088856,
+			"low": 3.7668127417525694,
+			"high": 4.323827747403997
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "size-1mb",
+			"ratio": 2.723495571120262,
+			"low": 2.5769546045024523,
+			"high": 2.948314645451818
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "size-1mb",
+			"ratio": 1.5632780330213039,
+			"low": 1.478890692068122,
+			"high": 1.6937334385348706
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "size-1mb",
+			"ratio": 1.5785070239781802,
+			"low": 1.4909478978134012,
+			"high": 1.7191741113722296
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "size-1mb",
+			"ratio": 2.8654673163239637,
+			"low": 2.7170073027612545,
+			"high": 3.1145163869809935
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "size-1mb",
+			"ratio": 1.7267646007388084,
+			"low": 1.639114981046382,
+			"high": 1.8664901995718406
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "size-1mb",
+			"ratio": 0.27062970858103724,
+			"low": 0.252944543527231,
+			"high": 0.2937372537883677
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "size-5mb",
+			"ratio": 8.95529383347666,
+			"low": 8.528688430182001,
+			"high": 9.340276857699461
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "size-5mb",
+			"ratio": 7.220170546177505,
+			"low": 6.884110348986485,
+			"high": 7.335805522432737
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "size-5mb",
+			"ratio": 8.648338845696985,
+			"low": 8.245805077377845,
+			"high": 9.02892669211133
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "size-5mb",
+			"ratio": 7.851034738319149,
+			"low": 7.485611198052512,
+			"high": 8.059645119659251
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "size-5mb",
+			"ratio": 0.4196472960316317,
+			"low": 0.3917336778434079,
+			"high": 0.5141689329683969
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "size-500kb",
+			"ratio": 2.8579402568026073,
+			"low": 2.3673344076806515,
+			"high": 2.9230797797681514
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "size-500kb",
+			"ratio": 1.4890702072858948,
+			"low": 1.2334005102081012,
+			"high": 1.5075187469705464
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "size-500kb",
+			"ratio": 1.1229050438617334,
+			"low": 0.9249766390699486,
+			"high": 1.1556238228881461
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "size-500kb",
+			"ratio": 0.8314464392636172,
+			"low": 0.6832856708150135,
+			"high": 0.8500748498007654
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "size-500kb",
+			"ratio": 2.2716167539466054,
+			"low": 1.87601375891643,
+			"high": 2.355356878297834
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "size-500kb",
+			"ratio": 0.8963161846469676,
+			"low": 0.7429980319644273,
+			"high": 0.9409582101751618
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "size-500kb",
+			"ratio": 27.435697653421023,
+			"low": 22.681405136431035,
+			"high": 27.766017524275032
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "size-500kb",
+			"ratio": 0.20619386601024547,
+			"low": 0.1618180122180528,
+			"high": 0.24990408029144395
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "size-10mb",
+			"ratio": 0.5509882867492273,
+			"low": 0.5378893613185718,
+			"high": 0.607095515350574
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-file",
+			"page": "size-100kb",
+			"ratio": 1.4747536343486267,
+			"low": 1.404127095347388,
+			"high": 1.7212842566582682
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "size-100kb",
+			"ratio": 0.503116642559081,
+			"low": 0.4675543314972459,
+			"high": 0.5897100146756009
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program-defuddle",
+			"page": "size-100kb",
+			"ratio": 0.4722686452230559,
+			"low": 0.40780221502716113,
+			"high": 0.5272700519144905
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "size-100kb",
+			"ratio": 0.19284681103468368,
+			"low": 0.16520839812400986,
+			"high": 0.22989294891937379
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "size-100kb",
+			"ratio": 1.5107193772958571,
+			"low": 1.4092359508960652,
+			"high": 1.829613997565443
+		},
+		{
+			"me": "knips-store",
+			"who": "cpdown",
+			"page": "size-100kb",
+			"ratio": 0.24003038596418202,
+			"low": 0.1762751224757425,
+			"high": 0.27832720357553115
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "size-100kb",
+			"ratio": 1.4822616731011375,
+			"low": 1.4128530680013138,
+			"high": 1.7249790043728823
+		},
+		{
+			"me": "knips-store",
+			"who": "knips-program",
+			"page": "size-100kb",
+			"ratio": 0.13961934295555534,
+			"low": 0.07466390597507445,
+			"high": 0.16369661284537096
+		}
+	],
+	"firefox": [
+		{
+			"who": "mwc",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1245.3519999999999,
+			"p90": 1459.323,
+			"p95": 1688.461,
+			"min": 1159.362,
+			"max": 2076.031,
+			"mean": 1311.949133333333,
+			"sd": 184.29342097856235,
+			"mad": 40.235000000000014,
+			"iqr": 139.05099999999993,
+			"cpu": 1032.0710000000001,
+			"cpuBrowser": 1032.0710000000001,
+			"extra": 159809536,
+			"bytes": 308140,
+			"notes": 1
+		},
+		{
+			"who": "pagetomarkdown",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1855.9445,
+			"p90": 2125.666,
+			"p95": 2315.456,
+			"min": 1615.116,
+			"max": 2720.731,
+			"mean": 1909.1935999999998,
+			"sd": 229.81357834236894,
+			"mad": 145.6725,
+			"iqr": 285.51099999999997,
+			"cpu": 2174.758,
+			"cpuBrowser": 2174.758,
+			"extra": 154220544,
+			"bytes": 343491,
+			"notes": 30
+		},
+		{
+			"who": "pagetomarkdown",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 31.779,
+			"p90": 52.077,
+			"p95": 60.352,
+			"min": 27.844,
+			"max": 101.598,
+			"mean": 37.87456666666666,
+			"sd": 15.217284339454794,
+			"mad": 3.0235000000000003,
+			"iqr": 13.076,
+			"cpu": 193.05399999999997,
+			"cpuBrowser": 193.05399999999997,
+			"extra": 11567104,
+			"bytes": 1739,
+			"notes": 30
+		},
+		{
+			"who": "knips-store",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 309.34749999999997,
+			"p90": 362.847,
+			"p95": 395.473,
+			"min": 278.554,
+			"max": 409.507,
+			"mean": 317.24086666666665,
+			"sd": 33.86622526712533,
+			"mad": 18.14949999999996,
+			"iqr": 39.64700000000005,
+			"cpu": 812.718,
+			"cpuBrowser": 645.3805,
+			"extra": 77963264,
+			"bytes": 1571,
+			"notes": 1
+		},
+		{
+			"who": "mwc",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 703.4345000000001,
+			"p90": 796.946,
+			"p95": 915.671,
+			"min": 677.863,
+			"max": 955.25,
+			"mean": 731.4360333333333,
+			"sd": 72.42935786824117,
+			"mad": 11.959000000000117,
+			"iqr": 29.55099999999993,
+			"cpu": 366.159,
+			"cpuBrowser": 366.159,
+			"extra": 21862400,
+			"bytes": 41033,
+			"notes": 1
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 727.822,
+			"p90": 858.485,
+			"p95": 913.845,
+			"min": 655.458,
+			"max": 1009.986,
+			"mean": 761.1590333333331,
+			"sd": 88.34701216440861,
+			"mad": 61.28449999999998,
+			"iqr": 129.65599999999995,
+			"ready": 446.40200000000004,
+			"cpu": 1593.931,
+			"cpuBrowser": 1369.6935,
+			"extra": 129763328,
+			"bytes": 41035,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1999.759,
+			"p90": 2180.382,
+			"p95": 2306.138,
+			"min": 1827.792,
+			"max": 2539.576,
+			"mean": 2035.7159,
+			"sd": 162.33142552864518,
+			"mad": 107.71250000000009,
+			"iqr": 214.6469999999997,
+			"cpu": 2491.9449999999997,
+			"cpuBrowser": 2491.9449999999997,
+			"extra": 245624832,
+			"bytes": 431988,
+			"notes": 30
+		},
+		{
+			"who": "mwc",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 674.682,
+			"p90": 776.87,
+			"p95": 873.525,
+			"min": 658.976,
+			"max": 885.851,
+			"mean": 697.3744666666665,
+			"sd": 62.32266594367122,
+			"mad": 6.1854999999999905,
+			"iqr": 12.370999999999981,
+			"cpu": 302.10249999999996,
+			"cpuBrowser": 302.10249999999996,
+			"extra": 17182720,
+			"bytes": 1569,
+			"notes": 1
+		},
+		{
+			"who": "pagetomarkdown",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 96.6585,
+			"p90": 129.132,
+			"p95": 156.011,
+			"min": 83.34,
+			"max": 205.466,
+			"mean": 106.33263333333333,
+			"sd": 25.659232218313416,
+			"mad": 7.477499999999999,
+			"iqr": 17.668999999999997,
+			"cpu": 316.6145,
+			"cpuBrowser": 316.6145,
+			"extra": 24627200,
+			"bytes": 41678,
+			"notes": 30
+		},
+		{
+			"who": "llmfeeder",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 27.9755,
+			"p90": 33.856,
+			"p95": 35.75,
+			"min": 23.231,
+			"max": 41.597,
+			"mean": 28.57513333333333,
+			"sd": 4.072194390500408,
+			"mad": 2.4939999999999998,
+			"iqr": 4.9879999999999995,
+			"cpu": 377.6455,
+			"cpuBrowser": 377.6455,
+			"extra": 14651392,
+			"bytes": 1543,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 182.607,
+			"p90": 218.111,
+			"p95": 245.769,
+			"min": 150.459,
+			"max": 411.318,
+			"mean": 192.0485,
+			"sd": 46.36955792457687,
+			"mad": 11.463999999999999,
+			"iqr": 22.927999999999997,
+			"cpu": 373.22,
+			"cpuBrowser": 373.22,
+			"extra": 34701312,
+			"bytes": 41465,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 128.74200000000002,
+			"p90": 155.271,
+			"p95": 192.708,
+			"min": 101.203,
+			"max": 216.196,
+			"mean": 132.72993333333332,
+			"sd": 25.89367274988546,
+			"mad": 13.476999999999975,
+			"iqr": 23.77600000000001,
+			"cpu": 382.14549999999997,
+			"cpuBrowser": 382.14549999999997,
+			"extra": 23439360,
+			"bytes": 41121,
+			"notes": 30
+		},
+		{
+			"who": "llmfeeder",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 71.129,
+			"p90": 83.661,
+			"p95": 97.267,
+			"min": 59.698,
+			"max": 132.079,
+			"mean": 74.66690000000001,
+			"sd": 14.056380076382547,
+			"mad": 6.114500000000007,
+			"iqr": 14.739000000000004,
+			"cpu": 449.533,
+			"cpuBrowser": 449.533,
+			"extra": 25083904,
+			"bytes": 41041,
+			"notes": 1
+		},
+		{
+			"who": "marksnip",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 66.5835,
+			"p90": 79.566,
+			"p95": 90.056,
+			"min": 53.791,
+			"max": 102.058,
+			"mean": 67.68553333333334,
+			"sd": 11.072407861150987,
+			"mad": 6.526000000000003,
+			"iqr": 12.979000000000006,
+			"cpu": 261.2825,
+			"cpuBrowser": 261.2825,
+			"extra": 15845376,
+			"bytes": 1642,
+			"notes": 30
+		},
+		{
+			"who": "mdthispage",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 2303.5739999999996,
+			"p90": 2604.931,
+			"p95": 3242.905,
+			"min": 2069.051,
+			"max": 4771.865,
+			"mean": 2429.8402666666666,
+			"sd": 508.4676142225459,
+			"mad": 130.15749999999957,
+			"iqr": 289.1379999999999,
+			"cpu": 2602.5434999999998,
+			"cpuBrowser": 2602.5434999999998,
+			"extra": 145680384,
+			"bytes": 309401,
+			"notes": 1
+		},
+		{
+			"who": "knips-store",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 480.0555,
+			"p90": 565.139,
+			"p95": 660.38,
+			"min": 418.675,
+			"max": 753.728,
+			"mean": 498.3553999999998,
+			"sd": 70.73853887604153,
+			"mad": 27.784999999999997,
+			"iqr": 67.53099999999995,
+			"cpu": 1171.1019999999999,
+			"cpuBrowser": 924.7795,
+			"extra": 99604480,
+			"bytes": 309914,
+			"notes": 1
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 2140.7545,
+			"p90": 2470.61,
+			"p95": 2499.604,
+			"min": 1894.566,
+			"max": 2562.963,
+			"mean": 2183.6421333333333,
+			"sd": 199.8333879682726,
+			"mad": 173.41499999999985,
+			"iqr": 336.72299999999973,
+			"ready": 1846.7015000000001,
+			"cpu": 3248.2839999999997,
+			"cpuBrowser": 3022.9224999999997,
+			"extra": 254879744,
+			"bytes": 309914,
+			"notes": 1
+		},
+		{
+			"who": "llmfeeder",
+			"page": "encyclopedia",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 1474.9065,
+			"p90": 1622.637,
+			"p95": 1667.754,
+			"min": 1348.055,
+			"max": 1733.742,
+			"mean": 1503.1559666666665,
+			"sd": 107.92911714750672,
+			"mad": 91.57299999999998,
+			"iqr": 188.01300000000015,
+			"cpu": 1939.226,
+			"cpuBrowser": 1939.226,
+			"extra": 107712512,
+			"bytes": 392595,
+			"notes": 1
+		},
+		{
+			"who": "owc-obsidian",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 639.3265,
+			"p90": 887.908,
+			"p95": 1172.952,
+			"min": 569.872,
+			"max": 1284.476,
+			"mean": 712.2401666666668,
+			"sd": 170.99119815400934,
+			"mad": 39.3535,
+			"iqr": 159.8610000000001,
+			"ready": 363.246,
+			"cpu": 1375.493,
+			"cpuBrowser": 1229.0880000000002,
+			"extra": 115453952,
+			"bytes": 1571,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "blog",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 107.293,
+			"p90": 115.502,
+			"p95": 198.597,
+			"min": 89.442,
+			"max": 269.341,
+			"mean": 115.1142,
+			"sd": 34.31906462072327,
+			"mad": 6.283000000000001,
+			"iqr": 12.289999999999992,
+			"cpu": 278.902,
+			"cpuBrowser": 278.902,
+			"extra": 24494080,
+			"bytes": 1632,
+			"notes": 1
+		},
+		{
+			"who": "knips-store",
+			"page": "news",
+			"tried": 30,
+			"outcomes": {
+				"complete": 30
+			},
+			"n": 30,
+			"median": 333.229,
+			"p90": 381.712,
+			"p95": 430.828,
+			"min": 305.023,
+			"max": 465.895,
+			"mean": 344.95176666666663,
+			"sd": 35.80488850237934,
+			"mad": 16.53249999999997,
+			"iqr": 38.807000000000016,
+			"cpu": 940.3820000000001,
+			"cpuBrowser": 771.7495,
+			"extra": 81133568,
+			"bytes": 41035,
+			"notes": 1
+		}
+	],
+	"firefoxRatios": [
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "encyclopedia",
+			"ratio": 2.594183380879919,
+			"low": 2.4977927455037596,
+			"high": 2.7143483638209736
+		},
+		{
+			"me": "knips-store",
+			"who": "pagetomarkdown",
+			"page": "encyclopedia",
+			"ratio": 3.8661040233889623,
+			"low": 3.6974559198080375,
+			"high": 4.1451256558961616
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "encyclopedia",
+			"ratio": 4.459389591411826,
+			"low": 4.240240538878528,
+			"high": 4.841326617155752
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "encyclopedia",
+			"ratio": 4.165682926244986,
+			"low": 4.0055032396700305,
+			"high": 4.423225265043549
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "encyclopedia",
+			"ratio": 3.0723666326081047,
+			"low": 2.940577642386149,
+			"high": 3.3244892184530994
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "encyclopedia",
+			"ratio": 4.798557666769779,
+			"low": 4.584659479721483,
+			"high": 5.056398307885518
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "blog",
+			"ratio": 2.1809841682897066,
+			"low": 2.1032480103248012,
+			"high": 2.287768396473833
+		},
+		{
+			"me": "knips-store",
+			"who": "pagetomarkdown",
+			"page": "blog",
+			"ratio": 0.10272913147835364,
+			"low": 0.09581430024374135,
+			"high": 0.11537111745747596
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "blog",
+			"ratio": 2.0666936050881293,
+			"low": 1.9707221139462803,
+			"high": 2.270695033056451
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "blog",
+			"ratio": 0.21523852625283865,
+			"low": 0.19727364942455405,
+			"high": 0.23115006514272177
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "blog",
+			"ratio": 0.09043389715449456,
+			"low": 0.0834276449643947,
+			"high": 0.09715574112734864
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "blog",
+			"ratio": 0.3468364864755656,
+			"low": 0.33082650174683714,
+			"high": 0.3701384581557072
+		},
+		{
+			"me": "knips-store",
+			"who": "mwc",
+			"page": "news",
+			"ratio": 2.110964231804555,
+			"low": 1.9738548083899938,
+			"high": 2.1777226181013605
+		},
+		{
+			"me": "knips-store",
+			"who": "pagetomarkdown",
+			"page": "news",
+			"ratio": 0.2900662907490045,
+			"low": 0.2706328498546473,
+			"high": 0.3187138275378971
+		},
+		{
+			"me": "knips-store",
+			"who": "owc-obsidian",
+			"page": "news",
+			"ratio": 2.184149638836956,
+			"low": 2.03844526809152,
+			"high": 2.4274400314709452
+		},
+		{
+			"me": "knips-store",
+			"who": "marksnip",
+			"page": "news",
+			"ratio": 0.3863469265880221,
+			"low": 0.35098501230123774,
+			"high": 0.42215619489334977
+		},
+		{
+			"me": "knips-store",
+			"who": "llmfeeder",
+			"page": "news",
+			"ratio": 0.21345381104285643,
+			"low": 0.1975657330988139,
+			"high": 0.2301252727738358
+		},
+		{
+			"me": "knips-store",
+			"who": "mdthispage",
+			"page": "news",
+			"ratio": 0.5479925216592794,
+			"low": 0.5120546509356949,
+			"high": 0.5714615306387301
+		}
+	],
+	"headless": [
+		{
+			"who": "knips-program",
+			"page": "blog",
+			"tried": 15,
+			"outcomes": {
+				"complete": 15
+			},
+			"n": 15,
+			"median": 20.911,
+			"p90": 33.16,
+			"p95": 38.142,
+			"min": 19.021,
+			"max": 38.142,
+			"mean": 23.2102,
+			"sd": 5.7254015230374895,
+			"mad": 1.2860000000000014,
+			"iqr": 6.378,
+			"cpu": 46.532,
+			"cpuBrowser": 46.532,
+			"extra": 3227648,
+			"bytes": 1571,
+			"notes": 1
+		},
+		{
+			"who": "knips-program",
+			"page": "news",
+			"tried": 15,
+			"outcomes": {
+				"complete": 15
+			},
+			"n": 15,
+			"median": 26.369,
+			"p90": 30.042,
+			"p95": 36.434,
+			"min": 23.07,
+			"max": 36.434,
+			"mean": 27.31886666666666,
+			"sd": 3.204787843806438,
+			"mad": 1.1460000000000008,
+			"iqr": 3.408999999999999,
+			"cpu": 50.308,
+			"cpuBrowser": 50.308,
+			"extra": 3649536,
+			"bytes": 41035,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "blog",
+			"tried": 15,
+			"outcomes": {
+				"complete": 15
+			},
+			"n": 15,
+			"median": 543.487,
+			"p90": 562.144,
+			"p95": 572.616,
+			"min": 510.436,
+			"max": 572.616,
+			"mean": 543.3397333333334,
+			"sd": 15.054793832941744,
+			"mad": 7.052999999999997,
+			"iqr": 15.605999999999995,
+			"opened": 279.898,
+			"ready": 536.216,
+			"cpu": 584.541,
+			"cpuBrowser": 584.541,
+			"extra": 29364224,
+			"bytes": 1571,
+			"notes": 1
+		},
+		{
+			"who": "owc-file",
+			"page": "news",
+			"tried": 15,
+			"outcomes": {
+				"complete": 15
+			},
+			"n": 15,
+			"median": 605.025,
+			"p90": 629.802,
+			"p95": 649.886,
+			"min": 581.253,
+			"max": 649.886,
+			"mean": 607.8449999999998,
+			"sd": 19.404972588047045,
+			"mad": 13.771000000000072,
+			"iqr": 31.665000000000077,
+			"opened": 270.797,
+			"ready": 598.834,
+			"cpu": 684.554,
+			"cpuBrowser": 684.554,
+			"extra": 29126656,
+			"bytes": 41035,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "news",
+			"tried": 15,
+			"outcomes": {
+				"complete": 15
+			},
+			"n": 15,
+			"median": 177.687,
+			"p90": 182.306,
+			"p95": 184.478,
+			"min": 162.545,
+			"max": 184.478,
+			"mean": 175.1696,
+			"sd": 6.643741252379678,
+			"mad": 4.619,
+			"iqr": 9.959000000000003,
+			"cpu": 219.87,
+			"cpuBrowser": 219.87,
+			"extra": 13291520,
+			"bytes": 41465,
+			"notes": 1
+		},
+		{
+			"who": "mdthispage",
+			"page": "blog",
+			"tried": 15,
+			"outcomes": {
+				"complete": 15
+			},
+			"n": 15,
+			"median": 137.715,
+			"p90": 144.762,
+			"p95": 144.813,
+			"min": 128.819,
+			"max": 144.813,
+			"mean": 137.41586666666666,
+			"sd": 5.306735045024882,
+			"mad": 4.1129999999999995,
+			"iqr": 8.498999999999995,
+			"cpu": 170.574,
+			"cpuBrowser": 170.574,
+			"extra": 10309632,
+			"bytes": 1632,
+			"notes": 1
+		}
+	],
+	"headlessRatios": [
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "blog",
+			"ratio": 25.99048347759552,
+			"low": 20.948659770026534,
+			"high": 27.62873162600394
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "blog",
+			"ratio": 6.585768255941849,
+			"low": 5.366496173518439,
+			"high": 7.04879527201091
+		},
+		{
+			"me": "knips-program",
+			"who": "owc-file",
+			"page": "news",
+			"ratio": 22.944556107550532,
+			"low": 21.03596141391417,
+			"high": 23.62095032397408
+		},
+		{
+			"me": "knips-program",
+			"who": "mdthispage",
+			"page": "news",
+			"ratio": 6.738480791838902,
+			"low": 6.128779357125814,
+			"high": 6.872261647639617
+		}
+	],
+	"phases": [
+		{
+			"who": "knips-program",
+			"page": "local:github-readme",
+			"n": 10,
+			"ms": 87.25450000000001,
+			"steps": {
+				"badge …": 1.2965,
+				"page.js": 1.4554999999999998,
+				"page.js done": 30.832500000000003,
+				"connect": 30.932499999999997,
+				"posted": 40.07,
+				"reply": 93.11949999999999,
+				"badge OK": 93.3195
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "local:wikipedia-bridge",
+			"n": 10,
+			"ms": 207.9125,
+			"steps": {
+				"badge …": 1.4645000000000001,
+				"page.js": 1.575,
+				"page.js done": 77.07149999999999,
+				"connect": 77.1215,
+				"posted": 97.9215,
+				"reply": 212.72000000000003,
+				"badge OK": 212.92000000000002
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "blog",
+			"n": 10,
+			"ms": 24.4225,
+			"steps": {
+				"badge …": 1.471,
+				"page.js": 1.721,
+				"page.js done": 8.547,
+				"connect": 8.6475,
+				"posted": 8.747,
+				"reply": 28.444,
+				"badge OK": 28.694
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "size-5mb",
+			"n": 10,
+			"ms": 911.371,
+			"steps": {
+				"badge …": 1.336,
+				"page.js": 1.5025,
+				"page.js done": 96.87100000000001,
+				"connect": 96.9525,
+				"posted": 122.702,
+				"reply": 916.3975,
+				"badge OK": 916.5975000000001,
+				"badge ": 5916.8475
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "size-100kb",
+			"n": 10,
+			"ms": 39.8065,
+			"steps": {
+				"badge …": 1.42,
+				"page.js": 1.6320000000000001,
+				"page.js done": 9.5305,
+				"connect": 9.604,
+				"posted": 10.062000000000001,
+				"reply": 43.846999999999994,
+				"badge OK": 43.947
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "size-1mb",
+			"n": 10,
+			"ms": 181.9325,
+			"steps": {
+				"badge …": 1.506,
+				"page.js": 1.659,
+				"page.js done": 31.159,
+				"connect": 31.159,
+				"posted": 37.2085,
+				"reply": 187.18,
+				"badge OK": 187.32999999999998
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "size-500kb",
+			"n": 10,
+			"ms": 95.225,
+			"steps": {
+				"badge …": 1.299,
+				"page.js": 1.399,
+				"page.js done": 17.2815,
+				"connect": 17.3315,
+				"posted": 19.8335,
+				"reply": 97.745,
+				"badge OK": 97.8945
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "news",
+			"n": 10,
+			"ms": 31.812,
+			"steps": {
+				"badge …": 1.229,
+				"page.js": 1.416,
+				"page.js done": 9.988,
+				"connect": 10.088000000000001,
+				"posted": 10.388,
+				"reply": 34.650999999999996,
+				"badge OK": 34.8015
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "encyclopedia",
+			"n": 10,
+			"ms": 102.5575,
+			"steps": {
+				"badge …": 1.3595,
+				"page.js": 1.528,
+				"page.js done": 25.229,
+				"connect": 25.279,
+				"posted": 28.779,
+				"reply": 107.2825,
+				"badge OK": 107.432
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "size-10kb",
+			"n": 10,
+			"ms": 26.4455,
+			"steps": {
+				"badge …": 1.461,
+				"page.js": 1.611,
+				"page.js done": 9.1405,
+				"connect": 9.1905,
+				"posted": 9.3405,
+				"reply": 30.328500000000002,
+				"badge OK": 30.447
+			}
+		},
+		{
+			"who": "knips-program",
+			"page": "size-10mb",
+			"n": 10,
+			"ms": 2482.4255000000003,
+			"steps": {
+				"badge …": 1.381,
+				"page.js": 1.5790000000000002,
+				"page.js done": 166.18099999999998,
+				"connect": 166.231,
+				"posted": 200.781,
+				"reply": 2493.3900000000003,
+				"badge OK": 2493.59,
+				"badge ": 7493.889999999999
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "news",
+			"n": 10,
+			"ms": 157.1895,
+			"steps": {
+				"badge …": 1.2759999999999998,
+				"page.js": 1.3984999999999999,
+				"page.js done": 5.0905000000000005,
+				"clip.js": 5.793,
+				"clip.js done": 140.55349999999999,
+				"connect": 140.603,
+				"posted": 140.903,
+				"reply": 159.784,
+				"badge OK": 159.885
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-10kb",
+			"n": 10,
+			"ms": 129.2935,
+			"steps": {
+				"badge …": 1.703,
+				"page.js": 1.903,
+				"page.js done": 6.434,
+				"clip.js": 7.134,
+				"clip.js done": 113.5695,
+				"connect": 113.5695,
+				"posted": 113.7195,
+				"reply": 131.63299999999998,
+				"badge OK": 131.7825
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-500kb",
+			"n": 10,
+			"ms": 547.7339999999999,
+			"steps": {
+				"badge …": 1.3495,
+				"page.js": 1.529,
+				"page.js done": 5.0845,
+				"clip.js": 5.7844999999999995,
+				"clip.js done": 528.1005,
+				"connect": 528.1005,
+				"posted": 530.4505,
+				"reply": 550.1505,
+				"badge OK": 550.2505
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "encyclopedia",
+			"n": 10,
+			"ms": 1000.021,
+			"steps": {
+				"badge …": 1.3785,
+				"page.js": 1.4785,
+				"page.js done": 4.9855,
+				"clip.js": 5.835,
+				"clip.js done": 983.2860000000001,
+				"connect": 983.2860000000001,
+				"posted": 985.086,
+				"reply": 1002.736,
+				"badge OK": 1002.886
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "blog",
+			"n": 10,
+			"ms": 121.5885,
+			"steps": {
+				"badge …": 1.417,
+				"page.js": 1.5670000000000002,
+				"page.js done": 5.1575,
+				"clip.js": 5.794,
+				"clip.js done": 104.922,
+				"connect": 105.02250000000001,
+				"posted": 105.122,
+				"reply": 125.4955,
+				"badge OK": 125.695
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "local:github-readme",
+			"n": 10,
+			"ms": 298.6585,
+			"steps": {
+				"badge …": 1.2585,
+				"page.js": 1.4675,
+				"page.js done": 5.1225000000000005,
+				"clip.js": 5.8225,
+				"clip.js done": 283.796,
+				"connect": 283.896,
+				"posted": 284.246,
+				"reply": 304.4275,
+				"badge OK": 304.578
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-1mb",
+			"n": 10,
+			"ms": 1159.1455,
+			"steps": {
+				"badge …": 1.4344999999999999,
+				"page.js": 1.5350000000000001,
+				"page.js done": 5.0565,
+				"clip.js": 5.685499999999999,
+				"clip.js done": 1136.415,
+				"connect": 1136.415,
+				"posted": 1142.1655,
+				"reply": 1163.2865000000002,
+				"badge OK": 1163.3870000000002
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-5mb",
+			"n": 10,
+			"ms": 20048.915,
+			"steps": {
+				"badge …": 1.3155000000000001,
+				"page.js": 1.4905,
+				"page.js done": 5.1129999999999995,
+				"clip.js": 5.7255,
+				"clip.js done": 19951.0565,
+				"connect": 19951.1065,
+				"posted": 19985.156499999997,
+				"reply": 20057.0065,
+				"badge OK": 20057.2065,
+				"badge ": 25057.5565
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "size-100kb",
+			"n": 10,
+			"ms": 204.913,
+			"steps": {
+				"badge …": 1.2799999999999998,
+				"page.js": 1.48,
+				"page.js done": 5.51,
+				"clip.js": 6.3100000000000005,
+				"clip.js done": 186.8155,
+				"connect": 186.9155,
+				"posted": 187.3655,
+				"reply": 217.584,
+				"badge OK": 217.784
+			}
+		},
+		{
+			"who": "knips-program-defuddle",
+			"page": "local:wikipedia-bridge",
+			"n": 10,
+			"ms": 1190.9735,
+			"steps": {
+				"badge …": 1.2894999999999999,
+				"page.js": 1.4969999999999999,
+				"page.js done": 5.047000000000001,
+				"clip.js": 6.074999999999999,
+				"clip.js done": 1173.1895,
+				"connect": 1173.2894999999999,
+				"posted": 1176.6895,
+				"reply": 1193.3895,
+				"badge OK": 1193.4895
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "size-500kb",
+			"n": 10,
+			"ms": 535.6510000000001,
+			"steps": {
+				"badge …": 1.3035,
+				"page.js": 1.4755,
+				"page.js done": 17.284,
+				"address": 150.154,
+				"badge OK": 160.55149999999998
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "local:wikipedia-bridge",
+			"n": 10,
+			"ms": 627.1285,
+			"steps": {
+				"badge …": 1.2245,
+				"page.js": 1.4275,
+				"page.js done": 79.947,
+				"address": 252.38850000000002,
+				"badge OK": 262.6385
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "size-10mb",
+			"n": 10,
+			"ms": 4132.7725,
+			"steps": {
+				"badge …": 1.3155000000000001,
+				"page.js": 1.467,
+				"page.js done": 168.87400000000002,
+				"address": 3665.654,
+				"badge OK": 3675.804,
+				"badge ": 8676.154
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "blog",
+			"n": 10,
+			"ms": 369.909,
+			"steps": {
+				"badge …": 1.47,
+				"page.js": 1.77,
+				"page.js done": 9.593499999999999,
+				"address": 12.3435,
+				"badge OK": 22.0665
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "news",
+			"n": 10,
+			"ms": 422.74649999999997,
+			"steps": {
+				"badge …": 1.4595,
+				"page.js": 1.718,
+				"page.js done": 9.514,
+				"address": 20.991,
+				"badge OK": 34.441
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "size-10kb",
+			"n": 10,
+			"ms": 389.4825,
+			"steps": {
+				"badge …": 1.5245000000000002,
+				"page.js": 1.6019999999999999,
+				"page.js done": 7.7265,
+				"address": 13.528,
+				"badge OK": 24.694000000000003
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "size-5mb",
+			"n": 10,
+			"ms": 1948.126,
+			"steps": {
+				"badge …": 1.4415,
+				"page.js": 1.5939999999999999,
+				"page.js done": 100.649,
+				"address": 1507.5905,
+				"badge OK": 1518.04,
+				"badge ": 6518.389499999999
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "encyclopedia",
+			"n": 10,
+			"ms": 519.1990000000001,
+			"steps": {
+				"badge …": 1.3679999999999999,
+				"page.js": 1.4655,
+				"page.js done": 24.2655,
+				"address": 148.3655,
+				"badge OK": 159.039
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "local:github-readme",
+			"n": 10,
+			"ms": 517.0325,
+			"steps": {
+				"badge …": 1.5310000000000001,
+				"page.js": 1.6815,
+				"page.js done": 31.7455,
+				"address": 101.23949999999999,
+				"badge OK": 114.98949999999999
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "size-1mb",
+			"n": 10,
+			"ms": 691.53,
+			"steps": {
+				"badge …": 1.3935,
+				"page.js": 1.5935000000000001,
+				"page.js done": 30.454,
+				"address": 296.83050000000003,
+				"badge OK": 306.9805
+			}
+		},
+		{
+			"who": "knips-store",
+			"page": "size-100kb",
+			"n": 10,
+			"ms": 406.998,
+			"steps": {
+				"badge …": 1.2515,
+				"page.js": 1.4355,
+				"page.js done": 8.9515,
+				"address": 37.324,
+				"badge OK": 47.424
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "news",
+			"n": 10,
+			"ms": 553.5745,
+			"steps": {
+				"badge …": 1.458,
+				"page.js": 1.6095000000000002,
+				"page.js done": 6.193,
+				"clip.js": 6.845000000000001,
+				"clip.js done": 142.445,
+				"address": 144.64499999999998,
+				"badge OK": 157.545
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "size-1mb",
+			"n": 10,
+			"ms": 1606.466,
+			"steps": {
+				"badge …": 1.3925,
+				"page.js": 1.4925000000000002,
+				"page.js done": 5.1685,
+				"clip.js": 5.794499999999999,
+				"clip.js done": 1139.6979999999999,
+				"address": 1205.338,
+				"badge OK": 1215.088
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "encyclopedia",
+			"n": 10,
+			"ms": 1379.019,
+			"steps": {
+				"badge …": 1.454,
+				"page.js": 1.554,
+				"page.js done": 5.5835,
+				"clip.js": 6.3335,
+				"clip.js done": 963.807,
+				"address": 983.2075,
+				"badge OK": 992.457
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "size-500kb",
+			"n": 10,
+			"ms": 935.8965000000001,
+			"steps": {
+				"badge …": 1.3755000000000002,
+				"page.js": 1.526,
+				"page.js done": 5.333,
+				"clip.js": 6.426500000000001,
+				"clip.js done": 534.3430000000001,
+				"address": 565.893,
+				"badge OK": 575.393
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "blog",
+			"n": 10,
+			"ms": 456.3325,
+			"steps": {
+				"badge …": 1.517,
+				"page.js": 1.6335,
+				"page.js done": 5.398,
+				"clip.js": 6.198,
+				"clip.js done": 104.43950000000001,
+				"address": 105.94,
+				"badge OK": 115.48949999999999
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "local:github-readme",
+			"n": 10,
+			"ms": 676.4545,
+			"steps": {
+				"badge …": 1.3705,
+				"page.js": 1.4825,
+				"page.js done": 5.2885,
+				"clip.js": 6.051,
+				"clip.js done": 285.8465,
+				"address": 287.54650000000004,
+				"badge OK": 300.097
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "size-10kb",
+			"n": 10,
+			"ms": 480.95550000000003,
+			"steps": {
+				"badge …": 2.77,
+				"page.js": 2.92,
+				"page.js done": 7.1955,
+				"clip.js": 8.124,
+				"clip.js done": 116.97300000000001,
+				"address": 119.223,
+				"badge OK": 129.173
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "local:wikipedia-bridge",
+			"n": 10,
+			"ms": 1586.424,
+			"steps": {
+				"badge …": 1.367,
+				"page.js": 1.567,
+				"page.js done": 5.1690000000000005,
+				"clip.js": 5.9190000000000005,
+				"clip.js done": 1176.9785000000002,
+				"address": 1200.0475000000001,
+				"badge OK": 1209.8474999999999
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "size-100kb",
+			"n": 10,
+			"ms": 554.4875,
+			"steps": {
+				"badge …": 1.427,
+				"page.js": 1.549,
+				"page.js done": 5.2955000000000005,
+				"clip.js": 5.9455,
+				"clip.js done": 183.652,
+				"address": 192.3675,
+				"badge OK": 201.5675
+			}
+		},
+		{
+			"who": "knips-store-defuddle",
+			"page": "size-5mb",
+			"n": 10,
+			"ms": 21092.175,
+			"steps": {
+				"badge …": 1.2425000000000002,
+				"page.js": 1.3855,
+				"page.js done": 4.8125,
+				"clip.js": 5.5625,
+				"clip.js done": 20404.297,
+				"address": 20677.247,
+				"badge OK": 20687.396999999997,
+				"badge ": 25687.747
+			}
+		}
+	],
+	"program": [
+		{
+			"what": "start",
+			"failed": 0,
+			"n": 30,
+			"median": 5.196,
+			"p90": 6.742,
+			"p95": 11.326,
+			"min": 4.228,
+			"max": 11.419,
+			"mean": 5.740266666666668,
+			"sd": 1.8173582747632828,
+			"mad": 0.6214999999999997,
+			"iqr": 1.3360000000000003,
+			"peak": 4534272,
+			"cpu": 2.54
+		},
+		{
+			"what": "read",
+			"page": "blog",
+			"sent": 2467,
+			"failed": 0,
+			"n": 30,
+			"median": 5.884499999999999,
+			"p90": 6.885,
+			"p95": 8.718,
+			"min": 4.575,
+			"max": 9.654,
+			"mean": 6.112033333333333,
+			"sd": 1.055252298099217,
+			"mad": 0.41149999999999975,
+			"iqr": 0.8229999999999995,
+			"peak": 5296128,
+			"cpu": 3.2154999999999996
+		},
+		{
+			"what": "read and save",
+			"page": "blog",
+			"sent": 2467,
+			"failed": 0,
+			"n": 30,
+			"median": 11.9505,
+			"p90": 17.279,
+			"p95": 29.963,
+			"min": 8.533,
+			"max": 39.191,
+			"mean": 13.833733333333333,
+			"sd": 6.5166515515008285,
+			"mad": 2.3525,
+			"iqr": 4.481,
+			"peak": 5308416,
+			"cpu": 4.128500000000001
+		},
+		{
+			"what": "read and save",
+			"page": "size-1mb",
+			"sent": 1003524,
+			"failed": 0,
+			"n": 30,
+			"median": 135.48950000000002,
+			"p90": 146.156,
+			"p95": 200.877,
+			"min": 124.152,
+			"max": 233.533,
+			"mean": 140.2327,
+			"sd": 22.001255621143454,
+			"mad": 3.965500000000006,
+			"iqr": 6.292000000000002,
+			"peak": 19161088,
+			"cpu": 122.386
+		},
+		{
+			"what": "read",
+			"page": "size-1mb",
+			"sent": 1003524,
+			"failed": 0,
+			"n": 30,
+			"median": 120.4985,
+			"p90": 132.291,
+			"p95": 154.62,
+			"min": 115.017,
+			"max": 155.922,
+			"mean": 124.50046666666667,
+			"sd": 10.743148821565253,
+			"mad": 2.89350000000001,
+			"iqr": 10.230000000000004,
+			"peak": 19169280,
+			"cpu": 118.892
+		},
+		{
+			"what": "read and save",
+			"page": "size-500kb",
+			"sent": 501847,
+			"failed": 0,
+			"n": 30,
+			"median": 71.91,
+			"p90": 84.648,
+			"p95": 95.388,
+			"min": 67.907,
+			"max": 100.272,
+			"mean": 75.614,
+			"sd": 8.178972475722162,
+			"mad": 2.651999999999994,
+			"iqr": 9.462000000000003,
+			"peak": 11849728,
+			"cpu": 60.2945
+		},
+		{
+			"what": "read",
+			"page": "size-500kb",
+			"sent": 501847,
+			"failed": 0,
+			"n": 30,
+			"median": 61.641999999999996,
+			"p90": 68.462,
+			"p95": 71.244,
+			"min": 57.941,
+			"max": 71.851,
+			"mean": 62.917866666666676,
+			"sd": 4.208504966205305,
+			"mad": 2.540999999999997,
+			"iqr": 7.586000000000006,
+			"peak": 11853824,
+			"cpu": 59.232
+		},
+		{
+			"what": "read",
+			"page": "size-100kb",
+			"sent": 100364,
+			"failed": 0,
+			"n": 30,
+			"median": 16.756999999999998,
+			"p90": 21.013,
+			"p95": 23.913,
+			"min": 15.244,
+			"max": 24.065,
+			"mean": 17.614733333333334,
+			"sd": 2.373987260421521,
+			"mad": 0.8764999999999983,
+			"iqr": 2.442,
+			"peak": 6582272,
+			"cpu": 14.1755
+		},
+		{
+			"what": "read and save",
+			"page": "size-100kb",
+			"sent": 100364,
+			"failed": 0,
+			"n": 30,
+			"median": 21.87,
+			"p90": 29.676,
+			"p95": 31.826,
+			"min": 20.119,
+			"max": 38.294,
+			"mean": 23.682900000000004,
+			"sd": 4.154265480119241,
+			"mad": 1.086000000000002,
+			"iqr": 3.8039999999999985,
+			"peak": 6590464,
+			"cpu": 14.9375
+		},
+		{
+			"what": "read",
+			"page": "size-10kb",
+			"sent": 10127,
+			"failed": 0,
+			"n": 30,
+			"median": 6.844,
+			"p90": 8.332,
+			"p95": 9.029,
+			"min": 5.157,
+			"max": 11.431,
+			"mean": 6.9711000000000025,
+			"sd": 1.2278277805216373,
+			"mad": 0.5619999999999998,
+			"iqr": 1.154,
+			"peak": 5382144,
+			"cpu": 4.0095
+		},
+		{
+			"what": "read and save",
+			"page": "size-10kb",
+			"sent": 10127,
+			"failed": 0,
+			"n": 30,
+			"median": 11.350999999999999,
+			"p90": 13.006,
+			"p95": 21.446,
+			"min": 9.863,
+			"max": 26.539,
+			"mean": 12.2371,
+			"sd": 3.4562556713179133,
+			"mad": 0.6345000000000001,
+			"iqr": 1.2690000000000001,
+			"peak": 5427200,
+			"cpu": 4.798500000000001
+		},
+		{
+			"what": "read",
+			"page": "encyclopedia",
+			"sent": 585212,
+			"failed": 0,
+			"n": 30,
+			"median": 58.644999999999996,
+			"p90": 67.149,
+			"p95": 72.565,
+			"min": 54.863,
+			"max": 83.077,
+			"mean": 60.61023333333334,
+			"sd": 5.876619827660335,
+			"mad": 2.201999999999998,
+			"iqr": 4.664999999999999,
+			"peak": 14610432,
+			"cpu": 56.7435
+		},
+		{
+			"what": "read and save",
+			"page": "encyclopedia",
+			"sent": 585212,
+			"failed": 0,
+			"n": 30,
+			"median": 69.768,
+			"p90": 79.901,
+			"p95": 80.99,
+			"min": 65.214,
+			"max": 85.998,
+			"mean": 71.39229999999999,
+			"sd": 5.780559966611037,
+			"mad": 3.265499999999996,
+			"iqr": 9.641999999999996,
+			"peak": 14626816,
+			"cpu": 58.223
+		},
+		{
+			"what": "read",
+			"page": "size-5mb",
+			"sent": 5017392,
+			"failed": 0,
+			"n": 30,
+			"median": 694.4124999999999,
+			"p90": 779.894,
+			"p95": 792.795,
+			"min": 650.81,
+			"max": 806.75,
+			"mean": 708.1720333333334,
+			"sd": 41.65044555085885,
+			"mad": 26.734000000000094,
+			"iqr": 51.488000000000056,
+			"peak": 82751488,
+			"cpu": 693.2605
+		},
+		{
+			"what": "read and save",
+			"page": "size-5mb",
+			"sent": 5017392,
+			"failed": 0,
+			"n": 30,
+			"median": 703.7875,
+			"p90": 810.477,
+			"p95": 905.285,
+			"min": 666.791,
+			"max": 1032.13,
+			"mean": 726.0766333333336,
+			"sd": 76.35224885403062,
+			"mad": 16.581999999999994,
+			"iqr": 33.16399999999999,
+			"peak": 84627456,
+			"cpu": 685.904
+		},
+		{
+			"what": "read and save",
+			"page": "local:github-readme",
+			"sent": 723271,
+			"failed": 0,
+			"n": 30,
+			"median": 43.0925,
+			"p90": 52.086,
+			"p95": 60.606,
+			"min": 39.169,
+			"max": 69.44,
+			"mean": 45.424066666666675,
+			"sd": 6.710849090289817,
+			"mad": 2.5294999999999987,
+			"iqr": 6.793999999999997,
+			"peak": 10399744,
+			"cpu": 35.2485
+		},
+		{
+			"what": "read",
+			"page": "local:github-readme",
+			"sent": 723271,
+			"failed": 0,
+			"n": 30,
+			"median": 36.972,
+			"p90": 46.531,
+			"p95": 63.391,
+			"min": 34.086,
+			"max": 65.372,
+			"mean": 40.07826666666667,
+			"sd": 7.727707814375995,
+			"mad": 1.4780000000000015,
+			"iqr": 5.739999999999995,
+			"peak": 10399744,
+			"cpu": 34.045
+		},
+		{
+			"what": "read and save",
+			"page": "news",
+			"sent": 51936,
+			"failed": 0,
+			"n": 30,
+			"median": 15.3955,
+			"p90": 19.006,
+			"p95": 24.296,
+			"min": 13.42,
+			"max": 28.465,
+			"mean": 16.480700000000002,
+			"sd": 3.4098642924760876,
+			"mad": 0.9570000000000007,
+			"iqr": 1.9140000000000015,
+			"peak": 5885952,
+			"cpu": 8.4775
+		},
+		{
+			"what": "read",
+			"page": "news",
+			"sent": 51936,
+			"failed": 0,
+			"n": 30,
+			"median": 10.3995,
+			"p90": 13.736,
+			"p95": 15.035,
+			"min": 8.627,
+			"max": 20.055,
+			"mean": 10.99606666666667,
+			"sd": 2.3304760640387343,
+			"mad": 0.7485000000000008,
+			"iqr": 1.4480000000000004,
+			"peak": 5877760,
+			"cpu": 7.6225000000000005
+		},
+		{
+			"what": "read and save",
+			"page": "size-10mb",
+			"sent": 10034249,
+			"failed": 0,
+			"n": 30,
+			"median": 2071.96,
+			"p90": 2166.168,
+			"p95": 2353.836,
+			"min": 1981.925,
+			"max": 2485.08,
+			"mean": 2097.1457,
+			"sd": 103.6501495639588,
+			"mad": 18.954499999999825,
+			"iqr": 34.511999999999716,
+			"peak": 153468928,
+			"cpu": 2042.9275
+		},
+		{
+			"what": "read",
+			"page": "size-10mb",
+			"sent": 10034249,
+			"failed": 0,
+			"n": 30,
+			"median": 2068.6835,
+			"p90": 2214.74,
+			"p95": 2342.229,
+			"min": 1987.852,
+			"max": 2519.13,
+			"mean": 2100.1246000000006,
+			"sd": 113.75717527489921,
+			"mad": 42.936500000000024,
+			"iqr": 85.87300000000005,
+			"peak": 156323840,
+			"cpu": 2064.236
+		},
+		{
+			"what": "read",
+			"page": "local:wikipedia-bridge",
+			"sent": 1961049,
+			"failed": 0,
+			"n": 30,
+			"median": 87.85849999999999,
+			"p90": 108.226,
+			"p95": 108.822,
+			"min": 80.388,
+			"max": 130.036,
+			"mean": 91.01786666666666,
+			"sd": 10.902238965660578,
+			"mad": 3.1205,
+			"iqr": 6.241,
+			"peak": 22204416,
+			"cpu": 85.84299999999999
+		},
+		{
+			"what": "read and save",
+			"page": "local:wikipedia-bridge",
+			"sent": 1961049,
+			"failed": 0,
+			"n": 30,
+			"median": 96.6505,
+			"p90": 129.05,
+			"p95": 143.904,
+			"min": 89.877,
+			"max": 178.399,
+			"mean": 104.0047,
+			"sd": 19.0784177941355,
+			"mad": 4.197999999999993,
+			"iqr": 11.338000000000008,
+			"peak": 22216704,
+			"cpu": 86.102
+		}
+	],
+	"vault": [
+		{
+			"notes": 0,
+			"failed": 0,
+			"n": 30,
+			"median": 34.085499999999996,
+			"p90": 42.232,
+			"p95": 45.525,
+			"min": 27.703,
+			"max": 48.471,
+			"mean": 34.89366666666667,
+			"sd": 5.758769901776698,
+			"mad": 4.7125,
+			"iqr": 9.465
+		},
+		{
+			"notes": 100,
+			"failed": 0,
+			"n": 30,
+			"median": 35.3515,
+			"p90": 42.104,
+			"p95": 44.061,
+			"min": 26.306,
+			"max": 45.753,
+			"mean": 35.507333333333335,
+			"sd": 5.440730138205864,
+			"mad": 4.312999999999999,
+			"iqr": 8.594999999999999
+		},
+		{
+			"notes": 1000,
+			"failed": 0,
+			"n": 30,
+			"median": 39.894999999999996,
+			"p90": 48.365,
+			"p95": 51.835,
+			"min": 30.706,
+			"max": 205.952,
+			"mean": 45.6017,
+			"sd": 30.745001727951234,
+			"mad": 3.285999999999998,
+			"iqr": 6.630000000000003
+		},
+		{
+			"notes": 5000,
+			"failed": 0,
+			"n": 30,
+			"median": 58.935500000000005,
+			"p90": 65.106,
+			"p95": 66.466,
+			"min": 50.023,
+			"max": 77.124,
+			"mean": 58.79709999999999,
+			"sd": 5.75123118063458,
+			"mad": 3.677499999999995,
+			"iqr": 7.616
+		},
+		{
+			"notes": 20000,
+			"failed": 0,
+			"n": 30,
+			"median": 139.8505,
+			"p90": 156.51,
+			"p95": 170.804,
+			"min": 123.594,
+			"max": 188.669,
+			"mean": 140.98186666666663,
+			"sd": 14.279766456443705,
+			"mad": 8.466000000000008,
+			"iqr": 14.494
+		}
+	],
+	"cold": [
+		{
+			"who": "mdthispage",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 256.372,
+			"p90": 271.849,
+			"p95": 282.055,
+			"min": 241.774,
+			"max": 282.055,
+			"mean": 259.06080000000003,
+			"sd": 12.895902499976064,
+			"mad": 10.5745,
+			"iqr": 16.809000000000026
+		},
+		{
+			"who": "mdthispage",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 248.811,
+			"p90": 260.902,
+			"p95": 305.844,
+			"min": 231.003,
+			"max": 305.844,
+			"mean": 251.4469,
+			"sd": 21.86855744086574,
+			"mad": 12.069999999999993,
+			"iqr": 23.605999999999995
+		},
+		{
+			"who": "mdthispage",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 186.2425,
+			"p90": 193.109,
+			"p95": 194.143,
+			"min": 174.116,
+			"max": 194.143,
+			"mean": 185.67110000000002,
+			"sd": 7.011287890093929,
+			"mad": 6.426000000000002,
+			"iqr": 13.036000000000001
+		},
+		{
+			"who": "knips-program",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 67.7285,
+			"p90": 73.905,
+			"p95": 79.634,
+			"min": 63.154,
+			"max": 79.634,
+			"mean": 68.84909999999999,
+			"sd": 4.903497605451303,
+			"mad": 2.2110000000000056,
+			"iqr": 4.329000000000008
+		},
+		{
+			"who": "knips-program",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 65.049,
+			"p90": 70.096,
+			"p95": 73.285,
+			"min": 57.221,
+			"max": 73.285,
+			"mean": 65.01809999999999,
+			"sd": 4.411036674574861,
+			"mad": 1.980000000000004,
+			"iqr": 3.7650000000000006
+		},
+		{
+			"who": "knips-program",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 28.948999999999998,
+			"p90": 42.102,
+			"p95": 42.746,
+			"min": 25.514,
+			"max": 42.746,
+			"mean": 32.483700000000006,
+			"sd": 6.933666018460621,
+			"mad": 2.8950000000000014,
+			"iqr": 13.771000000000004
+		},
+		{
+			"who": "llmfeeder",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 144.781,
+			"p90": 178.388,
+			"p95": 192.43,
+			"min": 129.076,
+			"max": 192.43,
+			"mean": 152.14659999999998,
+			"sd": 21.213048548266496,
+			"mad": 8.030500000000004,
+			"iqr": 35.133999999999986
+		},
+		{
+			"who": "llmfeeder",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 103.1075,
+			"p90": 105.322,
+			"p95": 137.647,
+			"min": 97.133,
+			"max": 137.647,
+			"mean": 104.85409999999999,
+			"sd": 11.99862327704493,
+			"mad": 3.6750000000000043,
+			"iqr": 7.543999999999997
+		},
+		{
+			"who": "llmfeeder",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 50.5145,
+			"p90": 59.069,
+			"p95": 61.312,
+			"min": 44.309,
+			"max": 61.312,
+			"mean": 51.41860000000001,
+			"sd": 5.983000310137975,
+			"mad": 4.5809999999999995,
+			"iqr": 10.185000000000002
+		},
+		{
+			"who": "cpdown",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 137.151,
+			"p90": 154.677,
+			"p95": 159.335,
+			"min": 101.778,
+			"max": 159.335,
+			"mean": 132.9075,
+			"sd": 21.38924218308509,
+			"mad": 15.717499999999987,
+			"iqr": 42.922
+		},
+		{
+			"who": "cpdown",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 86.8275,
+			"p90": 99.999,
+			"p95": 111.516,
+			"min": 82.675,
+			"max": 111.516,
+			"mean": 91.1441,
+			"sd": 9.431723696004767,
+			"mad": 4.018500000000003,
+			"iqr": 13.685000000000002
+		},
+		{
+			"who": "cpdown",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 55.951,
+			"p90": 62.365,
+			"p95": 63.396,
+			"min": 51.646,
+			"max": 63.396,
+			"mean": 56.6986,
+			"sd": 4.036393582835494,
+			"mad": 2.600999999999999,
+			"iqr": 5.201999999999998
+		},
+		{
+			"who": "owc-file",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 811.354,
+			"p90": 845.701,
+			"p95": 889.3,
+			"min": 798.909,
+			"max": 889.3,
+			"mean": 821.9196,
+			"sd": 28.274650728562886,
+			"mad": 11.8245,
+			"iqr": 28.160000000000082
+		},
+		{
+			"who": "owc-file",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 812.481,
+			"p90": 821.988,
+			"p95": 936.515,
+			"min": 789.56,
+			"max": 936.515,
+			"mean": 822.3074,
+			"sd": 41.211920544101474,
+			"mad": 4.408500000000004,
+			"iqr": 8.817000000000007
+		},
+		{
+			"who": "owc-file",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 610.6185,
+			"p90": 620.811,
+			"p95": 637.671,
+			"min": 592.206,
+			"max": 637.671,
+			"mean": 612.1123,
+			"sd": 12.923145661521005,
+			"mad": 9.561500000000024,
+			"iqr": 19.123000000000047
+		},
+		{
+			"who": "knips-store-defuddle",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 588.851,
+			"p90": 604.178,
+			"p95": 692.682,
+			"min": 572.89,
+			"max": 692.682,
+			"mean": 599.0677000000001,
+			"sd": 34.38040628371534,
+			"mad": 8.988,
+			"iqr": 17.903999999999996
+		},
+		{
+			"who": "knips-store-defuddle",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 569.9005,
+			"p90": 613.491,
+			"p95": 632.842,
+			"min": 544.08,
+			"max": 632.842,
+			"mean": 574.3743,
+			"sd": 28.17894116790841,
+			"mad": 13.848499999999945,
+			"iqr": 22.480999999999995
+		},
+		{
+			"who": "knips-store-defuddle",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 530.0915,
+			"p90": 537.833,
+			"p95": 589.333,
+			"min": 515.039,
+			"max": 589.333,
+			"mean": 533.5708,
+			"sd": 21.141059790527674,
+			"mad": 6.306499999999971,
+			"iqr": 16.007999999999925
+		},
+		{
+			"who": "mwc",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 861.3725,
+			"p90": 870.915,
+			"p95": 882.985,
+			"min": 839.317,
+			"max": 882.985,
+			"mean": 860.3091000000001,
+			"sd": 13.061682658745688,
+			"mad": 9.210000000000036,
+			"iqr": 20.02800000000002
+		},
+		{
+			"who": "mwc",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 690.0455,
+			"p90": 694.053,
+			"p95": 753.505,
+			"min": 681.567,
+			"max": 753.505,
+			"mean": 695.0809999999999,
+			"sd": 20.989566445154498,
+			"mad": 3.639500000000055,
+			"iqr": 8.91700000000003
+		},
+		{
+			"who": "mwc",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 671.673,
+			"p90": 676.555,
+			"p95": 678.571,
+			"min": 655.496,
+			"max": 678.571,
+			"mean": 668.3819,
+			"sd": 8.491665972522053,
+			"mad": 4.211500000000001,
+			"iqr": 15.737999999999943
+		},
+		{
+			"who": "marksnip",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 244.103,
+			"p90": 255.27,
+			"p95": 276.895,
+			"min": 228.067,
+			"max": 276.895,
+			"mean": 246.63270000000003,
+			"sd": 13.908506901653148,
+			"mad": 9.173000000000002,
+			"iqr": 16.585000000000008
+		},
+		{
+			"who": "marksnip",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 117.2515,
+			"p90": 126.405,
+			"p95": 130.482,
+			"min": 103.627,
+			"max": 130.482,
+			"mean": 116.97540000000001,
+			"sd": 8.613960983323654,
+			"mad": 4.206000000000003,
+			"iqr": 8.412000000000006
+		},
+		{
+			"who": "marksnip",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 79.6265,
+			"p90": 89.504,
+			"p95": 89.508,
+			"min": 72.722,
+			"max": 89.508,
+			"mean": 81.3595,
+			"sd": 5.785717015970355,
+			"mad": 3.1174999999999997,
+			"iqr": 9.899000000000001
+		},
+		{
+			"who": "knips-program-defuddle",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 191.6845,
+			"p90": 217.372,
+			"p95": 223.206,
+			"min": 184.553,
+			"max": 223.206,
+			"mean": 198.32889999999998,
+			"sd": 13.376672351938323,
+			"mad": 6.22450000000002,
+			"iqr": 16.89100000000002
+		},
+		{
+			"who": "knips-program-defuddle",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 190.8605,
+			"p90": 202.747,
+			"p95": 219.145,
+			"min": 177.826,
+			"max": 219.145,
+			"mean": 192.16770000000002,
+			"sd": 12.218135228239854,
+			"mad": 7.779500000000013,
+			"iqr": 14.879000000000019
+		},
+		{
+			"who": "knips-program-defuddle",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 161.469,
+			"p90": 168.603,
+			"p95": 174.309,
+			"min": 149.8,
+			"max": 174.309,
+			"mean": 161.1248,
+			"sd": 7.982834873791527,
+			"mad": 6.1825000000000045,
+			"iqr": 12.365000000000009
+		},
+		{
+			"who": "owc-obsidian",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 1152.7995,
+			"p90": 1174.485,
+			"p95": 1264.964,
+			"min": 1122.14,
+			"max": 1264.964,
+			"mean": 1159.7642,
+			"sd": 41.71096124202044,
+			"mad": 21.264999999999873,
+			"iqr": 46.846000000000004
+		},
+		{
+			"who": "owc-obsidian",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 1153.1235,
+			"p90": 1221.665,
+			"p95": 1265.573,
+			"min": 1113.612,
+			"max": 1265.573,
+			"mean": 1170.7951,
+			"sd": 47.03926111109504,
+			"mad": 12.020499999999856,
+			"iqr": 72.60500000000002
+		},
+		{
+			"who": "owc-obsidian",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 960.7375,
+			"p90": 973.05,
+			"p95": 985.639,
+			"min": 943.267,
+			"max": 985.639,
+			"mean": 960.2256999999997,
+			"sd": 13.42106384299612,
+			"mad": 9.651499999999999,
+			"iqr": 19.302999999999997
+		},
+		{
+			"who": "knips-store",
+			"state": "first",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 518.117,
+			"p90": 534.048,
+			"p95": 538.762,
+			"min": 494.965,
+			"max": 538.762,
+			"mean": 515.4507,
+			"sd": 14.965938594391966,
+			"mad": 9.56800000000004,
+			"iqr": 22.50400000000002
+		},
+		{
+			"who": "knips-store",
+			"state": "stopped",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 484.137,
+			"p90": 503.06,
+			"p95": 503.995,
+			"min": 467.851,
+			"max": 503.995,
+			"mean": 488.0049000000001,
+			"sd": 12.189483531580269,
+			"mad": 7.117499999999978,
+			"iqr": 21.579999999999984
+		},
+		{
+			"who": "knips-store",
+			"state": "warm",
+			"failed": 0,
+			"tried": 10,
+			"n": 10,
+			"median": 409.6325,
+			"p90": 420.312,
+			"p95": 422.214,
+			"min": 396.162,
+			"max": 422.214,
+			"mean": 409.21400000000006,
+			"sd": 9.714015235730281,
+			"mad": 9.225999999999999,
+			"iqr": 18.451999999999998
+		}
+	],
+	"load": [
+		{
+			"who": "marksnip",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 219.8,
+			"paint": 132,
+			"cpu": 570.355,
+			"moreLoaded": 5.450000000000003,
+			"morePaint": 4,
+			"moreCpu": 12.396999999999991
+		},
+		{
+			"who": "llmfeeder",
+			"page": "blog",
+			"n": 30,
+			"loaded": 31.7,
+			"paint": 48,
+			"cpu": 221.7295,
+			"moreLoaded": 10.399999999999997,
+			"morePaint": 0,
+			"moreCpu": 10.227999999999994
+		},
+		{
+			"who": "owc-file",
+			"page": "blog",
+			"n": 30,
+			"loaded": 19.5,
+			"paint": 60,
+			"cpu": 225.5455,
+			"moreLoaded": -1.1999999999999993,
+			"morePaint": 8,
+			"moreCpu": 15.347999999999999
+		},
+		{
+			"who": "owc-file",
+			"page": "news",
+			"n": 30,
+			"loaded": 42.75,
+			"paint": 72,
+			"cpu": 264.515,
+			"moreLoaded": -0.5999999999999979,
+			"morePaint": 2,
+			"moreCpu": 18.321999999999974
+		},
+		{
+			"who": "none",
+			"page": "blog",
+			"n": 30,
+			"loaded": 22,
+			"paint": 48,
+			"cpu": 212.0435,
+			"moreLoaded": 0,
+			"morePaint": 0,
+			"moreCpu": 0
+		},
+		{
+			"who": "singlefile",
+			"page": "issue",
+			"n": 30,
+			"loaded": 79.25,
+			"paint": 108,
+			"cpu": 355.9235,
+			"moreLoaded": 15.849999999999998,
+			"morePaint": 26,
+			"moreCpu": 72.983
+		},
+		{
+			"who": "mwc",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 217.45,
+			"paint": 130,
+			"cpu": 565.393,
+			"moreLoaded": 0.45000000000000284,
+			"morePaint": 4,
+			"moreCpu": 2.415999999999997
+		},
+		{
+			"who": "cpdown",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 790.3,
+			"paint": 132,
+			"cpu": 1455.4735,
+			"moreLoaded": 567.95,
+			"morePaint": 0,
+			"moreCpu": 891.8374999999999
+		},
+		{
+			"who": "knips-store",
+			"page": "blog",
+			"n": 30,
+			"loaded": 22.15,
+			"paint": 44,
+			"cpu": 211.1615,
+			"moreLoaded": 0.049999999999998934,
+			"morePaint": -4,
+			"moreCpu": -5.334499999999991
+		},
+		{
+			"who": "mdthispage",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 231.55,
+			"paint": 128,
+			"cpu": 577.782,
+			"moreLoaded": 2.200000000000003,
+			"morePaint": -2,
+			"moreCpu": 12.091999999999928
+		},
+		{
+			"who": "mwc",
+			"page": "issue",
+			"n": 30,
+			"loaded": 63.15,
+			"paint": 84,
+			"cpu": 282.697,
+			"moreLoaded": -0.6000000000000014,
+			"morePaint": 0,
+			"moreCpu": 4.149999999999977
+		},
+		{
+			"who": "marksnip",
+			"page": "issue",
+			"n": 30,
+			"loaded": 63.8,
+			"paint": 80,
+			"cpu": 282.48,
+			"moreLoaded": -1.6499999999999986,
+			"morePaint": -4,
+			"moreCpu": 2.4540000000000077
+		},
+		{
+			"who": "cpdown",
+			"page": "news",
+			"n": 30,
+			"loaded": 586.25,
+			"paint": 72,
+			"cpu": 1131.2489999999998,
+			"moreLoaded": 547.15,
+			"morePaint": 4,
+			"moreCpu": 887.8195000000001
+		},
+		{
+			"who": "mwc",
+			"page": "news",
+			"n": 30,
+			"loaded": 42.65,
+			"paint": 68,
+			"cpu": 244.78050000000002,
+			"moreLoaded": -0.6499999999999986,
+			"morePaint": 4,
+			"moreCpu": -1.2775000000000034
+		},
+		{
+			"who": "owc-file",
+			"page": "issue",
+			"n": 30,
+			"loaded": 62.4,
+			"paint": 94,
+			"cpu": 306.3965,
+			"moreLoaded": -2.650000000000002,
+			"morePaint": 12,
+			"moreCpu": 24.803000000000026
+		},
+		{
+			"who": "knips-store",
+			"page": "issue",
+			"n": 30,
+			"loaded": 64.35,
+			"paint": 84,
+			"cpu": 284.41949999999997,
+			"moreLoaded": -0.4499999999999993,
+			"morePaint": 2,
+			"moreCpu": 5.3230000000000075
+		},
+		{
+			"who": "knips-program",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 226.85,
+			"paint": 128,
+			"cpu": 568.2325,
+			"moreLoaded": 10.100000000000009,
+			"morePaint": -4,
+			"moreCpu": 4.358999999999924
+		},
+		{
+			"who": "mdthispage",
+			"page": "issue",
+			"n": 30,
+			"loaded": 64.19999999999999,
+			"paint": 80,
+			"cpu": 283.3205,
+			"moreLoaded": -1.6499999999999986,
+			"morePaint": -2,
+			"moreCpu": 1.5720000000000027
+		},
+		{
+			"who": "knips-program",
+			"page": "blog",
+			"n": 30,
+			"loaded": 22.2,
+			"paint": 46,
+			"cpu": 208.65550000000002,
+			"moreLoaded": 0.14999999999999858,
+			"morePaint": 0,
+			"moreCpu": -3.546500000000009
+		},
+		{
+			"who": "knips-store",
+			"page": "news",
+			"n": 30,
+			"loaded": 43.150000000000006,
+			"paint": 68,
+			"cpu": 238.812,
+			"moreLoaded": -0.3999999999999986,
+			"morePaint": 0,
+			"moreCpu": -4.999000000000009
+		},
+		{
+			"who": "marksnip",
+			"page": "blog",
+			"n": 30,
+			"loaded": 22.2,
+			"paint": 48,
+			"cpu": 216.0445,
+			"moreLoaded": -0.34999999999999964,
+			"morePaint": 0,
+			"moreCpu": 0.014000000000010004
+		},
+		{
+			"who": "knips-store",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 233.35000000000002,
+			"paint": 148,
+			"cpu": 566.8755,
+			"moreLoaded": 1.700000000000017,
+			"morePaint": 12,
+			"moreCpu": 6.656999999999982
+		},
+		{
+			"who": "llmfeeder",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 275.45,
+			"paint": 132,
+			"cpu": 579.767,
+			"moreLoaded": 58.25,
+			"morePaint": 6,
+			"moreCpu": 13.674999999999955
+		},
+		{
+			"who": "none",
+			"page": "news",
+			"n": 30,
+			"loaded": 44.1,
+			"paint": 68,
+			"cpu": 247.038,
+			"moreLoaded": 0,
+			"morePaint": 0,
+			"moreCpu": 0
+		},
+		{
+			"who": "knips-program",
+			"page": "news",
+			"n": 30,
+			"loaded": 43.4,
+			"paint": 70,
+			"cpu": 245.6815,
+			"moreLoaded": -1.4499999999999993,
+			"morePaint": 4,
+			"moreCpu": 2.3859999999999957
+		},
+		{
+			"who": "owc-file",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 269.54999999999995,
+			"paint": 128,
+			"cpu": 615.613,
+			"moreLoaded": 48.75,
+			"morePaint": -2,
+			"moreCpu": 51.414499999999975
+		},
+		{
+			"who": "llmfeeder",
+			"page": "news",
+			"n": 30,
+			"loaded": 51.3,
+			"paint": 72,
+			"cpu": 251.2995,
+			"moreLoaded": 7.800000000000001,
+			"morePaint": 4,
+			"moreCpu": 8.064999999999984
+		},
+		{
+			"who": "mwc",
+			"page": "blog",
+			"n": 30,
+			"loaded": 22.05,
+			"paint": 48,
+			"cpu": 211.394,
+			"moreLoaded": -0.05000000000000071,
+			"morePaint": -2,
+			"moreCpu": -1.9959999999999951
+		},
+		{
+			"who": "cpdown",
+			"page": "blog",
+			"n": 30,
+			"loaded": 568.2,
+			"paint": 52,
+			"cpu": 1102.635,
+			"moreLoaded": 545.55,
+			"morePaint": 0,
+			"moreCpu": 890.8855000000001
+		},
+		{
+			"who": "mdthispage",
+			"page": "blog",
+			"n": 30,
+			"loaded": 21.9,
+			"paint": 44,
+			"cpu": 210.436,
+			"moreLoaded": 0.2499999999999991,
+			"morePaint": -2,
+			"moreCpu": -1.3990000000000151
+		},
+		{
+			"who": "cpdown",
+			"page": "issue",
+			"n": 30,
+			"loaded": 609.4,
+			"paint": 84,
+			"cpu": 1167.7215,
+			"moreLoaded": 536,
+			"morePaint": 0,
+			"moreCpu": 887.9680000000001
+		},
+		{
+			"who": "llmfeeder",
+			"page": "issue",
+			"n": 30,
+			"loaded": 71.75,
+			"paint": 80,
+			"cpu": 294.2765,
+			"moreLoaded": 7.649999999999999,
+			"morePaint": -4,
+			"moreCpu": 16.698499999999996
+		},
+		{
+			"who": "none",
+			"page": "issue",
+			"n": 30,
+			"loaded": 65.1,
+			"paint": 84,
+			"cpu": 281.255,
+			"moreLoaded": 0,
+			"morePaint": 0,
+			"moreCpu": 0
+		},
+		{
+			"who": "knips-program",
+			"page": "issue",
+			"n": 30,
+			"loaded": 63.150000000000006,
+			"paint": 80,
+			"cpu": 278.873,
+			"moreLoaded": -0.9000000000000021,
+			"morePaint": -2,
+			"moreCpu": -3.847500000000025
+		},
+		{
+			"who": "none",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 226.1,
+			"paint": 128,
+			"cpu": 563.2075,
+			"moreLoaded": 0,
+			"morePaint": 0,
+			"moreCpu": 0
+		},
+		{
+			"who": "singlefile",
+			"page": "encyclopedia",
+			"n": 30,
+			"loaded": 258.65,
+			"paint": 156,
+			"cpu": 654.646,
+			"moreLoaded": 40.45,
+			"morePaint": 18,
+			"moreCpu": 87.41799999999995
+		},
+		{
+			"who": "mdthispage",
+			"page": "news",
+			"n": 30,
+			"loaded": 42.400000000000006,
+			"paint": 70,
+			"cpu": 241.893,
+			"moreLoaded": 0.09999999999999787,
+			"morePaint": -2,
+			"moreCpu": -1.8204999999999956
+		},
+		{
+			"who": "singlefile",
+			"page": "news",
+			"n": 30,
+			"loaded": 53.6,
+			"paint": 84,
+			"cpu": 297.968,
+			"moreLoaded": 8.599999999999998,
+			"morePaint": 16,
+			"moreCpu": 52.2385
+		},
+		{
+			"who": "singlefile",
+			"page": "blog",
+			"n": 30,
+			"loaded": 27.1,
+			"paint": 60,
+			"cpu": 263.4315,
+			"moreLoaded": 6.65,
+			"morePaint": 12,
+			"moreCpu": 49.959500000000006
+		},
+		{
+			"who": "marksnip",
+			"page": "news",
+			"n": 30,
+			"loaded": 43.55,
+			"paint": 68,
+			"cpu": 247.3285,
+			"moreLoaded": 0.75,
+			"morePaint": 0,
+			"moreCpu": 3.0785000000000053
+		}
+	],
+	"series": [
+		{
+			"who": "mdthispage",
+			"clicks": 100,
+			"failed": 0,
+			"first": 239.22750000000002,
+			"middle": 240.52100000000002,
+			"last": 228.339,
+			"all": {
+				"n": 100,
+				"median": 234.20600000000002,
+				"p90": 248.947,
+				"p95": 311.633,
+				"min": 212.308,
+				"max": 489.202,
+				"mean": 239.3661400000001,
+				"sd": 33.615569954021865,
+				"mad": 9.123500000000007,
+				"iqr": 18.966000000000008
+			},
+			"cpu": 365.96299999999997,
+			"memory": {
+				"0": 204308480,
+				"10": 213798912,
+				"50": 196075520,
+				"100": 203374592,
+				"rested": 193499136
+			}
+		},
+		{
+			"who": "cpdown",
+			"clicks": 100,
+			"failed": 0,
+			"first": 89.38550000000001,
+			"middle": 93.971,
+			"last": 90.574,
+			"all": {
+				"n": 100,
+				"median": 88.9485,
+				"p90": 101.02,
+				"p95": 104.764,
+				"min": 79.033,
+				"max": 119.597,
+				"mean": 90.43043,
+				"sd": 7.370566079235965,
+				"mad": 4.131999999999998,
+				"iqr": 8.340000000000003
+			},
+			"cpu": 229.96949999999998,
+			"memory": {
+				"0": 206376960,
+				"10": 214183936,
+				"50": 200908800,
+				"100": 205574144,
+				"rested": 177160192
+			}
+		},
+		{
+			"who": "knips-store",
+			"clicks": 100,
+			"failed": 0,
+			"first": 400.0745,
+			"middle": 390.66949999999997,
+			"last": 389.92449999999997,
+			"all": {
+				"n": 100,
+				"median": 391.6005,
+				"p90": 414.719,
+				"p95": 423.729,
+				"min": 368.422,
+				"max": 513.717,
+				"mean": 394.92493999999994,
+				"sd": 19.7780043655378,
+				"mad": 7.982999999999976,
+				"iqr": 14.628999999999962
+			},
+			"cpu": 734.6425,
+			"memory": {
+				"0": 423153664,
+				"10": 515280896,
+				"50": 499257344,
+				"100": 526868480,
+				"rested": 439431168
+			}
+		},
+		{
+			"who": "llmfeeder",
+			"clicks": 100,
+			"failed": 0,
+			"first": 67.755,
+			"middle": 65.9875,
+			"last": 71.34899999999999,
+			"all": {
+				"n": 100,
+				"median": 69.7875,
+				"p90": 81.856,
+				"p95": 86.102,
+				"min": 59.475,
+				"max": 124.199,
+				"mean": 71.55797999999994,
+				"sd": 9.106946304305026,
+				"mad": 5.478500000000004,
+				"iqr": 10.369
+			},
+			"cpu": 272.1335,
+			"memory": {
+				"0": 206520320,
+				"10": 220180480,
+				"50": 209747968,
+				"100": 206176256,
+				"rested": 184057856
+			}
+		},
+		{
+			"who": "marksnip",
+			"clicks": 100,
+			"failed": 0,
+			"first": 93.5655,
+			"middle": 86.11449999999999,
+			"last": 87.548,
+			"all": {
+				"n": 100,
+				"median": 87.779,
+				"p90": 102.514,
+				"p95": 105.205,
+				"min": 77.919,
+				"max": 194.649,
+				"mean": 90.74878000000002,
+				"sd": 13.942415273118243,
+				"mad": 4.713499999999996,
+				"iqr": 9.986000000000004
+			},
+			"cpu": 214.29500000000002,
+			"memory": {
+				"0": 236158976,
+				"10": 308064256,
+				"50": 324927488,
+				"100": 330813440,
+				"rested": 230764544
+			}
+		},
+		{
+			"who": "knips-program",
+			"clicks": 100,
+			"failed": 0,
+			"first": 28.2805,
+			"middle": 30.9375,
+			"last": 28.34,
+			"all": {
+				"n": 100,
+				"median": 28.4215,
+				"p90": 32.037,
+				"p95": 33.62,
+				"min": 23.793,
+				"max": 42.225,
+				"mean": 29.083489999999998,
+				"sd": 2.616170809975851,
+				"mad": 0.958000000000002,
+				"iqr": 2.179000000000002
+			},
+			"cpu": 53.185,
+			"memory": {
+				"0": 209661952,
+				"10": 211386368,
+				"50": 193814528,
+				"100": 194695168,
+				"rested": 171544576
+			}
+		},
+		{
+			"who": "mwc",
+			"clicks": 100,
+			"failed": 0,
+			"first": 690.3340000000001,
+			"middle": 680.566,
+			"last": 681.0740000000001,
+			"all": {
+				"n": 100,
+				"median": 681.451,
+				"p90": 693.803,
+				"p95": 702.541,
+				"min": 667.547,
+				"max": 811.951,
+				"mean": 685.3906899999997,
+				"sd": 19.21009087401145,
+				"mad": 5.28449999999998,
+				"iqr": 13.39799999999991
+			},
+			"cpu": 215.46949999999998,
+			"memory": {
+				"0": 222859264,
+				"10": 284041216,
+				"50": 287711232,
+				"100": 239128576,
+				"rested": 223670272
+			}
+		},
+		{
+			"who": "owc-file",
+			"clicks": 100,
+			"failed": 0,
+			"first": 674.48,
+			"middle": 660.3430000000001,
+			"last": 668.9335,
+			"all": {
+				"n": 100,
+				"median": 667.177,
+				"p90": 693.135,
+				"p95": 711.504,
+				"min": 636.805,
+				"max": 815.649,
+				"mean": 671.39884,
+				"sd": 26.0126625889016,
+				"mad": 11.859000000000037,
+				"iqr": 24.024999999999977
+			},
+			"cpu": 848.9994999999999,
+			"memory": {
+				"0": 205197312,
+				"10": 257216512,
+				"50": 242417664,
+				"100": 249126912,
+				"rested": 217149440
+			}
+		}
+	],
+	"idle": [
+		{
+			"who": "none",
+			"n": 3,
+			"memory": 239435776,
+			"more": 0,
+			"low": 0,
+			"high": 0,
+			"cpu": 90.615,
+			"seconds": 30,
+			"processes": 17
+		},
+		{
+			"who": "knips-program",
+			"n": 3,
+			"memory": 240160768,
+			"more": 724992,
+			"low": -5505024,
+			"high": 5517312,
+			"cpu": 90.012,
+			"seconds": 30,
+			"processes": 17
+		},
+		{
+			"who": "mwc",
+			"n": 3,
+			"memory": 247513088,
+			"more": 7958528,
+			"low": 4550656,
+			"high": 11956224,
+			"cpu": 97.191,
+			"seconds": 30,
+			"processes": 18
+		},
+		{
+			"who": "knips-store",
+			"n": 3,
+			"memory": 248287232,
+			"more": 8933376,
+			"low": 2916352,
+			"high": 11005952,
+			"cpu": 99.188,
+			"seconds": 30,
+			"processes": 18
+		},
+		{
+			"who": "llmfeeder",
+			"n": 3,
+			"memory": 256462848,
+			"more": 15142912,
+			"low": 14536704,
+			"high": 17027072,
+			"cpu": 98.152,
+			"seconds": 30,
+			"processes": 18
+		},
+		{
+			"who": "singlefile",
+			"n": 3,
+			"memory": 258428928,
+			"more": 18993152,
+			"low": 17113088,
+			"high": 19607552,
+			"cpu": 114.541,
+			"seconds": 30,
+			"processes": 18
+		},
+		{
+			"who": "mdthispage",
+			"n": 3,
+			"memory": 259977216,
+			"more": 20623360,
+			"low": 12201984,
+			"high": 22425600,
+			"cpu": 97.629,
+			"seconds": 30,
+			"processes": 19
+		},
+		{
+			"who": "owc-file",
+			"n": 3,
+			"memory": 263356416,
+			"more": 24002560,
+			"low": 22044672,
+			"high": 24301568,
+			"cpu": 98.626,
+			"seconds": 30,
+			"processes": 19
+		},
+		{
+			"who": "marksnip",
+			"n": 3,
+			"memory": 273895424,
+			"more": 34381824,
+			"low": 31379456,
+			"high": 34541568,
+			"cpu": 104.908,
+			"seconds": 30,
+			"processes": 19
+		},
+		{
+			"who": "cpdown",
+			"n": 3,
+			"memory": 554377216,
+			"more": 314310656,
+			"low": 311414784,
+			"high": 315420672,
+			"cpu": 177.031,
+			"seconds": 30,
+			"processes": 18
+		}
+	],
+	"network": [
+		{
+			"who": "none",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [],
+				"click news": []
+			},
+			"browser": 7
+		},
+		{
+			"who": "knips-program",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [],
+				"click news": []
+			},
+			"browser": 7
+		},
+		{
+			"who": "knips-store",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [],
+				"click news": []
+			},
+			"browser": 7
+		},
+		{
+			"who": "owc-file",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [
+					"https://blog.example.org/img/bridge.jpg"
+				],
+				"click news": [
+					"https://news.example.org/p9.jpg",
+					"https://news.example.org/p34.jpg",
+					"https://news.example.org/p59.jpg",
+					"https://news.example.org/p84.jpg"
+				]
+			},
+			"browser": 7
+		},
+		{
+			"who": "marksnip",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [
+					"https://blog.example.org/img/bridge.jpg"
+				],
+				"click news": [
+					"https://news.example.org/p9.jpg",
+					"https://news.example.org/t.jpg",
+					"https://news.example.org/p34.jpg"
+				]
+			},
+			"browser": 7
+		},
+		{
+			"who": "mwc",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [],
+				"click news": []
+			},
+			"browser": 7
+		},
+		{
+			"who": "mdthispage",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [
+					"https://blog.example.org/img/bridge.jpg"
+				],
+				"click news": [
+					"https://news.example.org/p9.jpg",
+					"https://news.example.org/p34.jpg",
+					"https://news.example.org/p59.jpg",
+					"https://news.example.org/p84.jpg"
+				]
+			},
+			"browser": 7
+		},
+		{
+			"who": "llmfeeder",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [
+					"https://blog.example.org/img/bridge.jpg"
+				],
+				"click news": [
+					"https://news.example.org/p9.jpg",
+					"https://news.example.org/p34.jpg",
+					"https://news.example.org/p59.jpg",
+					"https://news.example.org/p84.jpg"
+				]
+			},
+			"browser": 7
+		},
+		{
+			"who": "cpdown",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [],
+				"click news": []
+			},
+			"browser": 7
+		},
+		{
+			"who": "singlefile",
+			"states": {
+				"start": [],
+				"idle": [],
+				"click blog": [
+					"https://blog.example.org/favicon.ico",
+					"https://blog.example.org/img/bridge.jpg"
+				],
+				"click news": [
+					"https://news.example.org/favicon.ico",
+					"https://news.example.org/p9.jpg",
+					"https://news.example.org/t.jpg",
+					"https://news.example.org/p34.jpg",
+					"https://news.example.org/p59.jpg",
+					"https://news.example.org/p84.jpg"
+				]
+			},
+			"browser": 9
+		}
+	]
+}

@@ -2,7 +2,7 @@
 
 ## What you need
 
-Node 24.2 or newer, [Blood](https://github.com/anomalyco/blood) 0.0.26, clang 16 or newer, `wasm-ld` (part of LLVM), and
+Node 24.2 or newer, [Blood](https://github.com/anomalyco/blood) 0.0.28, clang 16 or newer, `wasm-ld` (part of LLVM), and
 Chromium for the tests. Blood is early pre-alpha, so another version may not build knips.
 
 ## Build and test
@@ -15,6 +15,10 @@ npm test        # Blood tests, the host build, Node tests and the comparison of 
 
 `./install.sh` builds the host program from this folder and registers it with your browsers. Then load the folder
 `extension/` with **Load unpacked** on `chrome://extensions`.
+
+`npm run store` builds the version for the stores into `build/store/chrome` and `build/store/firefox`. Load the folder once in
+the same way; after a change run the command again and press the reload button of "knips (store test)" on
+`chrome://extensions`. In Firefox it is `about:debugging`, "This Firefox", "Load Temporary Add-on", until the next restart.
 
 `tools/release.sh` builds the release packages into `dist/` (it also needs `zip` and `objdump`).
 

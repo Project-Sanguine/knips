@@ -27,9 +27,23 @@ const Q_NOT_BAR: Query = query("pre, code, img, svg, table, h1, h2, h3, h4, h5, 
 const Q_IN_CALLOUT: Query = query("[data-callout]")
 const BARS: Names = names("div span")
 const R_PRE_STYLE: Rx = rx(r"white-space\s*:\s*pre")
-const R_LANGUAGE: Vec<Rx> = [rx(r"^language-(\w+)$"), rx(r"^lang-(\w+)$"), rx(r"^(\w+)-code$"), rx(r"^code-(\w+)$"), rx(r"^syntax-(\w+)$"), rx(r"^code-snippet__(\w+)$"), rx(r"^highlight-(\w+)$"), rx(r"^(\w+)-snippet$"), rx(r"(?:^|\s)(?:language|lang|brush|syntax)-(\w+)(?:\s|$)", "i")]
+/// Each with the end that a class must have for it, so that most classes need no search.
+const R_LANGUAGE: Vec<(str, Rx)> = [("", rx(r"^language-(\w+)$")), ("", rx(r"^lang-(\w+)$")), ("-code", rx(r"^(\w+)-code$")), ("", rx(r"^code-(\w+)$")), ("", rx(r"^syntax-(\w+)$")), ("", rx(r"^code-snippet__(\w+)$")), ("", rx(r"^highlight-(\w+)$")), ("-snippet", rx(r"^(\w+)-snippet$")), ("", rx(r"(?:^|\s)(?:language|lang|brush|syntax)-(\w+)(?:\s|$)", "i"))]
 const LANGUAGES: Vec<str> = "abap actionscript ada adoc agda antlr4 applescript arduino armasm asciidoc aspnet atom bash batch c clojure cmake cobol coffeescript cpp c++ crystal csharp cs dart django dockerfile dotnet elixir elm erlang fortran fsharp gdscript gitignore glsl golang gradle graphql groovy haskell hs haxe hlsl html idris java javascript js jsx jsdoc json jsonp julia kotlin latex lean lean4 lisp elisp livescript lua makefile markdown md markup masm mathml matlab mongodb mysql nasm nginx nim nix objc ocaml pascal perl php postgresql powershell prolog puppet python regex rss ruby rb rust scala scheme shell sh solidity sparql sql ssml svg swift tcl terraform tex toml typescript ts tsx unrealscript verilog vhdl webassembly wasm xml yaml yml zig".split(" ")
+/// How GitHub, Sphinx (the documentation of Python) and Sandpack (that of React) name a language, and names that LANGUAGES
+/// lacks. Those count only here, where a class is about nothing but the language. tools/bundle.mjs corrects Defuddle the same way.
+const R_LANGUAGE_SAID: Rx = rx(r"^(?:highlight-source|highlight-text|highlight|language|lang|sp)-([\w+-]+)$")
+const LANGUAGES_SAID: Vec<str> = "css diff fish go hcl http ini json5 jsonc less protobuf r sass scss svelte vim vue zsh console python3:python pycon:python pycon3:python ipython:python ipython3:python c++:cpp batchfile:batch viml:vim gfm:markdown html-basic:html css-scss:scss css-less:less json-comments:jsonc".split(" ")
 const R_VERSO_CLASS: Rx = rx(r"(?:^|\s)language-([a-z0-9_+-]+)(?:\s|$)", "i")
+
+/// The usual name of a language that LANGUAGES lacks, or nothing.
+fn said_language(said: str) -> str {
+    for it in LANGUAGES_SAID {
+        if it == said { return own(said) }
+        if it.len() > said.len() && it.starts_with(said) && it[said.len()..said.len() + 1] == ":" { return own(it[said.len() + 1..]) }
+    }
+    ""
+}
 
 /// Code that is a block only by its style or line breaks gets a <pre>.
 fn Dom.wrap_code(mut d: Dom, main: u32) {
@@ -100,7 +114,7 @@ priv fn Dom.remove_code_neighbors(mut d: Dom, n: u32) {
     let k = n
     for _ in 0..3 {
         let box = d.parent_el(k)
-        if box == NONE || d.tag(box) == T_BODY || d.count_els(box) > 5 || d.within(box, Q_IN_CALLOUT) { return }
+        if box == NONE || d.tag(box) == T_BODY || d.count_els(box, 6) > 5 || d.within(box, Q_IN_CALLOUT) { return }
         for s in d.kid_els(box) {
             if s == k || !BARS.has(d.tag(s)) { continue }
             if d.words(s) <= 5 && !d.any(s, Q_NOT_BAR) { d.remove(s) }
@@ -140,8 +154,16 @@ priv fn Dom.own_language(d: Dom, n: u32) -> str {
     for w in list {
         if !w.contains("-") { continue }
         for r in R_LANGUAGE {
-            if r.find(w) is .Some(f) { let s = f.group(w, 1); if LANGUAGES.contains(s) { return own(s) } }
+            if !w.ends_with(r.0) { continue }
+            if r.1.find(w) is .Some(f) { let s = f.group(w, 1); if LANGUAGES.contains(s) { return own(s) } }
         }
+    }
+    for w in list {
+        let .Some(f) = R_LANGUAGE_SAID.find(w) else { continue }
+        let said = f.group(w, 1)
+        let name = said_language(said)
+        if !name.is_empty() { return name }
+        if LANGUAGES.contains(said) { return own(said) }
     }
     for w in list { if LANGUAGES.contains(w) { return own(w) } }
     ""

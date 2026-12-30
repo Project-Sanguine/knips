@@ -10,19 +10,45 @@
 	<div id="top">
 		<img class="knips" src="art/cut.png" alt="">
 		<div>
-			<h1>Options of knips</h1>
-			<p id="summary">Where Obsidian saves your notes, and with which tags.</p>
+			<h1 id="head">Options of knips</h1>
+			<p id="summary">Where your notes go, and with which tags.</p>
 		</div>
 	</div>
 
+	<section id="how" hidden>
+		<fieldset>
+			<legend>When you click</legend>
+			<label><input type="radio" name="how" value="direct" aria-describedby="direct-hint"> Save directly</label>
+			<p id="direct-hint" class="quiet">The fastest way. Writes the note into a folder you choose, for example in your vault. Obsidian does not open.</p>
+			<div id="place" hidden>
+				<p><button id="pick" type="button">Choose the folder</button> <span id="picked"></span></p>
+				<div id="last" hidden>
+					<p id="last-hint">One last step: your browser asks once more. Choose “Allow on every visit”, so that the access stays.</p>
+					<button id="allow" type="button" class="main" aria-describedby="last-hint">Allow</button>
+				</div>
+				<p id="place-status" class="done" role="status"></p>
+				<p id="place-problem" class="error" role="alert"></p>
+			</div>
+			<label><input type="radio" name="how" value="obsidian" aria-describedby="obsidian-hint"> Open in Obsidian</label>
+			<p id="obsidian-hint" class="quiet">Hands the note to Obsidian, which saves it.</p>
+		</fieldset>
+	</section>
+
+	<section id="start" hidden>
+		<h2>Try it</h2>
+		<p>Open any web page. Click the knips icon, the red drop next to the address bar, or press <kbd>Alt+Shift+K</kbd>.</p>
+		<p>You do not see the drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
+		<p class="obsidian">The first time, your browser asks whether it may open Obsidian. Tick “Always allow”, and it does not ask again.</p>
+	</section>
+
 	<form novalidate>
-		<section>
+		<section class="obsidian">
 			<label for="vault">Vault</label>
 			<input id="vault" spellcheck="false" autocomplete="off" placeholder="The vault you used last" aria-describedby="vault-problem vault-hint">
 			<p id="vault-problem" class="error" role="alert"></p>
 			<p id="vault-hint" class="quiet">The name, exactly as in Obsidian’s list of vaults. If this is empty, the notes go to the vault you used last.</p>
 		</section>
-		<section>
+		<section class="obsidian">
 			<label for="folder">Folder in the vault</label>
 			<input id="folder" spellcheck="false" autocomplete="off" placeholder="The top of the vault" aria-describedby="folder-problem folder-hint">
 			<p id="folder-problem" class="error" role="alert"></p>

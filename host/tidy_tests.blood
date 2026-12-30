@@ -11,6 +11,14 @@ priv fn tidied(inner: str, title: str = "", french: bool = false) -> str {
     } catch { Refuse { why } => "refused: ${why}" }
 }
 
+/// The language that a block of code in a box with this class gets.
+priv fn language_of(class: str) -> str {
+    let html = tidied("<div class=\"${class}\"><pre>x</pre></div><p>a</p>")
+    let from = html.find("data-lang=\"") ?? return ""
+    let to = html.find_from("\"", from + 11) ?? return ""
+    own(html[from + 11..to])
+}
+
 test "the title is not repeated" {
     assert tidied("<h1>My  Title</h1><p>Text</p>", "My Title") == "<p>Text</p>"
     assert tidied("<h1>Other</h1><p>Text</p>", "My Title") == "<h2>Other</h2> <p>Text</p>"
@@ -44,6 +52,27 @@ test "code blocks keep only the code and its language" {
     assert tidied("<div class=\"highlight lang-js\"><pre><button>Copy</button><span class=\"line\">a</span>\n<span class=\"line\">  b</span></pre></div>") == "<pre><code data-lang=\"js\" class=\"language-js\">a\n  b</code></pre>"
     assert tidied("<div><div>app.py</div><pre><code class=\"language-python\">  x\n    y\n</code></pre></div><p>a</p>") == "<div><pre><code data-lang=\"python\" class=\"language-python\">x\n  y</code></pre></div> <p>a</p>"
     assert tidied("<div><code>a<br>b</code></div><p>c</p>") == "<div><pre><code>a\nb</code></pre></div> <p>c</p>"
+}
+
+test "code gets the language that the website names, and no other" {
+    assert language_of("highlight highlight-source-shell") == "shell"
+    assert language_of("highlight-python3 notranslate") == "python"
+    assert language_of("highlight-pycon notranslate") == "python"
+    assert language_of("highlight-source-c++") == "cpp"
+    assert language_of("highlight-text-html-basic") == "html"
+    assert language_of("sp-cm sp-pristine sp-javascript") == "javascript"
+    assert language_of("language-css") == "css"
+    assert language_of("highlight-default notranslate") == ""
+    assert language_of("highlight-source-") == ""
+    assert language_of("language-switcher") == ""
+    assert language_of("diff") == ""
+}
+
+test "emoji and letters stay joined, stray signs go" {
+    assert tidied("<p>👩\u{200d}💻 ❤\u{fe0f}\u{200d}🔥</p>") == "<p>👩\u{200d}💻 ❤\u{fe0f}\u{200d}🔥</p>"
+    assert tidied("<p>ක\u{0dca}\u{200d}ෂ</p>") == "<p>ක\u{0dca}\u{200d}ෂ</p>"
+    assert tidied("<p>അവന്\u{200d} b\u{200d}</p>") == "<p>അവന്\u{200d} b</p>"
+    assert tidied("<p>a\u{200d}b\u{200b}c 👩\u{200d}</p>") == "<p>abc 👩</p>"
 }
 
 test "empty parts of formulas stay" {

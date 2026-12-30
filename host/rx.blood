@@ -50,13 +50,20 @@ pub struct Rx {
     pub sets: Vec<CharSet>
     pub groups: u32
     pub marks: u32
-    /// Bytes a match can start with; empty when it can match nothing.
-    pub first: Vec<bool>
+    /// For each ASCII byte, and one more for all others, the entry of `after` if a match starts with it; 0 if none does.
+    /// Empty if a match can be empty.
+    pub first: Vec<u8>
+    /// The ASCII bytes that can come next, as one of 64 bits each. ANY also stands for the end of the text.
+    pub after: Vec<u64>
+    /// The same for the byte after that.
+    pub third: Vec<u64>
     pub at_start: bool
     /// Matches only start at the edge of a word.
     pub at_word: bool
     pub lines: bool
 }
+
+const ANY: u64 = std.u64.MAX
 
 priv struct Reader {
     s: str
@@ -73,15 +80,21 @@ fn rx(pattern: str, flags: str = "") -> Rx {
     let code = r.either()
     assert r.at == pattern.len()
     code.push(Inst { op: .Match, a: 0, c: 0 })
-    let first: Vec<bool> = Vec.filled(256, false)
-    let seen: Vec<bool> = Vec.filled(code.len(), false)
-    let open = first_bytes(code, r.sets, 0, mut first, mut seen)
+    let first: Vec<u8> = []
+    let after: Vec<u64> = [0]
+    let third: Vec<u64> = [0]
+    for (mask, more) in starts(code, r.sets) {
+        let i: u64 = 0
+        while i < after.len() && (after[i] != mask || third[i] != more) { i += 1 }
+        if i == after.len() { after.push(mask); third.push(more) }
+        first.push(i.to_u8())
+    }
     let at_start = !r.lines && code[0].op == .Begin
-    Rx { code, sets: r.sets, groups: r.groups, marks: r.marks, first: if open { [] } else { first }, at_start, at_word: code[0].op == .Word, lines: r.lines }
+    Rx { code, sets: r.sets, groups: r.groups, marks: r.marks, first, after, third, at_start, at_word: code[0].op == .Word, lines: r.lines }
 }
 
-/// Collects what a match can start with; true if it can also match nothing.
-priv fn first_bytes(code: Vec<Inst>, sets: Vec<CharSet>, pc: u64, mut first: Vec<bool>, mut seen: Vec<bool>) -> bool {
+/// Collects the instructions that can read the first byte from pc on; true if a match can also end there.
+priv fn readers(code: Vec<Inst>, pc: u64, mut found: Vec<u64>, mut seen: Vec<bool>) -> bool {
     let i = pc
     loop {
         if seen[i] { return false }
@@ -89,23 +102,12 @@ priv fn first_bytes(code: Vec<Inst>, sets: Vec<CharSet>, pc: u64, mut first: Vec
         let x = code[i]
         match x.op {
             .Match => return true
-            .Char | .Fold => {
-                let t: str = std.text.from_scalar(x.c)
-                first[t.byte(0).to_u64()] = true
-                if x.op == .Fold { first[std.text.ascii_upper(t.byte(0)).to_u64()] = true }
-                return false
-            }
-            .Set => {
-                for c in 0u32..128 { if in_set(sets[x.a.to_u64()], c) { first[c.to_u64()] = true } }
-                for b in 194u64..245 { first[b] = true }
-                return false
-            }
-            .Dot => {
-                for b in 0u64..256 { first[b] = true }
+            .Char | .Fold | .Set | .Dot => {
+                found.push(i)
                 return false
             }
             .Split | .SplitLast => {
-                if first_bytes(code, sets, jump(i, x.a), mut first, mut seen) { return true }
+                if readers(code, jump(i, x.a), mut found, mut seen) { return true }
                 i += 1
             }
             .Jump => { i = jump(i, x.a) }
@@ -114,6 +116,53 @@ priv fn first_bytes(code: Vec<Inst>, sets: Vec<CharSet>, pc: u64, mut first: Vec
         }
         continue()
     }
+}
+
+/// Whether an instruction reads this ASCII byte.
+priv fn takes(x: Inst, sets: Vec<CharSet>, c: u8) -> bool {
+    match x.op {
+        .Char => x.c == c.to_u32()
+        .Fold => x.c == std.text.ascii_lower(c).to_u32()
+        .Set => in_set(sets[x.a.to_u64()], c.to_u32())
+        _ => true
+    }
+}
+
+/// The ASCII bytes that these instructions read, as one of 64 bits each.
+priv fn mask_of(code: Vec<Inst>, sets: Vec<CharSet>, from: Vec<u64>) -> u64 {
+    let v: u64 = 0
+    for k in from { for c in 0u8..128 { if takes(code[k], sets, c) { v |= 1u64 << (c & 63).to_u64() } } }
+    v
+}
+
+/// For each first byte the masks behind Rx.after and Rx.third; both 0 if no match starts with it.
+priv fn starts(code: Vec<Inst>, sets: Vec<CharSet>) -> Vec<(u64, u64)> {
+    let v: Vec<(u64, u64)> = Vec.filled(129, (0, 0))
+    let first: Vec<u64> = []
+    let seen: Vec<bool> = Vec.filled(code.len(), false)
+    if readers(code, 0, mut first, mut seen) { return [] }
+    for i in first {
+        let second: Vec<u64> = []
+        let seen_too: Vec<bool> = Vec.filled(code.len(), false)
+        let after = ANY
+        let third = ANY
+        if !readers(code, i + 1, mut second, mut seen_too) {
+            after = mask_of(code, sets, second)
+            let next: Vec<u64> = []
+            // Marked anew for each: what one has seen another may only pass.
+            let ends = for k in second {
+                let seen_next: Vec<bool> = Vec.filled(code.len(), false)
+                if readers(code, k + 1, mut next, mut seen_next) { break true }
+            } else { false }
+            if !ends { third = mask_of(code, sets, next) }
+        }
+        // Not 0, which would mean that nothing starts here: only other characters than ASCII can come next.
+        if after == 0 { after = 1 }
+        let x = code[i]
+        for c in 0u8..128 { if takes(x, sets, c) { v[c.to_u64()] = (v[c.to_u64()].0 | after, v[c.to_u64()].1 | third) } }
+        if x.op == .Set || x.op == .Dot || x.c >= 128 { v[128] = (ANY, ANY) }
+    }
+    v
 }
 
 @inline
@@ -409,7 +458,8 @@ fn Found.group(f: Found, s: str, group: u64) -> view str from { s } {
 
 priv fn word_at(d: [u8], i: u64) -> bool { i < d.len() && (std.text.is_ascii_alnum(d[i]) || d[i] == '_') }
 
-priv fn Rx.run(r: Rx, s: str, start_pc: u64, start: u64, mut caps: Vec<u32>, mut stack: Vec<Frame>) -> Option<u64> {
+/// `far` becomes the last place it looked at, if that is behind the one in it.
+priv fn Rx.run(r: Rx, s: str, start_pc: u64, start: u64, mut caps: Vec<u32>, mut stack: Vec<Frame>, mut far: u64) -> Option<u64> {
     let d: [u8] = s
     let floor = stack.len()
     let pc = start_pc
@@ -417,7 +467,7 @@ priv fn Rx.run(r: Rx, s: str, start_pc: u64, start: u64, mut caps: Vec<u32>, mut
     loop {
         let x = r.code[pc]
         let ok = match x.op {
-            .Match => { stack.truncate(floor); return .Some(at) }
+            .Match => { if at > far { far = at }; stack.truncate(floor); return .Some(at) }
             .Char => {
                 if x.c < 128 {
                     if at < d.len() && d[at].to_u32() == x.c { at += 1; true } else { false }
@@ -461,7 +511,7 @@ priv fn Rx.run(r: Rx, s: str, start_pc: u64, start: u64, mut caps: Vec<u32>, mut
             }
             .Moved => caps[((r.groups + 1) * 2 + x.a.to_u32()).to_u64()] != at.to_u32()
             .Look => {
-                let hit = r.run(s, pc + 1, at, mut caps, mut stack).is_some()
+                let hit = r.run(s, pc + 1, at, mut caps, mut stack, mut far).is_some()
                 if hit == (x.c == 0) { pc = jump(pc, x.a); true } else { false }
             }
             .LookBack => {
@@ -472,11 +522,12 @@ priv fn Rx.run(r: Rx, s: str, start_pc: u64, start: u64, mut caps: Vec<u32>, mut
                     while back > 0 && d[back] & 0xc0 == 0x80 { back -= 1 }
                     left -= 1
                 }
-                let hit = left == 0 && r.run(s, pc + 1, back, mut caps, mut stack).is_some()
+                let hit = left == 0 && r.run(s, pc + 1, back, mut caps, mut stack, mut far).is_some()
                 if hit == (x.c & 1 == 0) { pc = jump(pc, x.a); true } else { false }
             }
         }
         if ok { pc += 1; continue() }
+        if at > far { far = at }
         // Go back to the last choice.
         let found = false
         while stack.len() > floor {
@@ -502,12 +553,29 @@ fn after_line_end(d: [u8], i: u64) -> bool {
     d[i - 1] == '\n' || d[i - 1] == '\r' || (i >= 3 && line_end(d, i - 3) && d[i - 3] == 0xe2)
 }
 
+/// Whether the byte at i can be one of these.
+@inline
+priv fn allows(mask: u64, d: [u8], i: u64) -> bool {
+    mask == ANY || (i < d.len() && (d[i] >= 128 || (mask >> (d[i] & 63).to_u64()) & 1 == 1))
+}
+
+/// Whether a match can start here, judged by the next three bytes.
+@inline
+priv fn Rx.can_start(r: Rx, d: [u8], i: u64) -> bool {
+    if !r.first.is_empty() {
+        if i >= d.len() { return false }
+        let c = d[i]
+        let kind = r.first[if c < 128 { c.to_u64() } else { 128 }].to_u64()
+        if kind == 0 || !allows(r.after[kind], d, i + 1) || !allows(r.third[kind], d, i + 2) { return false }
+    }
+    !r.at_word || (i > 0 && word_at(d, i - 1)) != word_at(d, i)
+}
+
 /// The first place at or after from where a match can start, or one behind the end.
 priv fn Rx.start(r: Rx, d: [u8], from: u64) -> u64 {
     let i = from
     while i <= d.len() && !(r.at_start && i > 0) {
-        let fits = r.first.is_empty() || (i < d.len() && r.first[d[i].to_u64()])
-        if fits && (!r.at_word || (i > 0 && word_at(d, i - 1)) != word_at(d, i)) { return i }
+        if r.can_start(d, i) { return i }
         i += 1
     }
     d.len() + 1
@@ -521,8 +589,9 @@ fn Rx.find(r: Rx, s: str, from: u64 = 0) -> Option<Found> {
     if i > d.len() { return .None }
     let caps: Vec<u32> = Vec.filled(((r.groups + 1) * 2 + r.marks).to_u64(), NONE)
     let stack: Vec<Frame> = []
+    let far: u64 = 0
     while i <= d.len() {
-        if r.run(s, 0, i, mut caps, mut stack) is .Some(to) {
+        if r.run(s, 0, i, mut caps, mut stack, mut far) is .Some(to) {
             caps[0] = i.to_u32()
             caps[1] = to.to_u32()
             return .Some(Found { from: i, to, caps })
@@ -535,6 +604,57 @@ fn Rx.find(r: Rx, s: str, from: u64 = 0) -> Option<Found> {
 }
 
 fn Rx.test(r: Rx, s: str) -> bool { r.find(s).is_some() }
+
+/// A place in a text where a match can start, with what became of it there.
+@derive(Copy)
+pub struct Place {
+    at: u64
+    /// No byte from here on was looked at, so the answer is the same in any part that goes this far. 0 while unknown.
+    reach: u64
+    hit: bool
+}
+
+/// Every such place in s, for test_part. It does not run the pattern yet: one that reads on and on would do so from
+/// each place.
+fn Rx.places(r: Rx, s: str) -> Vec<Place> {
+    let v: Vec<Place> = []
+    let i = r.start(s, 0)
+    while i <= s.len() {
+        v.push(Place { at: i, reach: 0, hit: false })
+        i = r.start(s, i + 1)
+    }
+    v
+}
+
+/// The same as test for a part of s, when many parts of it are asked about. Only for patterns without look-behind,
+/// ^ and $.
+fn Rx.test_part(r: Rx, s: str, from: u64, to: u64, mut places: Vec<Place>) -> bool {
+    let part: view str = s[from..to]
+    let caps: Vec<u32> = Vec.filled(((r.groups + 1) * 2 + r.marks).to_u64(), NONE)
+    let stack: Vec<Frame> = []
+    let start: u64 = 0
+    // The edge of the part can be the edge of a word that s does not have there.
+    if r.can_start(part, 0) && r.run(part, 0, 0, mut caps, mut stack, mut start).is_some() { return true }
+    let low: u64 = 0
+    let high = places.len()
+    while low < high {
+        let mid = (low + high) / 2
+        if places[mid].at <= from { low = mid + 1 } else { high = mid }
+    }
+    while low < places.len() && places[low].at < to {
+        let p = places[low]
+        if p.reach == 0 || p.reach > to {
+            let far: u64 = 0
+            p.hit = r.run(part, 0, p.at - from, mut caps, mut stack, mut far).is_some()
+            p.reach = from + far + 1
+            // Where it met the end of the part, a longer part can give something else.
+            if p.reach <= to { places[low] = p }
+        }
+        if p.hit { return true }
+        low += 1
+    }
+    false
+}
 
 /// Replaces every match; in the replacement, $1 to $9 stand for groups.
 fn Rx.replace_all(r: Rx, s: str, by: str) -> str { r.replace_up_to(s, by, std.u64.MAX) }

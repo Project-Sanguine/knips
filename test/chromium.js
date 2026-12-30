@@ -91,7 +91,7 @@ export async function run(expression, { sessionId } = worker) {
 	return result.value;
 }
 
-/** Opens a tab where `answer(url, body)` plays the internet: [status, type, text]. `asked` collects the addresses. */
+/** Opens a tab where `answer(url, body)` plays the internet: [status, type, text, more headers]. `asked` collects the addresses. */
 export async function open(address, answer) {
 	const ids = async () => (await run('chrome.tabs.query({}).then((tabs) => tabs.map(({ id }) => id))'));
 	const earlier = await ids();
@@ -101,8 +101,8 @@ export async function open(address, answer) {
 	on(async ({ method, params, sessionId: from }) => {
 		if (method !== 'Fetch.requestPaused' || from !== sessionId) return;
 		tab.asked.push(params.request.url);
-		const [responseCode, type, text] = await answer(new URL(params.request.url), params.request.postData);
-		const responseHeaders = [{ name: 'content-type', value: `${type}; charset=utf-8` }];
+		const [responseCode, type, text, more = []] = await answer(new URL(params.request.url), params.request.postData);
+		const responseHeaders = [{ name: 'content-type', value: `${type}; charset=utf-8` }, ...more];
 		// The page may be gone by now.
 		call('Fetch.fulfillRequest', { requestId: params.requestId, responseCode, responseHeaders, body: Buffer.from(text).toString('base64') }, sessionId).catch(() => {});
 	});

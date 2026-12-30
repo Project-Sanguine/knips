@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { manifestFor } from '../tools/manifests.mjs';
-import { ARTICLE, badge, call, click, extension, html, open, options, root, run, skip, start, stop, targets, until } from './chromium.js';
+import { ARTICLE, badge, call, click, dir, extension, html, open, options, root, run, skip, sleep, start, stop, targets, until } from './chromium.js';
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'knips-store-'));
 before(async () => {
@@ -17,7 +17,8 @@ before(async () => {
 	await start(folder);
 	// There is no Obsidian here. Notes what it would get, and whether clip.js had to help.
 	await run(`globalThis.sent = []; globalThis.ran = [];
-		chrome.tabs.update = async (id, { url }) => { sent.push(url); };
+		const { update } = chrome.tabs;
+		chrome.tabs.update = async (id, what) => { if (!what.url.startsWith('obsidian:')) return update.call(chrome.tabs, id, what); sent.push(what.url); };
 		const { executeScript } = chrome.scripting;
 		chrome.scripting.executeScript = (what) => { ran.push(...what.files ?? []); return executeScript.call(chrome.scripting, what); }; 0`);
 });
@@ -28,8 +29,30 @@ after(async () => {
 
 const last = async () => new URL(await until(() => run('sent.splice(0)[0]'), 'the address for Obsidian')).searchParams;
 
+test('after the installation one question, and the answer counts', options, async () => {
+	const page = await own('options.html?first', true);
+	const seen = () => run(`JSON.stringify([document.querySelector('[name=how]:checked')?.value ?? '', ...['place', 'start'].map((id) => !document.getElementById(id).hidden), !document.querySelector('form').hidden, !document.querySelector('p.obsidian').hidden])`, page).then(JSON.parse);
+	await until(() => run(`document.getElementById('how')?.hidden === false`, page).catch(() => false), 'the question');
+	assert.deepEqual(await seen(), ['', false, false, false, false]);
+	assert.deepEqual(await run('chrome.storage.local.get()'), {}, 'nothing is decided for the user');
+	await act(`document.querySelector('[value=obsidian]').click()`, page);
+	await until(async () => (await seen())[2], 'how to go on');
+	assert.deepEqual(await seen(), ['obsidian', false, true, true, true]);
+	assert.deepEqual(await run('chrome.storage.local.get()'), { direct: false });
+	await act(`document.querySelector('[value=direct]').click()`, page);
+	await until(async () => (await seen())[1], 'the folder');
+	assert.deepEqual(await seen(), ['direct', true, false, true, false]);
+	await act(`globalThis.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('First', { create: true }); document.getElementById('pick').click()`, page);
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === page.targetId), 'the page to go away');
+	const next = await own('options.html?first', true);
+	await until(() => run(`!document.getElementById('start').hidden && /^Ready/.test(document.getElementById('place-status').textContent)`, next).catch(() => false), 'the folder to be ready');
+	assert.equal(await run(`document.querySelector('p.obsidian').hidden`, next), true);
+	await call('Target.closeTarget', { targetId: next.targetId });
+	// The other tests begin as if nobody had answered.
+	await run(`chrome.storage.local.clear().then(() => new Promise((done) => { indexedDB.deleteDatabase('knips').onsuccess = done; })).then(() => navigator.storage.getDirectory()).then((all) => all.removeEntry('First', { recursive: true }))`);
+});
+
 test('a click hands the note over, read without clip.js', options, async () => {
-	assert.ok(!(await targets('page')).some(({ url }) => url.startsWith(`chrome-extension://${extension}/`)), 'nothing to set up');
 	const tab = await open('https://a.test/one', () => html(ARTICLE));
 	await click(tab);
 	assert.match(await badge(tab, /^OK$/), /Handed to Obsidian: Hello/);
@@ -45,6 +68,15 @@ test('what the reader cannot do, clip.js does', options, async () => {
 	await click(tab);
 	await badge(tab, /^OK$/);
 	assert.match((await last()).get('content'), /---\n(# )?Hello$/);
+	assert.deepEqual(await run('ran.splice(0)'), ['page.js', 'clip.js']);
+});
+
+test('links in selected text lead to the page itself, whatever its <base> says', options, async () => {
+	const tab = await open('https://a.test/base', () => html(`<base href="https://b.test/">${ARTICLE.replace('</article>', '<p id="part">See <a href="#part">this part</a> and <a href="other">that page</a>.</p></article>')}`));
+	await run(`getSelection().selectAllChildren(document.getElementById('part'))`, tab);
+	await click(tab);
+	await badge(tab, /^OK$/);
+	assert.match((await last()).get('content'), /See \[this part\]\(https:\/\/a\.test\/base#part\) and \[that page\]\(https:\/\/b\.test\/other\)\./);
 	assert.deepEqual(await run('ran.splice(0)'), ['page.js', 'clip.js']);
 });
 
@@ -64,21 +96,27 @@ test('a page that changes what is copied does not get into the note', options, a
 	await run('ran.splice(0); 0');
 });
 
-test('the preview gives up a page made to keep the reader busy', options, async () => {
-	const tab = await open('https://a.test/fair', () => html(ARTICLE));
-	await click(tab); // Gives access to this website.
-	await badge(tab, /^OK$/);
-	await last();
-	await run(`document.title = 'a' + '\\u00a0'.repeat(100_000) + 'b'; 0`, tab);
+/** Opens the preview for a tab, in a tab of its own. */
+async function openPreview(tab) {
 	const { targetId } = await call('Target.createTarget', { url: 'about:blank', background: true });
 	const popup = await call('Target.attachToTarget', { targetId, flatten: true });
 	await call('Page.enable', {}, popup.sessionId);
 	// In a tab of its own the popup would show itself.
 	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; }` }, popup.sessionId);
 	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, popup.sessionId);
+	return { targetId, ...popup };
+}
+
+test('the preview gives up a page made to keep the reader busy', options, async () => {
+	const tab = await open('https://a.test/fair', () => html(ARTICLE));
+	await click(tab); // Gives access to this website.
+	await badge(tab, /^OK$/);
+	await last();
+	await run(`document.title = 'a' + '\\u00a0'.repeat(100_000) + 'b'; 0`, tab);
+	const popup = await openPreview(tab);
 	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview', 20_000);
 	assert.match(await run(`document.getElementById('text').value`, popup), /Some words here/);
-	await call('Target.closeTarget', { targetId });
+	await call('Target.closeTarget', { targetId: popup.targetId });
 	await run('ran.splice(0); 0');
 });
 
@@ -88,7 +126,7 @@ test('the options page says what is wrong, and a click follows what it saved', o
 	const value = (id) => run(`document.getElementById('${id}')?.value`, page);
 	const fill = (id, text) => run(`{ const it = document.getElementById('${id}'); it.focus(); it.select(); }`, page).then(() => (
 		text ? call('Input.insertText', { text }, page.sessionId) : run(`document.execCommand('delete')`, page)));
-	const submit = () => run(`document.querySelector('button').click()`, page);
+	const submit = () => run(`document.querySelector('form button').click()`, page);
 	const problem = (id) => run(`document.getElementById('${id}-problem').textContent`, page);
 	const saved = () => run('chrome.storage.local.get(["vault", "folder", "tags"])');
 
@@ -121,4 +159,204 @@ test('the options page says what is wrong, and a click follows what it saved', o
 	assert.equal(note.get('vault'), 'My Notes');
 	assert.equal(note.get('file'), 'Web/To read/Hello');
 	assert.match(note.get('content'), /\ntags:\n  - "web"\n  - "to\/read"\n---\n/);
+});
+
+/** Opens a page of the extension, or goes into the one that is open. */
+async function own(name, there) {
+	const url = `chrome-extension://${extension}/${name}`;
+	const targetId = there ? await until(async () => (await targets('page')).find((page) => page.url === url)?.targetId, name) : (await call('Target.createTarget', { url })).targetId;
+	return { targetId, ...await call('Target.attachToTarget', { targetId, flatten: true }) };
+}
+/** Like run, but it counts as a click of the user. */
+const act = (expression, { sessionId }) => call('Runtime.evaluate', { expression, userGesture: true }, sessionId);
+
+test('saves directly into the folder of the options, and takes it back', options, async () => {
+	const at = (id, page, what = 'textContent') => run(`document.getElementById('${id}')?.${what}`, page);
+	const notes = () => run(`(async () => {
+		const all = {};
+		for await (const [name, file] of (await (await navigator.storage.getDirectory()).getDirectoryHandle('Web')).entries()) all[name] = await (await file.getFile()).text();
+		return all;
+	})()`);
+	let page = await own('options.html');
+	await until(async () => await at('how', page, 'hidden') === false, 'the choice');
+	assert.equal(await run(`document.querySelector('[name=how]:checked').value`, page), 'obsidian');
+	await act(`document.querySelector('[value=direct]').click()`, page);
+	await until(async () => await at('place', page, 'hidden') === false, 'the folder');
+	assert.ok(await run(`document.getElementById('vault').closest('section').hidden && !document.getElementById('tags').closest('section').hidden`, page));
+	// Without a folder all stays as it was.
+	const tab = await open('https://a.test/direct', () => html(ARTICLE));
+	await click(tab);
+	assert.match(await badge(tab, /^OK$/), /Handed to Obsidian/);
+	await last();
+
+	await run(`document.getElementById('tags').value = 'web, typed'; 0`, page); // Not saved yet, but it must not be lost.
+	// The dialog of the browser cannot be answered here. A folder of the browser itself takes the place of a real one.
+	await act(`globalThis.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Web', { create: true }); document.getElementById('pick').click()`, page);
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === page.targetId), 'the options page to go away');
+	page = await own('options.html', true);
+	await until(async () => /^Ready/.test(await at('place-status', page)), 'the folder to be ready');
+	assert.equal(await at('picked', page), 'Web');
+	assert.equal(await at('tags', page, 'value'), 'web, typed');
+	await call('Target.closeTarget', { targetId: page.targetId });
+
+	await sleep(700);
+	await run('ran.splice(0); 0');
+	await call('Page.reload', {}, tab.sessionId);
+	await badge(tab, /^$/);
+	await until(() => run(`document.readyState === 'complete'`, tab).catch(() => false), 'the page');
+	await click(tab);
+	assert.match(await badge(tab, /^OK$/), /^Saved: Hello\.md\nClick again to undo\.$/);
+	const { 'Hello.md': text, ...others } = await notes();
+	assert.match(text, /^---\ntitle: "Hello"\nsource: "https:\/\/a\.test\/direct"\n[^]*\n  - "web"\n  - "typed"\n[^]*Some words here, and more\./);
+	assert.deepEqual(others, {});
+	assert.deepEqual(await run('ran.splice(0)'), ['page.js']);
+	await sleep(700);
+	await click(tab);
+	assert.match(await badge(tab, /^↶$/), /^Deleted: Hello\.md$/);
+	assert.deepEqual(await notes(), {});
+
+	// Another click saves again, and a second page of this name replaces nothing.
+	await sleep(700);
+	await click(tab);
+	await badge(tab, /^OK$/);
+	const second = await open('https://a.test/second', () => html(ARTICLE));
+	await click(second);
+	assert.match(await badge(second, /^OK$/), /Saved: Hello 1\.md/);
+	assert.deepEqual(Object.keys(await notes()).sort(), ['Hello 1.md', 'Hello.md']);
+
+	// From the preview the background script writes too, because the preview may close at any time.
+	const popup = await openPreview(second);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+	await run(`document.getElementById('name').value = 'Mine'; document.getElementById('text').value = 'My own text'; document.getElementById('save').click()`, popup);
+	assert.equal(await until(async () => (await notes())['Mine.md'], 'the note of the preview'), 'My own text');
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === popup.targetId), 'the preview to close');
+	assert.deepEqual(await run('sent.splice(0)'), [], 'Obsidian stays out of it');
+});
+
+test('the preview can also use another folder, Obsidian, the clipboard or a download', options, async () => {
+	const tab = await open('https://a.test/ways', () => html(ARTICLE));
+	await click(tab); // Gives access to the page.
+	await badge(tab, /^OK$/);
+	const downloads = path.join(dir, 'downloads');
+	await call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+	await call('Browser.grantPermissions', { permissions: ['clipboardReadWrite'], origin: `chrome-extension://${extension}` });
+	const popup = await openPreview(tab);
+	await call('Emulation.setFocusEmulationEnabled', { enabled: true }, popup.sessionId);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+	const status = () => run(`document.getElementById('status').textContent`, popup);
+	assert.equal(await run(`document.getElementById('folder').value + document.getElementById('where').textContent`, popup), 'Folder inside “Web”');
+	await run(`document.getElementById('name').value = 'My: way'; document.getElementById('text').value = 'Näive text'; document.getElementById('folder').value = '../To read'; document.getElementById('save').click()`, popup);
+	await until(async () => /^Not saved: A folder cannot/.test(await status()), 'the refusal');
+	await run(`document.getElementById('folder').value = ' To read/ Ferns '; 0`, popup);
+
+	await act(`document.getElementById('more').click()`, popup);
+	assert.equal(await run(`document.getElementById('ways').matches(':popover-open') && !document.getElementById('obsidian').hidden`, popup), true);
+	await act(`document.getElementById('copy').click()`, popup);
+	await until(async () => /in the clipboard/.test(await status()), 'the copy');
+	assert.equal(await run('navigator.clipboard.readText()', popup), 'Näive text');
+	assert.equal(await run(`document.getElementById('ways').matches(':popover-open') || document.getElementById('more').disabled`, popup), false);
+	await act(`document.getElementById('download').click()`, popup);
+	const file = path.join(downloads, 'My way.md');
+	await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8') === 'Näive text', 'the download');
+
+	await run(`globalThis.sent = []; { const { update } = chrome.tabs; chrome.tabs.update = async (id, what) => { sent.push(what.url); }; } globalThis.close = () => {}; 0`, popup);
+	await act(`document.getElementById('obsidian').click()`, popup);
+	const note = new URL(await until(() => run('sent[0]', popup), 'the address for Obsidian')).searchParams;
+	assert.deepEqual([note.get('file'), note.get('content')], ['Web/To read/To read/Ferns/My way', 'Näive text']);
+	assert.equal(await run(`document.getElementById('save').disabled`, popup), true, 'nothing twice while the window closes');
+	await call('Target.closeTarget', { targetId: popup.targetId });
+
+	const next = await openPreview(tab);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, next).catch(() => false), 'the preview again');
+	await act(`document.getElementById('name').value = 'My way'; document.getElementById('text').value = 'Näive text'; document.getElementById('folder').value = ' To read/ Ferns '; document.getElementById('save').click()`, next);
+	const saved = `navigator.storage.getDirectory().then(async (all) => {
+		for (const name of ['Web', 'To read', 'Ferns']) all = await all.getDirectoryHandle(name);
+		return (await (await all.getFileHandle('My way.md')).getFile()).text();
+	}).catch(() => '')`;
+	assert.equal(await until(() => run(saved), 'the note in its folder'), 'Näive text');
+});
+
+test('the menu copies and downloads without Obsidian and without saving', options, async () => {
+	const tab = await open('https://a.test/menu', () => html(`<script>
+		addEventListener('click', (event) => event.preventDefault(), true);
+	</script>${ARTICLE.replaceAll('Hello', 'Menu: page')}`));
+	await click(tab); // Gives access to the page, as the menu does. Nobody can open that here.
+	await badge(tab, /^OK$/);
+	const choose = (menuItemId) => run(`chrome.tabs.get(${tab.id}).then((tab) => { chrome.contextMenus.onClicked.dispatch({ menuItemId: '${menuItemId}' }, tab); })`);
+	await choose('copy');
+	await until(async () => /^Copied: Menu: page$/.test(await run(`chrome.action.getTitle({ tabId: ${tab.id} })`)), 'the copy');
+	await call('Browser.grantPermissions', { permissions: ['clipboardReadWrite'], origin: 'https://a.test' });
+	await call('Emulation.setFocusEmulationEnabled', { enabled: true }, tab.sessionId);
+	const text = await run('navigator.clipboard.readText()', tab);
+	assert.match(text, /^---\ntitle: "Menu: page"\n[^]*Some words here/);
+	const downloads = path.join(dir, 'menu');
+	await call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+	const file = path.join(downloads, 'Menu page.md');
+	// Twice, as the browser could hold back the second one. Controlled like this it writes over the file of the first.
+	for (let i = 0; i < 2; i++) {
+		await choose('download');
+		await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text, `download ${i + 1}`);
+		await badge(tab, /^OK$/);
+		fs.rmSync(file);
+		await sleep(300);
+	}
+	const closed = await open('https://a.test/closed', () => [200, 'text/html', ARTICLE, [{ name: 'content-security-policy', value: 'sandbox' }]]);
+	await click(closed);
+	await badge(closed, /^OK$/);
+	await run(`chrome.tabs.get(${closed.id}).then((tab) => { chrome.contextMenus.onClicked.dispatch({ menuItemId: 'download' }, tab); })`);
+	assert.match(await badge(closed, /^!$/), /^Not downloaded: This page or the browser does not allow it/);
+	assert.deepEqual(await run('sent.splice(0)'), []);
+	assert.deepEqual(await run(`navigator.storage.getDirectory().then((all) => all.getDirectoryHandle('Web')).then(async (web) => { const all = []; for await (const name of web.keys()) if (/^Menu/.test(name)) all.push(name); return all; })`), ['Menu page.md'], 'only what the click saved');
+});
+
+test('without access to the folder nothing is lost silently, and Obsidian can have the notes again', options, async () => {
+	const tab = await open('https://a.test/no', () => html(ARTICLE));
+	await run(`globalThis.ask = FileSystemHandle.prototype.queryPermission; FileSystemHandle.prototype.queryPermission = async () => 'prompt'; 0`);
+	await click(tab);
+	assert.match(await badge(tab, /^!$/), /^Not saved: The browser does not let knips write into the folder “Web” any more/);
+	// The page asks for the access, and comes back to show whether it stays.
+	let page = await own('options.html', true);
+	const text = (id) => run(`document.getElementById('${id}')?.textContent`, page);
+	const again = () => run(`document.dispatchEvent(new Event('visibilitychange')); 0`, page);
+	await until(async () => /^Ready/.test(await text('place-status')), 'the options page');
+	await run(`FileSystemHandle.prototype.queryPermission = async () => 'prompt'; FileSystemHandle.prototype.requestPermission = async () => globalThis.reply; globalThis.reply = 'denied'; 0`, page);
+	await again();
+	await until(() => run(`!document.getElementById('last').hidden && !document.getElementById('place-status').textContent`, page), 'the last step');
+	await act(`document.getElementById('allow').click()`, page);
+	await until(async () => /Without this access/.test(await text('place-problem')), 'the refusal');
+	await act(`globalThis.reply = 'granted'; document.getElementById('allow').click()`, page);
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === page.targetId), 'the options page to go away');
+	page = await own('options.html', true);
+	await until(async () => /^Ready/.test(await text('place-status')), 'the folder to be ready');
+	await run(`FileSystemHandle.prototype.queryPermission = ask; navigator.storage.getDirectory().then((all) => all.removeEntry('Web', { recursive: true }))`);
+	await sleep(700);
+	await click(tab);
+	await until(async () => /no longer there/.test((await run(`chrome.action.getTitle({ tabId: ${tab.id} })`))), 'the reason');
+	// The page was open all the time and is only brought to the front.
+	await again();
+	await until(async () => /no longer there/.test(await text('place-problem')) && !await text('place-status'), 'the same on the options page');
+	const popup = await openPreview(tab);
+	await until(() => run(`/no longer there/.test(document.getElementById('status')?.textContent) && !document.getElementById('setup').hidden`, popup).catch(() => false), 'the preview to say so before anybody writes');
+	await call('Target.closeTarget', { targetId: popup.targetId });
+	await act(`document.querySelector('[value=obsidian]').click()`, page);
+	await until(() => run(`chrome.storage.local.get('direct').then(({ direct }) => direct === false)`), 'the choice to be saved');
+	await call('Target.closeTarget', { targetId: page.targetId });
+	await sleep(700);
+	await click(tab);
+	assert.match(await badge(tab, /^OK$/), /Handed to Obsidian/);
+	await last();
+});
+
+test('without a way to choose a folder, Obsidian can still have the notes again', options, async () => {
+	await run('chrome.storage.local.set({ direct: true })');
+	const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
+	const page = await call('Target.attachToTarget', { targetId, flatten: true });
+	await call('Page.enable', {}, page.sessionId);
+	await call('Page.addScriptToEvaluateOnNewDocument', { source: 'delete globalThis.showDirectoryPicker;' }, page.sessionId);
+	await call('Page.navigate', { url: `chrome-extension://${extension}/options.html` }, page.sessionId);
+	await until(() => run(`document.getElementById('how')?.hidden === false && document.querySelector('[value=direct]').checked`, page).catch(() => false), 'the choice');
+	assert.equal(await run(`document.getElementById('pick').hidden`, page), true);
+	await act(`document.querySelector('[value=obsidian]').click()`, page);
+	await until(() => run(`chrome.storage.local.get('direct').then(({ direct }) => direct === false)`), 'the choice to be saved');
+	await call('Target.closeTarget', { targetId });
 });

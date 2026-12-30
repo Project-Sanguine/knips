@@ -1,5 +1,6 @@
 // Saves many pages at once. Each one is opened in a background tab, saved as by a click, and closed again.
-import { alone, safeFolder, toNote } from './obsidian.js';
+import { alone, toNote } from './obsidian.js';
+import { able, pick, safeName, writer } from './folder.js';
 import { ALL_SITES, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, find, fromScript, inPage, isPlaylist, needsSetup, save, status, undo } from './common.js';
 import { pageKey, readLinks, refusal } from './links.js';
 
@@ -71,13 +72,6 @@ async function throughHost() {
 	};
 }
 
-/** A file name. Windows keeps some names for itself. */
-function safeName(title) {
-	let name = safeFolder(title.replaceAll('/', ''));
-	if (/^(?:con|prn|aux|nul|(?:com|lpt)\d)$/i.test(name)) name += '_';
-	return name || 'Untitled';
-}
-
 /** The addresses of the notes in this folder and below, as { key of the page: path }. */
 async function notesIn(root) {
 	const files = [];
@@ -108,56 +102,11 @@ async function notesIn(root) {
 /** The same without the host program. Files of others are never touched. */
 async function intoFolder(root) {
 	const notes = await notesIn(root);
-	const written = new Map();
-	/** The folders made here, as paths. */
-	const made = new Set();
-	let last = Promise.resolve();
-
-	async function create(title, text, into) {
-		let folder = root;
-		for (const [i, name] of into.entries()) {
-			folder = await folder.getDirectoryHandle(name).catch((error) => {
-				if (error.name === 'TypeMismatchError') throw new TypeError(`There is a file with the name of this folder: ${name}`);
-				if (error.name !== 'NotFoundError') throw error;
-				made.add(into.slice(0, i + 1).join('/'));
-				return folder.getDirectoryHandle(name, { create: true });
-			});
-		}
-		const base = safeName(title);
-		for (let n = 0; ; n++) {
-			const name = n ? `${base} ${n}.md` : `${base}.md`;
-			const taken = await folder.getFileHandle(name).then(() => true, (error) => {
-				// A folder can have this name too.
-				if (error.name === 'NotFoundError') return false;
-				if (error.name === 'TypeMismatchError') return true;
-				throw error;
-			});
-			if (taken) continue;
-			const file = await folder.getFileHandle(name, { create: true });
-			try {
-				const stream = await file.createWritable();
-				await stream.write(text);
-				await stream.close();
-			} catch (error) {
-				await folder.removeEntry(name).catch(() => {});
-				throw error;
-			}
-			const { size, lastModified } = await file.getFile();
-			const path = [...into, name].join('/');
-			written.set(path, { size, lastModified });
-			return path;
-		}
-	}
-
-	/** One after the other, so that two notes never get the same name. */
-	function write(title, text, into = []) {
-		const mine = last.then(() => create(title, text, into)).catch((error) => {
-			// Only a name can be the fault of one page.
-			throw error instanceof TypeError ? error : new Fatal(`Could not save in the folder: ${error.message}`);
-		});
-		last = mine.catch(() => {});
-		return mine;
-	}
+	const place = writer(root);
+	const write = (title, text, into) => place.write(title, text, into).catch((error) => {
+		// Only a name can be the fault of one page.
+		throw error instanceof TypeError ? error : new Fatal(`Could not save in the folder: ${error.message}`);
+	});
 
 	return {
 		base: [],
@@ -182,25 +131,9 @@ async function intoFolder(root) {
 			}
 		},
 		undo: async ({ path }) => {
-			const names = path.split('/');
-			const name = names.pop();
-			const folders = [root];
-			try {
-				for (const folder of names) folders.push(await folders.at(-1).getDirectoryHandle(folder));
-				const { size, lastModified } = await (await folders.at(-1).getFileHandle(name)).getFile();
-				const was = written.get(path);
-				if (was?.size !== size || was.lastModified !== lastModified) return { why: `The note was changed since: ${path}` };
-				await folders.at(-1).removeEntry(name);
-			} catch (error) {
-				if (error.name !== 'NotFoundError') throw error;
-				return { missing: true };
-			}
-			for (const [key, note] of notes) if (note === path) notes.delete(key);
-			// With their last note the folders go too, if they are from here. While there is something in one, this fails.
-			for (let i = names.length; i > 0 && made.has(names.slice(0, i).join('/')); i--) {
-				if (!await folders[i - 1].removeEntry(names[i - 1]).then(() => true, () => false)) break;
-			}
-			return {};
+			const problem = await place.undo(path);
+			if (!problem.why && !problem.missing) for (const [key, note] of notes) if (note === path) notes.delete(key);
+			return problem;
 		},
 	};
 }
@@ -671,11 +604,12 @@ addEventListener('drop', (event) => {
 });
 at('pick').addEventListener('click', async () => {
 	try {
-		folder = await showDirectoryPicker({ id: 'knips', mode: 'readwrite' });
-	} catch (error) {
-		if (error.name !== 'AbortError') at('problem').textContent = `This folder cannot be used: ${error.message}`;
+		folder = await pick() ?? folder;
+	} catch ({ message }) {
+		at('problem').textContent = message;
 		return;
 	}
+	if (!folder) return;
 	at('picked').textContent = folder.name;
 	choice();
 });
@@ -697,9 +631,8 @@ addEventListener('pagehide', () => {
 if (alone()) {
 	at('place').hidden = false;
 	at('undo').textContent = 'Undo: delete all notes of this import';
-	const able = Boolean(globalThis.showDirectoryPicker);
-	at('unable').hidden = able;
-	at('input').hidden = !able;
+	at('unable').hidden = able();
+	at('input').hidden = !able();
 }
 cleanUp();
 // The browser throws away tabs that nobody looks at for a while.

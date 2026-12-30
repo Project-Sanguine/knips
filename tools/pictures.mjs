@@ -102,7 +102,7 @@ async function show(page) {
 }
 
 /** The size that the browser gives the preview. */
-const POPUP = { width: 484, height: 564 };
+const POPUP = { width: 484, height: 582 };
 
 /** The preview in a tab, because this browser cuts the real window off at its small screen. Only which tab it is about is told to it. */
 async function popup() {

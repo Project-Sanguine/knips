@@ -78,20 +78,42 @@ priv fn names_page(head: str, key: str, names: Vec<str>) -> bool {
     false
 }
 
-priv fn search(folder: str, part: str, key: str, names: Vec<str>, mut head: std.bytes.Bytes) -> str needs { std.sys.Fs } {
-    let entries = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => return "" }
+/// Adds the notes of a folder and those below it, in the order in which they are looked at.
+priv fn list_notes(folder: str, mut notes: Vec<str>) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => return }
     for e in entries {
         if e.name.starts_with(".") { continue }
-        let path = "$folder/${e.name}"
-        if e.kind == .Dir {
-            let found = search(path, part, key, names, mut head)
-            if !found.is_empty() { return found }
-        } else if e.kind == .File && e.name.ends_with(".md") {
-            head.clear()
-            if read_head(path, mut head) && may_name(head.view_of(), part) && names_page(std.text.from_utf8_lossy(head.view_of()), key, names) { return path }
-        }
+        if e.kind == .Dir { list_notes("$folder/${e.name}", mut notes) } else if e.kind == .File && e.name.ends_with(".md") { notes.push("$folder/${e.name}") }
     }
+}
+
+/// So many notes are read one after the other. More are shared among the processors, which costs a moment to start.
+const ALONE: u64 = 400
+/// So many notes a processor takes at a time.
+const TILE: u64 = 64
+
+/// The first of these notes that is one of the page.
+priv fn search(notes: Vec<str>, part: str, key: str, names: Vec<str>) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+    let head = std.bytes.Bytes.new()
+    for i in 0..std.num.min(notes.len(), ALONE) { if is_note_of(notes[i], part, key, names, mut head) { return own(notes[i]) } }
+    if notes.len() <= ALONE { return "" }
+    let tiles: Vec<u64> = []
+    let at = ALONE
+    while at < notes.len() { tiles.push(at); at += TILE }
+    // The first of each tile, or the number of notes.
+    let found = std.tasks.par_map_dynamic(tiles, 1) { from =>
+        let own_head = std.bytes.Bytes.new()
+        let hit = notes.len()
+        for i in from..std.num.min(from + TILE, notes.len()) { if is_note_of(notes[i], part, key, names, mut own_head) { hit = i; break } }
+        hit
+    }
+    for i in found { if i < notes.len() { return own(notes[i]) } }
     ""
+}
+
+priv fn is_note_of(path: str, part: str, key: str, names: Vec<str>, mut head: std.bytes.Bytes) -> bool needs { std.sys.Fs } {
+    head.clear()
+    read_head(path, mut head) && may_name(head.view_of(), part) && names_page(std.text.from_utf8_lossy(head.view_of()), key, names)
 }
 
 priv fn read_head(path: str, mut head: std.bytes.Bytes) -> bool needs { std.sys.Fs } {
@@ -104,16 +126,17 @@ priv fn read_head(path: str, mut head: std.bytes.Bytes) -> bool needs { std.sys.
 /// The path of a note of this page in these folders or below, or nothing. Not in the rest of the vault:
 /// with 4,400 files that took 20 ms, longer than all the rest on a short page. A note that cannot be
 /// read is skipped: at worst there is a second copy.
-fn find_note(url: str, folders: Vec<str>, names: Vec<str>) -> str needs { std.sys.Fs } {
+fn find_note(url: str, folders: Vec<str>, names: Vec<str>) -> str needs { std.sys.Fs, std.tasks.Tasks } {
     let key = page_key(url)
     // The path is the same in all addresses with this key, the domain can be another name of the site.
     // In the note a slash can stand before the # that the key leaves out.
     let end = key.find("?") ?? key.len()
     end = key[0..end].find("#") ?? end
     let part: str = own(key[key[0..end].find("/") ?? 0..end])
-    let head = std.bytes.Bytes.new()
     for folder in folders {
-        let found = search(folder, part, key, names, mut head)
+        let notes: Vec<str> = []
+        list_notes(folder, mut notes)
+        let found = search(notes, part, key, names)
         if !found.is_empty() { return found }
     }
     ""

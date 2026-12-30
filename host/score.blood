@@ -40,39 +40,130 @@ pub struct Tally {
     pub items: u64
 }
 
-priv fn Dom.tally(d: Dom, n: u32) -> Tally {
-    let t = Tally { words: 0, len: 0, link_len: 0, links: 0, commas: 0, paragraphs: 0, images: 0, tables: 0, lists: 0, items: 0 }
+const NOTHING: Tally = Tally { words: 0, len: 0, link_len: 0, links: 0, commas: 0, paragraphs: 0, images: 0, tables: 0, lists: 0, items: 0 }
+
+/// Elements with what is in them. They can lie in each other, so all come from one walk.
+pub struct Weighed {
+    tallies: Vec<Tally>
+    /// The text of the page, and where in it the text of each element is.
+    text: str
+    spans: Vec<(u64, u64)>
+}
+
+/// An element that the walk is in, with the numbers from before it.
+@derive(Copy)
+priv struct Open {
+    i: u64
+    end: u32
+    before: Tally
+    /// Links around its content.
+    around: u64
+    /// No text yet: the first letter can go on with a word from before, which counts as a word in here.
+    empty: bool
+}
+
+/// `all` is in document order.
+fn Dom.weigh(d: Dom, all: Vec<u32>) -> Weighed {
+    let v = Weighed { tallies: Vec.filled(all.len(), NOTHING), text: "", spans: Vec.filled(all.len(), (0, 0)) }
+    let t = NOTHING
     let w = WordCount { n: 0, in_word: false }
     // Ends of the links around the current node: text in nested links counts once for each.
     let ends: Vec<u32> = []
-    let k = d.first(n)
-    while k != NONE {
+    let open: Vec<Open> = []
+    let next: u64 = 0
+    let k = d.step(0, 0)
+    loop {
         while ends.len() > 0 && ends[ends.len() - 1] == k { ends.truncate(ends.len() - 1) }
+        while open.len() > 0 && open[open.len() - 1].end == k {
+            let o = open[open.len() - 1]
+            open.truncate(open.len() - 1)
+            let len = t.len - o.before.len
+            v.tallies[o.i] = Tally {
+                words: v.tallies[o.i].words + w.n - o.before.words
+                len
+                link_len: t.link_len - o.before.link_len - len * o.around
+                links: t.links - o.before.links
+                commas: t.commas - o.before.commas
+                paragraphs: t.paragraphs - o.before.paragraphs
+                images: t.images - o.before.images
+                tables: t.tables - o.before.tables
+                lists: t.lists - o.before.lists
+                items: t.items - o.before.items
+            }
+            v.spans[o.i] = (v.spans[o.i].0, v.text.len())
+        }
+        if k == NONE || (next == all.len() && open.is_empty()) { return v }
         let x = d.at(k)
-        if x.kind == .Text {
+        if x.kind == .Text && x.to > x.from {
             let s = d.data(k)
+            let goes_on = w.in_word && s.byte(0) > 32 && !is_cjk(scalar(s, 0))
+            let i = open.len()
+            while i > 0 && open[i - 1].empty {
+                i -= 1
+                open[i].empty = false
+                if goes_on { v.tallies[open[i].i].words = 1 }
+            }
             w.add(s)
             let size = js_len(s)
             t.len += size
             t.link_len += size * ends.len()
             let b: [u8] = s
             for c in b { if c == ',' { t.commas += 1 } }
+            v.text.push(s)
         } else if x.kind == .Element {
             if x.tag == T_A {
                 t.links += 1
-                if x.first != NONE { ends.push(d.after(n, k)) }
+                if x.first != NONE { ends.push(d.after(0, k)) }
             } else if x.tag == T_P { t.paragraphs += 1 } else if x.tag == T_IMG { t.images += 1 } else if x.tag == T_TABLE { t.tables += 1 } else if x.tag == T_LI { t.items += 1 } else if LISTS.has(x.tag) { t.lists += 1 }
         }
-        k = d.step(n, k)
+        if next < all.len() && all[next] == k {
+            let before = t
+            before.words = w.n
+            v.spans[next] = (v.text.len(), v.text.len())
+            if x.first != NONE { open.push(Open { i: next, end: d.after(0, k), before, around: ends.len(), empty: true }) }
+            next += 1
+        }
+        k = if x.first != NONE { x.first } else { d.after(0, k) }
+        continue()
     }
-    t.words = w.n
-    t
 }
 
-/// How much an element looks like the main content.
-priv fn Dom.score(d: Dom, n: u32) -> f64 {
-    let t = d.tally(n)
-    let cut = if d.tag(n) == T_BODY { d.cut } else { Cut {} }
+/// How much each of these elements, in document order, looks like the main content.
+priv fn Dom.scores(d: Dom, all: Vec<u32>) -> Vec<f64> {
+    let v: Vec<f64> = []
+    if all.is_empty() { return v }
+    let w = d.weigh(all)
+    let dates = R_FULL_DATE.places(w.text)
+    let authors = R_AUTHOR.places(w.text)
+    let refs = d.holders(Q_NOTE_REF)
+    let lists = d.holders(Q_NOTE_LIST)
+    for i in 0..all.len() {
+        let n = all[i]
+        let (from, to) = w.spans[i]
+        let cut = if d.tag(n) == T_BODY { d.cut } else { Cut {} }
+        let has = Signs {
+            date: cut.date || R_FULL_DATE.test_part(w.text, from, to, mut dates)
+            author: cut.author || R_AUTHOR.test_part(w.text, from, to, mut authors)
+            refs: refs[n.to_u64()]
+            lists: lists[n.to_u64()]
+        }
+        v.push(d.score(n, w.tallies[i], cut, has))
+    }
+    v
+}
+
+/// What an article has in it.
+@derive(Copy)
+priv struct Signs {
+    date: bool
+    author: bool
+    refs: bool
+    lists: bool
+}
+
+/// Adds in the order of the original: with pictures the score is a fraction, and the last digit can decide a tie.
+priv fn Dom.score(d: Dom, n: u32, counted: Tally, cut: Cut, has: Signs) -> f64 {
+    let t = counted
     t.words += cut.words
     t.commas += cut.commas
     t.len += cut.len
@@ -80,21 +171,18 @@ priv fn Dom.score(d: Dom, n: u32) -> f64 {
     score -= t.images.to_f64() / (if t.words == 0 { 1 } else { t.words }).to_f64() * 3.0
     let style = d.attr(n, A_STYLE)
     if style.contains("float: right") || style.contains("text-align: right") || d.attr(n, A_ALIGN) == "right" { score += 5.0 }
-    let text = d.text_of(n)
-    if cut.date || R_FULL_DATE.test(text) { score += 10.0 }
-    if cut.author || R_AUTHOR.test(text) { score += 10.0 }
+    if has.date { score += 10.0 }
+    if has.author { score += 10.0 }
     let class = std.text.lower(d.class(n))
     if class.contains("content") || class.contains("article") || class.contains("post") { score += 15.0 }
-    if d.any(n, Q_NOTE_REF) { score += 10.0 }
-    if d.any(n, Q_NOTE_LIST) { score += 10.0 }
+    if has.refs { score += 10.0 }
+    if has.lists { score += 10.0 }
     score -= (t.tables * 5).to_f64()
     if d.tag(n) == T_TD {
         let table = d.up_to(n, T_TABLE)
         if table != NONE && d.layout_table(table) {
-            let cells = d.tagged(table, T_TD)
-            let i: u64 = 0
-            while cells[i] != n { i += 1 }
-            if i > 0 && i + 1 < cells.len() { score += 10.0 }
+            // Neither the first nor the last cell.
+            if d.next_tagged(table, table, T_TD) != n && d.next_tagged(table, n, T_TD) != NONE { score += 10.0 }
         }
     }
     let density = t.link_len.to_f64() / (if t.len == 0 { 1 } else { t.len }).to_f64()
@@ -120,8 +208,7 @@ fn Dom.find_main(d: Dom) -> u32 {
     let hits = d.all(0, Q_ENTRY)
     let found: Vec<Candidate> = []
     // An element can match several entries but its content scores the same each time.
-    let scores: Vec<f64> = []
-    for n in hits { scores.push(d.score(n)) }
+    let scores = d.scores(hits)
     for e in 0..ENTRIES.len() {
         for i in 0..hits.len() {
             if d.matches(hits[i], ENTRIES[e]) { insert_best(mut found, Candidate { node: hits[i], score: ((ENTRIES.len() - e) * 40).to_f64() + scores[i], entry: e }) }
@@ -130,10 +217,9 @@ fn Dom.find_main(d: Dom) -> u32 {
     if found.is_empty() {
         let best: u32 = NONE
         let top: f64 = 0.0
-        for n in d.all(0, Q_BLOCK) {
-            let s = d.score(n)
-            if s > top { top = s; best = n }
-        }
+        let blocks = d.all(0, Q_BLOCK)
+        let each = d.scores(blocks)
+        for i in 0..blocks.len() { if each[i] > top { top = each[i]; best = blocks[i] } }
         return best
     }
     if found.len() == 1 && d.tag(found[0].node) == T_BODY {
@@ -177,10 +263,9 @@ priv fn Dom.find_layout_cell(d: Dom) -> u32 {
     if !old_style { return NONE }
     let best: u32 = NONE
     let top: f64 = 0.0
-    for n in d.tagged(0, T_TD) {
-        let s = d.score(n)
-        if s > top { top = s; best = n }
-    }
+    let cells = d.tagged(0, T_TD)
+    let each = d.scores(cells)
+    for i in 0..cells.len() { if each[i] > top { top = each[i]; best = cells[i] } }
     if top <= 50.0 || d.words(best) * 2 < d.words(d.body()) + d.cut.words { return NONE }
     best
 }
@@ -189,17 +274,27 @@ priv fn Dom.find_layout_cell(d: Dom) -> u32 {
 
 fn Dom.remove_low_scores(mut d: Dom, main: u32) {
     let gone: Vec<u32> = []
+    let asked: Vec<u32> = []
     let whole = d.holders(Q_CODE_TABLE_FIGURE)
     let above_main: Vec<bool> = Vec.filled(d.nodes.len(), false)
     let k = main
     while k != NONE { above_main[k.to_u64()] = true; k = d.parent(k) }
     for n in d.all(0, Q_BLOCK) {
         if above_main[n.to_u64()] || d.up_to(n, T_PRE) != NONE || d.within(n, Q_DEFUDDLE) || d.within(n, Q_CELL) { continue }
-        if d.named_like_content(n) || whole[n.to_u64()] { continue }
-        let t = d.tally(n)
-        let text = d.text_of(n)
+        // The caption of a figure and the frame around its first picture are no clutter, whatever they link to.
+        // tools/bundle.mjs corrects Defuddle the same way.
+        let figure = d.closest(n, Q_FIGURE)
+        if figure != NONE && (d.within(n, Q_FIGCAPTION) || d.contains(n, d.first_of(figure, Q_IMG))) { continue }
+        if !d.named_like_content(n) && !whole[n.to_u64()] { asked.push(n) }
+    }
+    let w = d.weigh(asked)
+    let lists = d.holders(Q_NOTE_LIST)
+    for i in 0..asked.len() {
+        let n = asked[i]
+        let t = w.tallies[i]
+        let text: view str = w.text[w.spans[i].0..w.spans[i].1]
         if d.reads_like_content(n, t, text) { continue }
-        if d.clutter_score(n, t, text) < 0 { gone.push(n) }
+        if !lists[n.to_u64()] && !d.within(n, Q_NOTE_LIST) && d.clutter_score(n, t, text) < 0 { gone.push(n) }
     }
     for n in gone { d.remove(n) }
 }
@@ -246,7 +341,6 @@ priv fn Dom.links_profile(d: Dom, n: u32) -> bool {
 }
 
 priv fn Dom.clutter_score(d: Dom, n: u32, t: Tally, text: str) -> i64 {
-    if d.matches(n, Q_NOTE_LIST) || d.any(n, Q_NOTE_LIST) || d.within(n, Q_NOTE_LIST) { return 0 }
     if t.words < 3 { return 0 }
     let score = t.commas.to_i64()
     let low = std.text.lower(text)

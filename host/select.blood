@@ -27,6 +27,8 @@ pub struct Test {
     pub value: str
     pub fold: bool
     pub sub: u64
+    /// For a class or id its bit in Seen.words.
+    pub key: u16 = 0
 }
 
 /// One step of a selector, such as `div.a[b]`, with the combinator to its left: ' ', '>', '+', '~'
@@ -84,7 +86,7 @@ priv fn compile(css: str, relative: bool) -> Query {
                 at = from
                 while at < b.len() && name_byte(b[at]) { at += 1 }
                 p.sig |= sig_bit(b[from..at])
-                q.tests.push(Test { check: if c == '.' { .Class } else { .Id }, name: 0, value: own(css[from..at]), fold: false, sub: 0 })
+                q.tests.push(Test { check: if c == '.' { .Class } else { .Id }, name: 0, value: own(css[from..at]), fold: false, sub: 0, key: word_key(hash_fold(b[from..at])) })
                 continue
             }
             if c == '[' {
@@ -263,14 +265,96 @@ fn holds(v: [u8], w: [u8], fold: bool) -> bool {
     false
 }
 
+/// One alternative with what its last part asks for.
+@derive(Copy)
+priv struct LiveEnd {
+    end: u64
+    sig: u64
+    has: u64
+    tag: u16
+}
+
+/// The alternatives of a query that something in this page can fit, with a quick test for one element.
+priv struct Live {
+    ends: Vec<LiveEnd>
+    any: bool
+    tags: Names
+    sig: u64
+    has: u64
+}
+
+priv fn Dom.live(d: Dom, q: Query) -> Live {
+    let v = Live { ends: [], any: false, tags: only(0), sig: 0, has: 0 }
+    for end in q.ends {
+        if !d.knows(q, end) { continue }
+        let p = q.parts[end]
+        v.ends.push(LiveEnd { end, sig: p.sig, has: p.has, tag: p.tag })
+        if p.sig | p.has != 0 { v.sig |= p.sig; v.has |= p.has } else if p.tag == 0 { v.any = true } else { v.tags.add(p.tag) }
+    }
+    v
+}
+
+/// Whether the page has every tag, class, id and attribute that this alternative asks for.
+priv fn Dom.knows(d: Dom, q: Query, end: u64) -> bool {
+    let i = end
+    loop {
+        let p = q.parts[i]
+        if p.tag != 0 && !d.seen.tags.has(p.tag) { return false }
+        for t in p.from..p.to {
+            let known = match q.tests[t].check {
+                .Class | .Id => d.seen.word(q.tests[t].key)
+                .Has | .Equals | .Starts | .Ends | .Contains | .Word => d.seen.attrs.has(q.tests[t].name)
+                _ => true
+            }
+            if !known { return false }
+        }
+        if p.join == 0 { return true }
+        i -= 1
+        continue()
+    }
+}
+
+priv fn Dom.matches_live(d: Dom, n: u32, x: Node, q: Query, live: Live, scope: u32) -> bool {
+    if !live.any && x.sig & live.sig == 0 && x.has & live.has == 0 && !live.tags.has(x.tag) { return false }
+    for e in live.ends {
+        if x.sig & e.sig == e.sig && x.has & e.has == e.has && (e.tag == 0 || e.tag == x.tag) && d.fits(n, q, e.end, scope) { return true }
+    }
+    false
+}
+
+/// So many nodes are looked at before it pays to look at the query first.
+const FEW: u64 = 24
+
+/// The next element after k below root that matches, or NONE.
+priv fn Dom.next_match(d: Dom, root: u32, after: u32, q: Query, mut looked: u64, mut live: Option<Live>) -> u32 {
+    let k = d.step(root, after)
+    while k != NONE && looked < FEW {
+        if d.at(k).kind == .Element && d.matches_in(k, q, root) { return k }
+        k = d.step(root, k)
+        looked += 1
+    }
+    if k == NONE { return NONE }
+    if live.is_none() { live = .Some(d.live(q)) }
+    let .Some(l) = live else { return NONE }
+    if l.ends.is_empty() { return NONE }
+    while k != NONE {
+        let x = d.at(k)
+        if x.kind == .Element && d.matches_live(k, x, q, l, root) { return k }
+        k = d.step(root, k)
+    }
+    NONE
+}
+
 /// Every element below root that matches, in document order.
 fn Dom.all(d: Dom, root: u32, q: Query) -> Vec<u32> {
     let v: Vec<u32> = []
     if root == NONE { return v }
-    let k = d.step(root, root)
+    let looked: u64 = 0
+    let live: Option<Live> = .None
+    let k = d.next_match(root, root, q, mut looked, mut live)
     while k != NONE {
-        if d.at(k).kind == .Element && d.matches_in(k, q, root) { v.push(k) }
-        k = d.step(root, k)
+        v.push(k)
+        k = d.next_match(root, k, q, mut looked, mut live)
     }
     v
 }
@@ -278,12 +362,9 @@ fn Dom.all(d: Dom, root: u32, q: Query) -> Vec<u32> {
 /// The first element below root that matches, or NONE.
 fn Dom.first_of(d: Dom, root: u32, q: Query) -> u32 {
     if root == NONE { return NONE }
-    let k = d.step(root, root)
-    while k != NONE {
-        if d.at(k).kind == .Element && d.matches_in(k, q, root) { return k }
-        k = d.step(root, k)
-    }
-    NONE
+    let looked: u64 = 0
+    let live: Option<Live> = .None
+    d.next_match(root, root, q, mut looked, mut live)
 }
 
 /// The nearest element that matches, starting with n itself.
@@ -299,12 +380,20 @@ fn Dom.closest(d: Dom, n: u32, q: Query) -> u32 {
 /// Every element below root with this tag.
 fn Dom.tagged(d: Dom, root: u32, tag: u16) -> Vec<u32> {
     let v: Vec<u32> = []
-    let k = d.step(root, root)
+    if tag < 512 && !d.seen.tags.has(tag) { return v }
+    let k = d.next_tagged(root, root, tag)
     while k != NONE {
-        if d.at(k).kind == .Element && d.at(k).tag == tag { v.push(k) }
-        k = d.step(root, k)
+        v.push(k)
+        k = d.next_tagged(root, k, tag)
     }
     v
+}
+
+/// The next element after k below root with this tag, or NONE.
+fn Dom.next_tagged(d: Dom, root: u32, after: u32, tag: u16) -> u32 {
+    let k = d.step(root, after)
+    while k != NONE && !(d.at(k).kind == .Element && d.at(k).tag == tag) { k = d.step(root, k) }
+    k
 }
 
 fn Dom.remove_all(mut d: Dom, root: u32, q: Query) {

@@ -8,6 +8,7 @@
 	},
 	"scripts": {
 		"build": "node tools/bundle.mjs",
+		"store": "tools/store.sh",
 		"test": "mkdir -p build && cd host && blood test && blood build -o ../build/knips-host && cd .. && tools/reader.sh build/reader.wasm && node --test 'test/*.test.js' && node tools/compare.mjs --strict test/pages && node tools/compare.mjs --strict --reader test/pages"
 	},
 	"devDependencies": {

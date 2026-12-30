@@ -11,6 +11,12 @@ const MS_STRUCK: Names = names("del s strike")
 const MS_BOLD: Names = names("strong b")
 const MS_ITALIC: Names = names("em i")
 const MS_AS_HTML: Names = names("iframe video audio sup sub svg math")
+/// Read anew these give the same again, wherever they stand.
+const MS_SETTLED: Names = names("a abbr b br cite code del em i img ins kbd mark p q s samp small span strike strong sub sup time u var")
+/// Blocks without a rule of their own.
+const MS_BARE: Names = names("address article aside body center dd div dl dt fieldset figcaption footer form header hgroup main nav p section")
+const MS_SETTLED_IN: Names = names("li td th")
+const MS_KEEPS_SPACE: Names = names("code pre")
 const MS_CODE_ONLY: Names = names("style script")
 const MS_UNSAFE: Names = names("style noscript template frame frameset object embed applet base animate set animatemotion animatetransform animatecolor discard animateMotion animateTransform animateColor")
 const MS_VOID_HTML: Names = names("area base br col embed hr img input link meta param source track wbr")
@@ -85,11 +91,37 @@ priv fn Dom.md_turndown(mut d: Dom, from: Vec<u32>, first: bool = false) -> str 
         d.md_trim_end(c.text)
         if d.data(c.text).is_empty() { d.remove(c.text) }
     }
-    let out = d.md_inside(root, false)?
+    md_ends(d.md_inside(root, false)?)
+}
+
+/// The end of turndown's work: no line ends around the text.
+priv fn md_ends(out: str) -> str {
     let b: [u8] = out
     let i: u64 = 0
     while i < b.len() && (b[i] == '\n' || b[i] == '\t' || b[i] == '\r') { i += 1 }
     own(out[i..trim_to(out, i)])
+}
+
+/// md_turndown for the content of a cell or list item in a tree that md_turndown made. Reading simple content anew would
+/// give the same tree, so that is left out.
+priv fn Dom.md_again(mut d: Dom, n: u32) -> str fails { Refuse } {
+    if d.md_settled(n) { md_ends(d.md_inside(n, false)?) } else { d.md_turndown(d.kids(n))? }
+}
+
+/// Whether everything below is text and elements whose rules look at nothing outside of n. Only blocks have lost the
+/// white space at their end, which a caption is not, and nothing inside code has lost any.
+priv fn Dom.md_settled(d: Dom, n: u32) -> bool {
+    if !MS_SETTLED_IN.has(d.html_tag(n)) || d.up_to_any(n, MS_KEEPS_SPACE) != NONE { return false }
+    let k = d.first(n)
+    while k != NONE {
+        let x = d.at(k)
+        if x.kind != .Text {
+            if x.kind != .Element || !MS_SETTLED.has(d.html_tag(k)) || x.sig & MD_CLASSES != 0 { return false }
+            if x.tag == T_SUP && d.has(k, A_ID) { return false }
+        }
+        k = d.step(n, k)
+    }
+    true
 }
 
 /// Takes out the white space that a browser would not show.
@@ -164,50 +196,82 @@ priv fn Dom.md_squeeze(mut d: Dom, n: u32) {
 @inline
 priv fn md_ascii_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' }
 
+/// Where a node writes in a text that others began: only what comes after `from` is its own. With `bare` the line
+/// breaks before its first part are left out, as its block has written them already.
+@derive(Copy)
+priv struct MdPlace {
+    from: u64
+    bare: bool
+}
+
 /// Adds a part; between two parts stand as many line breaks as the one that wants more of them has,
 /// two at most.
-priv fn md_join(mut out: std.text.Builder, add: str) {
+priv fn md_join(mut out: std.text.Builder, at: MdPlace, add: str) {
     let b: [u8] = add
     let lead: u64 = 0
     while lead < b.len() && b[lead] == '\n' { lead += 1 }
-    let tail: u64 = 0
-    while tail < out.len() && out.byte(out.len() - 1 - tail) == '\n' { tail += 1 }
-    let want = std.num.min(std.num.max(lead, tail), 2)
-    if tail > want { out.truncate(out.len() - (tail - want)) }
-    while tail < want { out.push_byte('\n'); tail += 1 }
+    if !at.bare || out.len() > at.from { md_breaks(mut out, at.from, lead) }
     let rest: view str = add[lead..]
     out.push_str(rest)
+}
+
+/// Ends the text with so many line breaks, or with those it has if they are more, but two at most.
+priv fn md_breaks(mut out: std.text.Builder, from: u64, least: u64) {
+    let tail: u64 = 0
+    while tail < out.len() - from && out.byte(out.len() - 1 - tail) == '\n' { tail += 1 }
+    let want = std.num.min(std.num.max(least, tail), 2)
+    if tail > want { out.truncate(out.len() - (tail - want)) }
+    while tail < want { out.push_byte('\n'); tail += 1 }
 }
 
 /// The Markdown of everything in a node.
 priv fn Dom.md_inside(mut d: Dom, n: u32, code: bool) -> str fails { Refuse } {
     let out = std.text.Builder.new()
-    let k = d.first(n)
-    while k != NONE {
-        match d.at(k).kind {
-            .Text => { if code || !md_needs_escape(d.data(k)) { md_join(mut out, d.data(k)) } else { md_join(mut out, md_escape(d.data(k))) } }
-            .Element => md_join(mut out, d.md_element(k, code)?)
-            _ => md_join(mut out, "")
-        }
-        k = d.next(k)
-    }
+    d.md_write(n, code, MdPlace { from: 0, bare: false }, mut out)?
     out.finish()
 }
 
-priv fn Dom.md_element(mut d: Dom, n: u32, in_code: bool) -> str fails { Refuse } {
+/// Writes the Markdown of everything in a node behind what is there.
+priv fn Dom.md_write(mut d: Dom, n: u32, code: bool, at: MdPlace, mut out: std.text.Builder) fails { Refuse } {
+    let k = d.first(n)
+    while k != NONE {
+        match d.at(k).kind {
+            .Text => { if code || !md_needs_escape(d.data(k)) { md_join(mut out, at, d.data(k)) } else { md_join(mut out, at, md_escape(d.data(k))) } }
+            .Element => d.md_element(k, code, at, mut out)?
+            _ => md_join(mut out, at, "")
+        }
+        k = d.next(k)
+    }
+}
+
+priv fn Dom.md_element(mut d: Dom, n: u32, in_code: bool, at: MdPlace, mut out: std.text.Builder) fails { Refuse } {
     let tag = d.html_tag(n)
     let code = in_code || tag == T_CODE
     let block = MS_BLOCK.has(tag)
     let blank = !MS_FULL.has(tag) && d.md_blank(n)
     if block || code {
-        if blank { return if block { "\n\n" } else { "" } }
-        return d.md_rule(n, code, false)?
+        if blank { md_join(mut out, at, if block { "\n\n" } else { "" }); return }
+        if d.md_plain(n) {
+            if !at.bare || out.len() > at.from { md_breaks(mut out, at.from, 2) }
+            let from = out.len()
+            d.md_write(n, code, MdPlace { from, bare: true }, mut out)?
+            if out.len() > from { out.push_str("\n\n") }
+            return
+        }
+        md_join(mut out, at, d.md_rule(n, code, false)?)
+        return
     }
     let (lead, tail) = d.md_edges(n)
-    if lead.is_empty() && tail.is_empty() { return if blank { "" } else { d.md_rule(n, code, false)? } }
+    if lead.is_empty() && tail.is_empty() { md_join(mut out, at, if blank { "" } else { d.md_rule(n, code, false)? }); return }
     if !blank { lead.push(d.md_rule(n, code, true)?) }
     lead.push(tail)
-    lead
+    md_join(mut out, at, lead)
+}
+
+/// Whether this is a block for which md_rule has nothing but its content.
+priv fn Dom.md_plain(d: Dom, n: u32) -> bool {
+    let x = d.at(n)
+    MS_BARE.has(d.html_tag(n)) && x.sig & MD_CLASSES == 0 && (x.attr == NONE || (d.attr(n, A_HREF).is_empty() && d.attr(n, A_SRC).is_empty() && !d.md_class(n, "footnote-backref")))
 }
 
 priv fn Dom.md_blank(d: Dom, n: u32) -> bool {
@@ -790,8 +854,9 @@ priv fn Dom.md_footnotes(mut d: Dom, n: u32) -> str fails { Refuse } {
             if R_CITE_NOTE.find(last) is .Some(f) { name = own(f.group(last, 1)) }
         }
         let sup = d.first_of(li, Q_SUP)
-        if sup != NONE && d.has(li, A_ID) && js_trim(d.text_of(sup)) == name { d.remove(sup) }
-        let text = d.md_turndown(d.kids(li))?
+        let changed = sup != NONE && d.has(li, A_ID) && js_trim(d.text_of(sup)) == name
+        if changed { d.remove(sup) }
+        let text = if changed { d.md_turndown(d.kids(li))? } else { d.md_again(li)? }
         if text.ends_with("↩︎") { text = own(text[0..text.len() - "↩︎".len()]) }
         if started { out.push("\n\n") }
         started = true
@@ -1032,7 +1097,7 @@ priv fn Dom.md_table(mut d: Dom, n: u32, code: bool, trim: bool) -> str fails { 
     k = d.first(n)
     while k != NONE && d.html_tag(k) != T_CAPTION { k = d.next(k) }
     if k != NONE {
-        caption = own(js_trim(d.md_turndown(d.kids(k))?))
+        caption = own(js_trim(d.md_again(k)?))
         if !caption.is_empty() { caption.push("\n\n") }
     }
     let single = cells.is_empty() || direct.len() == 1 || !direct.contains(d.parent(cells[0]))
@@ -1053,7 +1118,7 @@ priv fn Dom.md_table(mut d: Dom, n: u32, code: bool, trim: bool) -> str fails { 
     let texts: Vec<Vec<str>> = []
     for r in rows {
         let line: Vec<str> = []
-        for c in d.kid_els(r) { if TABLE_CELLS.has(d.tag(c)) { line.push(md_cell(d.md_turndown(d.kids(c))?)) } }
+        for c in d.kid_els(r) { if TABLE_CELLS.has(d.tag(c)) { line.push(md_cell(d.md_again(c)?)) } }
         columns = std.num.max(columns, line.len())
         texts.push(line)
     }

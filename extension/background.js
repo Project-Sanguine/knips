@@ -1,5 +1,6 @@
-import { alone } from './obsidian.js';
-import { IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, isPlaylist, needsSetup, undo, watch, way } from './common.js';
+import { alone, copy, download } from './obsidian.js';
+import { safeName } from './folder.js';
+import { IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, save, undo, watch, way } from './common.js';
 
 const RED = '#c00000';
 const INK = '#0e0e0e';
@@ -65,7 +66,7 @@ async function takeBack(tab, { paths, into, made }) {
 		}
 	}
 	const what = [
-		moved.length && `Moved to the trash: ${paths.length > 1 ? count(moved.length, 'note') : moved[0]}`,
+		moved.length && `${alone() ? 'Deleted' : 'Moved to the trash'}: ${paths.length > 1 ? count(moved.length, 'note') : moved[0]}`,
 		gone.length && (paths.length > 1 ? `Not found: ${gone.length}` : gone[0]),
 	].filter(Boolean).join('. ');
 	if (left.length) {
@@ -88,7 +89,7 @@ async function store(tab, again) {
 		show(tab.id, 'OK', `Handed to Obsidian: ${note.message}`);
 		return offer(tab, {}, `Last saved: ${note.message}`);
 	}
-	const what = `${note.message}\n${way(note)}`;
+	const what = alone() ? note.message : `${note.message}\n${way(note)}`;
 	// Red also with an OK: the note is fine, but the host needs a look.
 	show(tab.id, 'OK', `Saved: ${what}\nClick again to undo.`, note.broken ? RED : INK);
 	offer(tab, { undo: { paths: [note.path] } }, `Last saved: ${what}`);
@@ -133,29 +134,73 @@ async function showInterrupted() {
 	}
 }
 
-async function click(tab) {
-	const last = open.get(tab.id);
-	if (running.has(tab.id) || (last && Date.now() - last.since < DOUBLE)) return; // A double click must not count twice.
+/** Does one thing with a tab, and nothing else there meanwhile. `failed` starts the message if it goes wrong. */
+async function act(tab, failed, work) {
 	running.add(tab.id);
 	close(tab.id);
-	// On another page the click means that page.
-	const next = last?.url === tab.url ? last : undefined;
-	try {
-		if (next?.undo) await takeBack(tab, next.undo);
-		else if (isPlaylist(tab.url)) await storePlaylist(tab);
-		else await store(tab, next?.again);
-	} catch (error) {
-		show(tab.id, '!', `${next?.undo ? 'Not undone' : 'Not saved'}: ${explain(error)}`, RED);
+	try { await work(); } catch (error) {
+		show(tab.id, '!', `${failed}: ${explain(error)}`, RED);
 		if (needsSetup(error)) chrome.runtime.openOptionsPage();
 	} finally {
 		running.delete(tab.id);
 	}
 }
 
+async function click(tab) {
+	const last = open.get(tab.id);
+	if (running.has(tab.id) || (last && Date.now() - last.since < DOUBLE)) return; // A double click must not count twice.
+	// On another page the click means that page.
+	const next = last?.url === tab.url ? last : undefined;
+	await act(tab, next?.undo ? 'Not undone' : 'Not saved', async () => {
+		if (next?.undo) await takeBack(tab, next.undo);
+		else if (isPlaylist(tab.url)) await storePlaylist(tab);
+		else await store(tab, next?.again);
+	});
+}
+
+/** What the menu can do with a note without saving it: the entry, what happened, and what runs in the page for it. */
+const WAYS = {
+	copy: { entry: 'Copy to clipboard', done: 'Copied', failed: 'Not copied', script: ({ text }) => ({ func: copy, args: [text] }) },
+	download: { entry: 'Download as file', done: 'Handed to the downloads of the browser', failed: 'Not downloaded', script: ({ title = '', text }) => ({ func: download, args: [`${safeName(title)}.md`, text] }) },
+};
+
+async function handOut(tab, { done, failed, script }, { frameId, selectionText }) {
+	// Pages of the browser have no tab here, or one without a number.
+	if (!(tab?.id >= 0) || running.has(tab.id)) return;
+	// Before anything is touched: the run of a playlist can be taken back for a while.
+	if (isPlaylist(tab.url)) return show(tab.id, '!', `${failed}: This page is a playlist. Open one of its videos.${open.get(tab.id)?.undo ? '\nClick to undo what was saved.' : ''}`, RED);
+	await act(tab, failed, async () => {
+		show(tab.id, '…', 'knips is reading the page …');
+		// Without this it would be the whole page, although the menu was opened on some text.
+		if (selectionText?.trim() && (frameId || await inPage(tab.id, { func: () => getSelection()?.isCollapsed ?? true }))) throw new Error('knips cannot read text that is selected in a field or in an embedded page.');
+		const note = await extract(tab.id);
+		if (!await inPage(tab.id, script(note))) throw new Error('This page or the browser does not allow it. In the preview of knips it works.');
+		show(tab.id, 'OK', `${done}: ${note.title || 'Untitled'}`, note.broken ? RED : INK);
+		offer(tab, {}, '');
+	});
+}
+
+/**
+ * The browser offers lasting access to a folder only if it is asked again after the last page of knips was closed, and
+ * while no script of knips holds the folder. So the options page goes away and comes back, and nothing is read here.
+ */
+async function comeBack({ id, index, windowId }, search) {
+	// A new tab, because the browser keeps the old page alive for the back button. And without any tab the window closes.
+	const { id: next } = await chrome.tabs.create({ url: 'about:blank', index, windowId });
+	await chrome.tabs.remove(id);
+	await new Promise((resolve) => { setTimeout(resolve, 300); });
+	await chrome.tabs.update(next, { url: `options.html${search}` });
+}
+
 chrome.action.onClicked.addListener(click);
 // A playlist has no preview, so the popup hands it over.
-chrome.runtime.onMessage.addListener(({ playlist }, { url }) => {
+chrome.runtime.onMessage.addListener(({ playlist, write, reopen }, { url, tab }, answer) => {
 	if (playlist && url === chrome.runtime.getURL('popup.html')) click(playlist);
+	if (write && url === chrome.runtime.getURL('popup.html')) {
+		save(write.tabId, write.note).then(answer, ({ message, setup }) => answer({ error: { message, setup } }));
+		return true; // The answer comes later.
+	}
+	if (reopen && tab && url.startsWith(chrome.runtime.getURL('options.html'))) comeBack(tab, new URL(url).search).catch(() => {}); // The user closed it.
 });
 showInterrupted();
 
@@ -163,21 +208,26 @@ showInterrupted();
 // instead of firing onClicked.
 const MENU = 'preview';
 const IMPORT = 'import';
+const PREVIEW = 'Preview and open in Obsidian';
 
 async function applyMode() {
-	const { preview = false } = await chrome.storage.local.get('preview');
+	const { preview = false, direct = false } = await chrome.storage.local.get(['preview', 'direct']);
 	await chrome.action.setPopup({ popup: preview ? 'popup.html' : '' });
 	// Right after the installation there is no menu yet.
-	await chrome.contextMenus.update(MENU, { checked: preview }).catch(() => {});
+	await chrome.contextMenus.update(MENU, { checked: preview, title: direct ? 'Preview before saving' : PREVIEW }).catch(() => {});
 }
+chrome.storage.onChanged.addListener(({ direct }) => { if (direct) applyMode(); });
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
+	// Not in the version for Firefox: it cannot write into a folder, so there is nothing to choose.
+	const chromium = chrome.runtime.getManifest().optional_host_permissions?.length;
 	if (reason === 'install' && !alone()) chrome.runtime.openOptionsPage();
+	else if (reason === 'install' && chromium) chrome.tabs.create({ url: 'options.html?first' });
 	chrome.contextMenus.removeAll(() => {
-		const title = 'Preview and open in Obsidian';
-		chrome.contextMenus.create({ id: MENU, type: 'checkbox', title, contexts: ['action'] }, applyMode);
+		chrome.contextMenus.create({ id: MENU, type: 'checkbox', title: PREVIEW, contexts: ['action'] }, applyMode);
 		// In the version for Firefox it would not work.
-		if (chrome.runtime.getManifest().optional_host_permissions?.length) chrome.contextMenus.create({ id: IMPORT, title: 'Save many links …', contexts: ['action'] });
+		if (chromium) chrome.contextMenus.create({ id: IMPORT, title: 'Save many links …', contexts: ['action'] });
+		for (const [id, { entry }] of Object.entries(WAYS)) chrome.contextMenus.create({ id, title: entry, contexts: ['action', 'page', 'selection'] });
 	});
 });
 // The popup setting does not survive a restart of the browser or the extension. The listener is only
@@ -185,7 +235,9 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 chrome.runtime.onStartup.addListener(() => {});
 applyMode();
 cleanUp();
-chrome.contextMenus.onClicked.addListener(async ({ menuItemId, checked }) => {
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+	const { menuItemId, checked } = info;
+	if (WAYS[menuItemId]) return handOut(tab, WAYS[menuItemId], info);
 	if (menuItemId === IMPORT) return chrome.tabs.create({ url: 'import.html' });
 	await chrome.storage.local.set({ preview: checked });
 	await applyMode();

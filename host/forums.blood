@@ -146,7 +146,7 @@ const R_GH_ISSUE: Rx = rx(r"\/issues\/\d+")
 const R_GH_PULL: Rx = rx(r"\/pull\/\d+")
 const R_GH_REPO: Rx = rx(r"github\.com\/([^\/]+)\/([^\/]+)")
 const R_GH_USER: Rx = rx(r"github\.com\/([^\/\?#]+)")
-const R_GH_LANGUAGE: Rx = rx(r"highlight-source-(\w+)")
+const R_GH_LANGUAGE: Rx = rx(r"highlight-source-([\w+-]+)")
 
 fn Dom.github_story(mut d: Dom, page: Page) -> Option<Story> fails { Refuse } {
     let issue = R_GH_ISSUE.test(page.url)
@@ -210,7 +210,8 @@ priv fn Dom.github_body(mut d: Dom, n: u32) -> str {
         let box = d.parent_el(pre)
         if box == NONE { continue }
         let class = d.class(box)
-        let language = if R_GH_LANGUAGE.find(class) is .Some(f) { own(f.group(class, 1)) } else { "" }
+        let said = if R_GH_LANGUAGE.find(class) is .Some(f) { own(f.group(class, 1)) } else { "" }
+        let language = or(said_language(said), said)
         let code = d.new_code(or(d.attr(box, A_DATA_SNIPPET_CLIPBOARD_COPY_CONTENT), d.text_of(pre)), language)
         d.replace(box, code)
     }

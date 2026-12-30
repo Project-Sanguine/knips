@@ -30,6 +30,13 @@ test "markdown: tables" {
     assert md_of("<table class=\"x\"><tr><td colspan=\"2\" class=\"y\">a[</td></tr><tr><td>b</td><td>c</td></tr></table>")? == "<table><tbody><tr><td colspan=\"2\">a&#91;</td></tr><tr><td>b</td><td>c</td></tr></tbody></table>"
 }
 
+test "markdown: what is read a second time" {
+    let rest = "<colgroup><col><col></colgroup><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>"
+    assert md_of("<table><caption>p &lt; </caption>${rest}")?.contains("p \\<")
+    assert md_of("<p>Run <code>x<table><tr><td>a\n b</td><td>x</td></tr><tr><td>1</td><td>2</td></tr></table></code></p>")?.contains("| a b | x |")
+    assert md_of("<div id=\"footnotes\"><ol><li id=\"fn:1\">one</li><code>a   b</code></ol></div>")?.contains("a b")
+}
+
 test "markdown: cells inside an svg count too" {
     assert md_of("<table><tbody><tr><td><svg><g><td>x</td></g></svg></td></tr></tbody></table>")? == "| <svg><g><td>x</td></g></svg> |\n| --- |"
 }

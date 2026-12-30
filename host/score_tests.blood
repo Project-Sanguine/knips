@@ -1,0 +1,33 @@
+namespace knips
+
+test "one walk counts the same as one for each element" {
+    let d = parse("<html><head></head><body><div>one, two<p>th<b>ree</b> four</p><p></p></div>x<div><a href=\"/\">five <span>six<a>, 日本</a></span></a>seven<ul><li><img></li></ul></div><section><div>😀</div></section></body></html>") catch { Refuse { .. } => { assert false; return } }
+    let all: Vec<u32> = []
+    let k = d.step(0, 0)
+    while k != NONE {
+        if d.is_el(k) { all.push(k) }
+        k = d.step(0, k)
+    }
+    let w = d.weigh(all)
+    for i in 0..all.len() {
+        let text = d.text_of(all[i])
+        let (from, to) = w.spans[i]
+        assert w.text[from..to] == text
+        assert w.tallies[i].words == count_words(text)
+        assert w.tallies[i].len == js_len(text)
+        assert w.tallies[i].links == d.tagged(all[i], T_A).len()
+        assert w.tallies[i].paragraphs == d.tagged(all[i], T_P).len()
+    }
+    let links = d.tagged(0, T_A)
+    let inside = d.weigh(links)
+    // Around: only links inside the element count.
+    assert inside.tallies[0].len == 12
+    assert inside.tallies[0].link_len == 4
+    assert inside.tallies[1].link_len == 0
+}
+
+test "of two equal articles the first is the main content" {
+    let pictures = "<img src=\"a.jpg\"><img src=\"b.jpg\">"
+    let d = parse("<html><head></head><body><article class=\"my-content\" align=\"right\"><div>by John Smith wrote this nice page</div>$pictures</article><article><div>by Ann Lee 12 March 2024 <span id=\"fnr1\">ok</span></div>$pictures</article></body></html>") catch { Refuse { .. } => { assert false; return } }
+    assert d.find_main() == d.tagged(0, known("article"))[0]
+}

@@ -20,6 +20,11 @@ Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Lo
 
 *Linux host demo. The browser and cursor are illustrated. The timing, badge and saved note come from a real run.*
 
+One click and the page is a note in your vault. No second click. knips can only read the page you click on,
+not every website you visit. Only "Save many links" needs more, and the browser asks you first.
+
+If you want to highlight text or use Safari, the Obsidian Web Clipper is the better choice.
+
 ## What can Dr. Knips operate on?
 
 - **An article.** Keep the text, headings, links and code. Turn on [preview](#preview) to give it a quick edit first.
@@ -41,7 +46,8 @@ With the optional Linux host writing straight to disk, **43 ms**.
 | Encyclopedia article · 560 KB | 627 ms | 2,211 ms | 125 ms |
 | Wikipedia · 2 MB | 730 ms | 2,594 ms | 224 ms |
 
-**What survived the cut?** In a separate 30-page quality test, both knips and Obsidian Web Clipper kept every checked passage on 28 pages. Both missed some README images on GitHub and dropped useful “See also” sections.
+**What survived the cut?** The notes are at least as good as those of the Obsidian Web Clipper: knips follows the same rules and corrects some of
+their mistakes. In a separate 30-page quality test, knips kept every checked passage on 29 pages, Obsidian Web Clipper on 28.
 
 <details>
 <summary>How we measured it</summary>
@@ -55,6 +61,7 @@ For Web Clipper we automated the second click as soon as its window was ready. T
 The two Obsidian columns use the same destination. The Linux host skips the handoff to Obsidian, so its numbers include a different save path.
 
 The quality test used 16 saved pages and 14 purpose-built examples. Two came from the knips test suite, which may favour both clippers because they share extraction rules.
+knips was corrected with the help of these pages. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has all numbers, also for "Save directly" and other extensions.
 
 </details>
 
@@ -62,6 +69,8 @@ The quality test used 16 saved pages and 14 purpose-built examples. Two came fro
 
 **Have Obsidian?** Start with the extension. It sends notes to `Clippings` in your last used vault.
 The first time you clip, your browser asks to open Obsidian. You can [change the vault, folder and tags](#options-of-the-extension-alone).
+
+In Chrome and Edge knips can also [save directly](#save-directly) into a folder, without opening Obsidian.
 
 **Prefer plain files?** The optional [Linux host](#with-the-program-for-linux) writes Markdown to a folder of your choice, even without Obsidian.
 It also adds undo, duplicate detection, custom templates and per-site rules.
@@ -84,7 +93,7 @@ Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The optional 
 - knips is developed and tested in Chromium. The package for Linux was also installed once on a fresh Ubuntu 24.04 with Chrome.
 - Firefox: tests with Firefox 162 worked, with the button, the preview and 119 saved pages one after another. Firefox only
   keeps extensions that Mozilla has signed, and that has not happened yet.
-- Handing notes to Obsidian was tested on Linux with Obsidian 1.16.2, not yet on Windows and macOS.
+- Handing notes to Obsidian and saving directly were tested on Linux with Obsidian 1.16.2 and on Windows 11 in Chrome 159, not yet on macOS.
 - "Save many links" was tested in Chromium with 400 links to made-up websites, which took about four and a half
   minutes, and once with 25 links to real ones.
 - Browsers installed as Flatpak or Snap cannot start the program.
@@ -115,6 +124,7 @@ unpacked folder, download and unpack the release again for that. Your notes and 
 ## Use
 
 With the extension alone, **OK** means knips handed the note to Obsidian. A red **!** means something went wrong.
+If it [saves directly](#save-directly), there is also undo, which deletes the note.
 
 The Linux host gives you a few more options.
 
@@ -155,6 +165,20 @@ closes without saving.
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.png">
 <img src="docs/images/popup-light.png" width="484" alt="The preview with the name and the text of a note, and a button to save it.">
 </picture>
+
+Below the text you can enter another folder for this one note. It is inside your usual one, or with Obsidian in the vault. The arrow next to **Save** has more ways:
+
+- **Copy to clipboard** copies the text, and **Download as file** gives it to your browser as a Markdown file. Neither saves a note.
+- **Open in Obsidian** hands this one note to Obsidian. It is only there if knips [saves directly](#save-directly).
+
+### Copy or download
+
+Right-click the icon or the page, but not a link or a picture, and choose **Copy to clipboard** or **Download as file**. You get the same text that a
+click would save, with its properties, and nothing is saved in your vault. If text is selected, it is only that text. In
+the menu of the page both are under **knips**. The badge says **OK** here too, but there is nothing to undo.
+
+Text selected in an input field or an embedded frame cannot be copied this way, and some websites allow no downloads;
+knips says so. On a page without https the browser may ask first.
 
 ### Playlists on YouTube
 
@@ -200,6 +224,24 @@ Right-click the icon and open the options. There you choose the vault, the folde
 Without a vault the notes go to the one you used last, without a folder to the top of the vault. A link
 opens the vault, so you can see whether its name is right. "Save many links" takes only the tags from here.
 
+### Save directly
+
+In Chrome and Edge the options also let you choose what a click does:
+
+- **Save directly** writes the note into a folder you choose. Obsidian does not open and does not have to be installed.
+- **Open in Obsidian** hands the note to Obsidian. This is the setting at the start.
+
+For **Save directly** you choose the folder once. The browser asks whether knips may edit files there, and then a second
+time. Choose **Allow on every visit** the second time, or the access ends when you close the options. The browser does
+not accept some folders, such as the home folder or Documents itself; a folder inside Documents is fine.
+
+knips never overwrites a file there. If the name is taken, the new note is called "Title 1". If the access or the folder
+is gone, knips says so and opens the options, and the note is not saved. The preview has a button for that. The preview
+is called **Preview before saving** then and does not open the note in Obsidian.
+
+Firefox does not let extensions write into a folder. Brave does so only after you switch on
+`brave://flags/#file-system-access-api`.
+
 ## Settings and templates
 
 This is about the version with the program.
@@ -238,7 +280,7 @@ Blood is still in early pre-alpha. Keep a backup of your vault.
 
 ## Build from source
 
-You need Node 24.2 or newer, Blood 0.0.26, clang 16 or newer and, for the tests, Chromium.
+You need Node 24.2 or newer, Blood 0.0.28, clang 16 or newer, `wasm-ld` (part of LLVM) and, for the tests, Chromium.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the steps.
 
 ## Licence

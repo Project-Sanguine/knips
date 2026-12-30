@@ -10,16 +10,26 @@ priv fn meta_data(json: str) -> str { "<script type=\"application/ld+json\">$jso
 priv fn meta_refused(json: str) -> str { try { meta_facts(meta_data(json), "")?.meta.title } catch { Refuse { why } => why.clone(), std.json.Bad { .. } => "bad" } }
 
 test "titles lose the name of the site" {
-    assert meta_title("How to cook | Example", "example") == ("How to cook", "example")
-    assert meta_title("Example: x - Example - How to", "Example") == ("Example: x - Example", "How to")
-    assert meta_title(" Foo Bar -  How", " Foo Bar ") == ("How", " Foo Bar ")
-    assert meta_title("CORS - HTTP | MDN", "MDN Web Docs") == ("CORS", "MDN Web Docs")
-    assert meta_title("MDN - HTTP - All about cookies in here", "MDN Web Docs") == ("All about cookies in here", "MDN Web Docs")
-    assert meta_title("A longer title here · Site", "") == ("A longer title here", "Site")
-    assert meta_title("Site / A longer title here", "") == ("A longer title here", "Site")
-    assert meta_title("A longer title - The Big Site", "") == ("A longer title - The Big Site", "")
-    assert meta_title("Same | Name", "same | name") == ("Same | Name", "")
-    assert meta_title("ΝΕΑ | ΟΔΟΣ ΤΩΡΑ", "Οδος τωρα") == ("ΝΕΑ", "Οδος τωρα")
+    assert meta_title("How to cook | Example", "example", "example.org", []) == ("How to cook", "example")
+    assert meta_title("Example: x - Example - How to", "Example", "example.org", []) == ("Example: x - Example - How to", "")
+    assert meta_title(" Foo Bar -  How", " Foo Bar ", "example.org", []) == ("How", " Foo Bar ")
+    assert meta_title("CORS - HTTP | MDN", "MDN Web Docs", "example.org", []) == ("CORS", "MDN Web Docs")
+    assert meta_title("MDN - HTTP - All about cookies in here", "MDN Web Docs", "example.org", []) == ("All about cookies in here", "MDN Web Docs")
+    assert meta_title("A longer title here · Site", "", "example.org", []) == ("A longer title here", "Site")
+    assert meta_title("Site / A longer title here", "", "example.org", []) == ("A longer title here", "Site")
+    assert meta_title("A longer title - The Big Site", "", "example.org", []) == ("A longer title - The Big Site", "")
+    assert meta_title("The long road to peace – a history", "", "example.org", []) == ("The long road to peace – a history", "")
+    assert meta_title("Why we walk at night - Part two", "", "", []) == ("Why we walk at night - Part two", "")
+    assert meta_title("Why we walk at night - The Verge", "", "theverge.com", []) == ("Why we walk at night", "The Verge")
+    assert meta_title("Why we walk at night - Der Spiegel", "", "spiegel.de", []) == ("Why we walk at night", "Der Spiegel")
+    assert meta_title("Why we walk at night - Example Daily", "", "news.test", ["why we walk at night"]) == ("Why we walk at night", "Example Daily")
+    assert meta_title("Why we walk at night - Part two", "", "news.test", ["why we walk at night - part two"]) == ("Why we walk at night - Part two", "")
+    // What the page calls itself elsewhere may be longer or shorter, only the end counts.
+    assert meta_title("Vec in std::vec - Rust", "", "doc.rust-lang.org", ["struct vec"]) == ("Vec in std::vec", "Rust")
+    assert meta_title("Why we walk at night - Example Daily", "", "news.test", ["example daily", "why we walk at night"]) == ("Why we walk at night", "Example Daily")
+    assert meta_title("My trip — photo blog", "", "blog.example.org", []) == ("My trip — photo blog", "")
+    assert meta_title("Same | Name", "same | name", "example.org", []) == ("Same | Name", "")
+    assert meta_title("ΝΕΑ | ΟΔΟΣ ΤΩΡΑ", "Οδος τωρα", "example.org", []) == ("ΝΕΑ", "Οδος τωρα")
 }
 
 test "placeholders and dates" {

@@ -19,6 +19,38 @@ test "selectors find the same elements as a browser" {
     assert names_of(d, Q3) == ""
 }
 
+/// The same as names_of, but it asks every element one by one.
+fn slow_names_of(d: Dom, q: Query) -> str {
+    let s: str = ""
+    let k = d.step(0, 0)
+    while k != NONE {
+        if d.is_el(k) && d.matches(k, q) { s.push(d.attr(k, A_ID)); s.push(" ") }
+        k = d.step(0, k)
+    }
+    s
+}
+
+test "long pages find the same, also what was changed after reading them" {
+    // More than FEW nodes come first, only then the query is looked at before the elements.
+    let body: str = ""
+    for i in 0..FEW { body.push("<u>x</u>") }
+    body.push("<div id=\"1\"><p id=\"2\" class=\"a\">x</p><i id=\"3\"></i></div><span class=\"b a\" id=\"4\"><u><i id=\"5\"></i></u></span><a id=\"6\" href=\"XY\" rel=\"nofollow Author\"></a><h1></h1><p id=\"7\" class=\"my-side-bar\"><b id=\"8\"></b></p><s id=\"9\"></s>")
+    let d = page(body)?
+    assert names_of(d, Q1) == "2 5 6 "
+    for q in [Q1, Q2, Q3, Q4, Q5] { assert names_of(d, q) == slow_names_of(d, q) }
+    let late = query(".late, [title=\"new\"], em")
+    assert names_of(d, late) == ""
+    let last = d.all(0, query("s"))[0]
+    d.set_attr(last, A_CLASS, "late")
+    assert names_of(d, late) == "9 "
+    d.set_attr(last, A_CLASS, "")
+    d.set_attr(last, A_TITLE, "new")
+    assert names_of(d, late) == "9 "
+    d.set_attr(last, A_TITLE, "")
+    d.retag(last, known("em"), true)
+    assert names_of(d, late) == "9 "
+}
+
 test "siblings and attribute words" {
     let d = page("<div id=\"1\"><h1></h1><p id=\"2\"></p><i id=\"3\"></i></div><input id=\"4\" type=\"TEXT\"><p id=\"5\" class=\"my-side-bar\"></p><a id=\"6\" rel=\"nofollow Author\"></a>")?
     assert names_of(d, Q3) == "1 "

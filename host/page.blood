@@ -21,7 +21,7 @@ pub struct Page {
     pub url: str
     pub base: str
     pub title: str
-    pub html: str
+    pub html: str = ""
     /// How many elements the browser counts, to notice when this program reads the page differently.
     pub count: u64
     /// Width and height on screen of every img and svg in document order; 0 if unknown.

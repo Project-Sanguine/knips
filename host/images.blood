@@ -614,12 +614,19 @@ priv fn full_url(url: str, base: str) -> str {
     try { std.url.resolve(base, s)?.href() } catch { std.Malformed => if s.is_empty() { own(url) } else { s } }
 }
 
-/// Makes every address complete, seen from the page's own.
-fn Dom.full_urls(mut d: Dom, main: u32, base: str) {
+priv fn full_part(part: str, page: str) -> str { try { std.url.resolve(page, part)?.href() } catch { std.Malformed => own(part) } }
+
+/// Makes every address complete. `base` is where the page looks for its files, `page` its own address. Of the links to a
+/// part of the page only those of footnotes stay short, because markdown.blood knows them by that. Drawings need theirs
+/// short too. tools/bundle.mjs corrects Defuddle the same way.
+fn Dom.full_urls(mut d: Dom, main: u32, base: str, page: str) {
     for (q, a) in [(Q_HREF, A_HREF), (Q_SRC, A_SRC)] {
         for n in d.all(main, q) {
             let v = own(d.attr(n, a))
-            if !v.is_empty() { d.set_attr(n, a, full_url(v, base)) }
+            if v.is_empty() { continue }
+            let s = full_url(v, base)
+            let part = s.len() > 1 && s.starts_with("#") && !s.starts_with("#fn:") && !s.starts_with("#fnref")
+            d.set_attr(n, a, if part && d.tag(n) == T_A { full_part(s, page) } else { s })
         }
     }
     for n in d.all(main, Q_SRCSET) {

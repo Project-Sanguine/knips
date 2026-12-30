@@ -3,12 +3,14 @@ import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { browser } from './browser.js';
 
-let known, sent, fails;
+let known, sent, fails, untitled;
+const given = [];
 globalThis.chrome = browser({
-	run: () => ({ v: 1 }),
+	run: (file, args) => { if (args) given.push(args); return { v: 1 }; },
 	// Left behind by a script that the browser stopped.
 	session: { 77: { done: 2, total: 9 }, import: [5, 6] },
 	host: (message) => {
+		if (message.save === false) return [fails ?? { ok: false, message: 'T.md', known: '/x/T.md', title: untitled ? undefined : 'T: 1', text: 'the text' }];
 		sent.push(message.undo ? 'undo' : message.again ? 'again' : 'save');
 		if (fails) return fails;
 		if (message.undo) return [{ ok: true, message: 'T.md' }];
@@ -126,4 +128,41 @@ test('the menu opens the import page and leaves the preview as it is', async () 
 	await chrome.contextMenus.onClicked.fire({ menuItemId: 'preview', checked: false });
 	assert.equal(badge.popup, '');
 	assert.equal(opened.length, 1);
+});
+
+test('the entries are in the menus of the icon and of the page', async () => {
+	await chrome.runtime.onInstalled.fire({ reason: 'update' });
+	const where = Object.fromEntries(chrome.entries.map((it) => [it.id, it.contexts.join()]));
+	assert.deepEqual(where, { preview: 'action', copy: 'action,page,selection', download: 'action,page,selection' });
+});
+
+test('the menu copies and downloads without saving, also what is saved already', async () => {
+	const menu = (menuItemId, tab) => chrome.contextMenus.onClicked.fire({ menuItemId }, tab);
+	const tab = { id, url: 'https://a.com/1' };
+	await click();
+	await menu('copy', tab);
+	assert.equal(badge.text, 'OK');
+	assert.equal(badge.title, 'Copied: T: 1');
+	await menu('download', tab);
+	assert.match(badge.title, /downloads of the browser: T: 1/);
+	assert.deepEqual(given.splice(0), [['the text'], ['T 1.md', 'the text']]);
+	mock.timers.tick(1000);
+	await click();
+	assert.deepEqual(sent, ['save', 'save'], 'the click after it takes nothing back');
+	const last = badge.title;
+	await menu('copy', { id, url: 'https://www.youtube.com/playlist?list=x' });
+	assert.match(badge.title, /^Not copied: This page is a playlist.*\nClick to undo/);
+	assert.match(last, /Click again to undo/);
+	mock.timers.tick(1000);
+	await click();
+	assert.equal(sent.at(-1), 'undo', 'the offer is still there');
+	await chrome.contextMenus.onClicked.fire({ menuItemId: 'copy', selectionText: 'some', frameId: 3 }, tab);
+	assert.match(badge.title, /^Not copied: knips cannot read text/);
+	untitled = true;
+	await menu('download', tab);
+	assert.deepEqual(given.splice(0), [['Untitled.md', 'the text']]);
+	untitled = false;
+	await menu('copy', undefined);
+	await menu('copy', { id: -1 });
+	assert.deepEqual(given, []);
 });

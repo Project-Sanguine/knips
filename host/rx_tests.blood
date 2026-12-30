@@ -57,3 +57,33 @@ test "U+2028 and U+2029 end a line too" {
     assert !R_SEPARATORS.test("a\u{2027}b")
     assert !R_NO_LINES.test("a\u{2028}b\u{2029}c")
 }
+
+const R_NAME: Rx = rx(r"\b(?:by|author:)\s+[A-Za-z\s]+\b", "i")
+
+test "a part of a text gives the same as the part alone" {
+    let s = "x3 Jan 20245 by  Ann, Jan 3, 2024é author: \u{a0}Ü by Jo\u{a0}7 mar 2024by a"
+    for r in [R_DATE.places(s), R_NAME.places(s)] { assert !r.is_empty() }
+    let dates = R_DATE.places(s)
+    let names = R_NAME.places(s)
+    for from in 0..=s.len() {
+        for to in from..=s.len() {
+            if !s.is_char_boundary(from) || !s.is_char_boundary(to) { continue }
+            let part = own(s[from..to])
+            assert R_DATE.test_part(s, from, to, mut dates) == R_DATE.test(part)
+            assert R_NAME.test_part(s, from, to, mut names) == R_NAME.test(part)
+        }
+    }
+}
+
+const R_SHORT: Rx = rx(r"a|bc|d(?:e|f$)|g[^h]i|jé€|k.?l|m\s+n")
+
+test "the look at three bytes leaves out no match" {
+    for s in ["a", "bc", "de", "df", "g€i", "gxi", "jé€", "kl", "kél", "k-l", "m n", "m\u{a0}n", "m \u{2003}n"] {
+        assert hit(R_SHORT, s) == s
+        assert hit(R_SHORT, "é ${s}") == s
+    }
+    for s in ["b", "bd", "d", "dg", "dfx", "ghi", "g", "gx", "jé", "je€", "k", "k--l", "m", "mn", "m x"] {
+        assert hit(R_SHORT, s) == "-"
+        assert hit(R_SHORT, "é ${s}") == "-"
+    }
+}

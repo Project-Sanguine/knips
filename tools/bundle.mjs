@@ -6,6 +6,9 @@ import path from 'node:path';
 export const root = path.resolve(import.meta.dirname, '..');
 export const target = path.join(root, 'extension/clip.js');
 
+/** Names of languages that Defuddle lacks, as in host/code.blood. */
+const LANGUAGES_SAID = '" css diff fish go hcl http ini json5 jsonc less protobuf r sass scss svelte vim vue zsh console python3:python pycon:python pycon3:python ipython:python ipython3:python c++:cpp batchfile:batch viml:vim gfm:markdown html-basic:html css-scss:scss css-less:less json-comments:jsonc ".split(" ")';
+
 /** Corrections to files of Defuddle: [file, text, how often it is there, new text]. The host has the same ones. */
 const CORRECTIONS = [
 	// Coloured pieces of code (class "token") are no title bar and no whole line if they are called header or line.
@@ -15,6 +18,21 @@ const CORRECTIONS = [
 	['markdown', String.raw`/<(?=\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))/g`, 1, String.raw`/<(?=[!?]|\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>))/g`],
 	// A line break in a heading must not glue two words together.
 	['index', 'r.matches("math")||r.matches(o)?e.appendChild(r):a(r,e)', 1, 'r.matches("math")||r.matches(o)?e.appendChild(r):r.matches("br")?e.append(" "):a(r,e)'],
+	// "See also" and "Further reading" are part of the article in encyclopedias and documentation.
+	['index', '|further reading|see also|', 1, '|'],
+	// U+200D joins emoji and the letters of some scripts; in those of India it also changes the last one of a word.
+	['index', String.raw`.replace(/[\u200B\u200D\u200E\u200F\uFEFF]+/g,"")`, 1, String.raw`.replace(/[\u200B\u200E\u200F\uFEFF]|(?<![^\x00-\xA0\u200B-\u200F\uFEFF])\u200D|(?<![\u0900-\u0DFF])\u200D(?![^\x00-\xA0\u200B-\u200F\uFEFF])/g,"")`],
+	// How GitHub, Sphinx (the documentation of Python) and Sandpack (that of React) name a language, and names that Defuddle lacks.
+	['index', 'for(const t of n)if(i.has(t.toLowerCase()))return t.toLowerCase();return""', 1, String.raw`for(const t of n){const e=/^(?:highlight-source|highlight-text|highlight|language|lang|sp)-([\w+-]+)$/.exec(t.toLowerCase())?.[1];if(!e)continue;const r=${LANGUAGES_SAID}.find((t=>t.split(":")[0]===e));if(r)return r.split(":").at(-1);if(i.has(e))return e}for(const t of n)if(i.has(t.toLowerCase()))return t.toLowerCase();return""`],
+	['index', String.raw`r=e.className.match(/highlight-source-(\w+)/),n=(null==r?void 0:r[1])||""`, 1, String.raw`r=e.className.match(/highlight-source-([\w+-]+)/)?.[1]??"",n=${LANGUAGES_SAID}.find((t=>t.split(":")[0]===r))?.split(":").at(-1)??r`],
+	// A link within the page needs the address of the page in a note. Those of footnotes are known by their short form, and drawings need theirs.
+	['index', 'const e=t.getAttribute("href");e&&t.setAttribute("href",o(e))', 1, 'let e=t.getAttribute("href");e&&(e=o(e),/^#(?!fn:|fnref|$)/.test(e)&&/^a$/i.test(t.tagName)&&(e=new URL(e,this.options.url||this.doc.URL).href),t.setAttribute("href",e))'],
+	// After a dash a title may go on, so only the name in the address, or what the headings do not end with, counts as the name of the site.
+	['index', 'this.cleanTitle(this.getBestTitle(t,e,r,s,l),l)', 1, 'this.cleanTitle(this.getBestTitle(t,e,r,s,l),l,s,Array.from(t.querySelectorAll("h1"),(t=>this.joined(t.textContent))).filter(Boolean))'],
+	['index', 'static cleanTitle(t,e){', 1, String.raw`static joined(t){return t.replace(/\s+/g," ").toLowerCase().replace(/\s*[#¶§]\s*$/,"").trim()}static namesHost(t,e){const r=t=>t.toLowerCase().replace(/[^a-z0-9]/g,""),n=r(t),o=e.split(".").map(r),i=o.at(-2)??"";return!!n&&(o.includes(n)||i.length>3&&n.includes(i))}static cleanTitle(t,e,k,h){`],
+	['index', 'return i||{title:t.trim(),detectedSiteName:""}', 1, 'return i&&(this.namesHost(i.detectedSiteName,k)||h.length&&!h.some((t=>(e=>t.length>e.length&&t.endsWith(e))(this.joined(i.detectedSiteName)))))?i:{title:t.trim(),detectedSiteName:""}'],
+	// The caption of a figure and the frame around its first picture are no clutter, whatever they link to.
+	['index', 'if(v.isLikelyContent(t))return;', 1, 'if((e=>e&&(t.closest("figcaption")||t.contains(e.querySelector("img"))))(t.closest("figure")))return;if(v.isLikelyContent(t))return;'],
 ];
 
 const correct = {

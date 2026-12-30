@@ -1,0 +1,141 @@
+{"about":"network","options":{"name":"","program":"chromium","headless":false,"seed":"1"},"date":"2026-12-30T02:03:27.888Z","commit":"710920e6182b2c2da2b0744de0afd49d5f66aca1","changed":[],"processor":"Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz","threads":8,"memory":31975,"governor":"powersave","preference":"performance","model":"Precision Tower 3620","system":"Arch Linux based","kernel":"7.3.11-zen1-2-zen","node":"v26.15.1","files":"btrfs","load":[1.99,4.42,5.01]}
+{"who":"none","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"none","state":"start","done":true}
+{"who":"none","state":"idle","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"none","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"none","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"none","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"none","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"none","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"none","state":"idle","done":true}
+{"who":"none","state":"click blog","done":true}
+{"who":"none","state":"click news","done":true}
+{"who":"knips-program","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"knips-program","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"knips-program","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-program","state":"start","done":true}
+{"who":"knips-program","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-program","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-program","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-program","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-program","state":"idle","done":true}
+{"who":"knips-program","state":"click blog","done":true}
+{"who":"knips-program","state":"click news","done":true}
+{"who":"knips-store","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"knips-store","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"knips-store","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-store","state":"start","done":true}
+{"who":"knips-store","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-store","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-store","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-store","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"knips-store","state":"idle","done":true}
+{"who":"knips-store","state":"click blog","done":true}
+{"who":"knips-store","state":"click news","done":true}
+{"who":"owc-file","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"owc-file","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"owc-file","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"owc-file","state":"start","done":true}
+{"who":"owc-file","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"owc-file","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"owc-file","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"owc-file","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"owc-file","state":"idle","done":true}
+{"who":"owc-file","state":"click blog","method":"GET","url":"https://blog.example.org/img/bridge.jpg","agent":"image","origin":"https://blog.example.org/bridge"}
+{"who":"owc-file","state":"click blog","done":true}
+{"who":"owc-file","state":"click news","method":"GET","url":"https://news.example.org/p9.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"owc-file","state":"click news","method":"GET","url":"https://news.example.org/p34.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"owc-file","state":"click news","method":"GET","url":"https://news.example.org/p59.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"owc-file","state":"click news","method":"GET","url":"https://news.example.org/p84.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"owc-file","state":"click news","done":true}
+{"who":"marksnip","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"marksnip","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"marksnip","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"marksnip","state":"start","done":true}
+{"who":"marksnip","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"marksnip","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"marksnip","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"marksnip","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"marksnip","state":"idle","done":true}
+{"who":"marksnip","state":"click blog","method":"GET","url":"https://blog.example.org/img/bridge.jpg","agent":"image","origin":"https://blog.example.org/bridge"}
+{"who":"marksnip","state":"click blog","done":true}
+{"who":"marksnip","state":"click news","method":"GET","url":"https://news.example.org/p9.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"marksnip","state":"click news","method":"GET","url":"https://news.example.org/t.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"marksnip","state":"click news","method":"GET","url":"https://news.example.org/p34.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"marksnip","state":"click news","done":true}
+{"who":"mwc","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"mwc","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mwc","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"mwc","state":"start","done":true}
+{"who":"mwc","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mwc","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mwc","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mwc","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mwc","state":"idle","done":true}
+{"who":"mwc","state":"click blog","done":true}
+{"who":"mwc","state":"click news","done":true}
+{"who":"mdthispage","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"mdthispage","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"mdthispage","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mdthispage","state":"start","done":true}
+{"who":"mdthispage","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mdthispage","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mdthispage","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mdthispage","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"mdthispage","state":"idle","done":true}
+{"who":"mdthispage","state":"click blog","method":"GET","url":"https://blog.example.org/img/bridge.jpg","agent":"image","origin":"https://blog.example.org/bridge"}
+{"who":"mdthispage","state":"click blog","done":true}
+{"who":"mdthispage","state":"click news","method":"GET","url":"https://news.example.org/p9.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"mdthispage","state":"click news","method":"GET","url":"https://news.example.org/p34.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"mdthispage","state":"click news","method":"GET","url":"https://news.example.org/p59.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"mdthispage","state":"click news","method":"GET","url":"https://news.example.org/p84.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"mdthispage","state":"click news","done":true}
+{"who":"llmfeeder","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"llmfeeder","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"llmfeeder","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"llmfeeder","state":"start","done":true}
+{"who":"llmfeeder","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"llmfeeder","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"llmfeeder","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"llmfeeder","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"llmfeeder","state":"idle","done":true}
+{"who":"llmfeeder","state":"click blog","method":"GET","url":"https://blog.example.org/img/bridge.jpg","agent":"image","origin":"https://blog.example.org/bridge"}
+{"who":"llmfeeder","state":"click blog","done":true}
+{"who":"llmfeeder","state":"click news","method":"GET","url":"https://news.example.org/p9.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"llmfeeder","state":"click news","method":"GET","url":"https://news.example.org/p34.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"llmfeeder","state":"click news","method":"GET","url":"https://news.example.org/p59.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"llmfeeder","state":"click news","method":"GET","url":"https://news.example.org/p84.jpg","agent":"image","origin":"https://news.example.org/world/the-bridge"}
+{"who":"llmfeeder","state":"click news","done":true}
+{"who":"cpdown","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"cpdown","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"cpdown","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"cpdown","state":"start","done":true}
+{"who":"cpdown","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"cpdown","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"cpdown","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"cpdown","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"cpdown","state":"idle","done":true}
+{"who":"cpdown","state":"click blog","done":true}
+{"who":"cpdown","state":"click news","done":true}
+{"who":"singlefile","state":"start","method":"GET","url":"http://clients2.google.com/","agent":"","origin":""}
+{"who":"singlefile","state":"start","method":"GET","url":"https://www.google.com/","agent":"empty","origin":""}
+{"who":"singlefile","state":"start","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"singlefile","state":"start","done":true}
+{"who":"singlefile","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"singlefile","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"singlefile","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"singlefile","state":"idle","method":"POST","url":"https://accounts.google.com/","agent":"empty","origin":"https://www.google.com"}
+{"who":"singlefile","state":"idle","done":true}
+{"who":"singlefile","state":"click blog","method":"GET","url":"https://blog.example.org/favicon.ico","agent":"empty","origin":"https://blog.example.org/bridge"}
+{"who":"singlefile","state":"click blog","method":"GET","url":"https://blog.example.org/img/bridge.jpg","agent":"empty","origin":"https://blog.example.org/bridge"}
+{"who":"singlefile","state":"click blog","method":"POST","url":"https://sb-ssl.google.com/","agent":"empty","origin":""}
+{"who":"singlefile","state":"click blog","done":true}
+{"who":"singlefile","state":"click news","method":"GET","url":"https://news.example.org/favicon.ico","agent":"empty","origin":"https://news.example.org/world/the-bridge"}
+{"who":"singlefile","state":"click news","method":"GET","url":"https://news.example.org/p9.jpg","agent":"empty","origin":"https://news.example.org/world/the-bridge"}
+{"who":"singlefile","state":"click news","method":"GET","url":"https://news.example.org/t.jpg","agent":"empty","origin":"https://news.example.org/world/the-bridge"}
+{"who":"singlefile","state":"click news","method":"GET","url":"https://news.example.org/p34.jpg","agent":"empty","origin":"https://news.example.org/world/the-bridge"}
+{"who":"singlefile","state":"click news","method":"GET","url":"https://news.example.org/p59.jpg","agent":"empty","origin":"https://news.example.org/world/the-bridge"}
+{"who":"singlefile","state":"click news","method":"GET","url":"https://news.example.org/p84.jpg","agent":"empty","origin":"https://news.example.org/world/the-bridge"}
+{"who":"singlefile","state":"click news","method":"POST","url":"https://sb-ssl.google.com/","agent":"empty","origin":""}
+{"who":"singlefile","state":"click news","done":true}
+{"about":"end","seconds":696.687,"busy":0.179}

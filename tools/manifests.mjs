@@ -1,4 +1,5 @@
-// Writes the manifests for the stores: node tools/manifests.mjs FOLDER
+// Writes the manifests for the stores: node tools/manifests.mjs FOLDER [release]
+// Without "release" the name says that it is for trying things out, so that it is not mistaken for the real one.
 // Everything else in the extension is the same for all browsers.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import path from 'node:path';
 export function manifestFor(browser, { key, ...all }) {
 	const manifest = {
 		...all,
-		permissions: [...all.permissions.filter((name) => name !== 'nativeMessaging'), 'clipboardWrite'],
+		permissions: all.permissions.filter((name) => name !== 'nativeMessaging'),
 		options_ui: { page: 'options.html', open_in_tab: true },
 		// Allows reader.wasm.
 		content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
@@ -35,6 +36,8 @@ export function manifestFor(browser, { key, ...all }) {
 if (import.meta.main) {
 	for (const browser of ['chrome', 'firefox']) {
 		const file = path.join(process.argv[2], browser, 'manifest.json');
-		fs.writeFileSync(file, `${JSON.stringify(manifestFor(browser, JSON.parse(fs.readFileSync(file))), null, '\t')}\n`);
+		const manifest = manifestFor(browser, JSON.parse(fs.readFileSync(file)));
+		if (process.argv[3] !== 'release') manifest.name += ' (store test)';
+		fs.writeFileSync(file, `${JSON.stringify(manifest, null, '\t')}\n`);
 	}
 }

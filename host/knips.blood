@@ -295,7 +295,7 @@ extern service Timer {
 /// takes hours. Less than the extension waits, so that nothing is saved after it has given up.
 const MAX_SECONDS: u32 = 20
 
-priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, Timer } fails { Failure, std.sys.IoError } {
+priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks, Timer } fails { Failure, std.sys.IoError } {
     let m = read_message()?
     // The extension reads the number in the reply and tells the user what to update.
     if m.v > PROTOCOL { fail Failure { message: "The host program is too old for this extension" } }
@@ -347,7 +347,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Cloc
         return try { std.sys.Stdio.write_out(std.bytes.of_str(text))?; 0 } catch { std.sys.IoError { .. } => 1 }
     }
     let reply = try {
-        provide { Timer } { run()? }
+        provide { Timer, std.tasks.PoolTasks } { run()? }
     } catch {
         Failure { message, slow } => failed(message, slow)
         std.sys.IoError { kind, .. } => failed("Read error: $kind", true)

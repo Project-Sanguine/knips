@@ -1,5 +1,6 @@
 // Shared by the one-click path (background.js), the preview popup and the setup page.
 import { alone, handOver, toNote } from './obsidian.js';
+import { chosen, saveIn, takeBack } from './folder.js';
 import { load, readInTime } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
@@ -27,8 +28,8 @@ const HINTS = [
 
 export const explain = (error) => HINTS.find(([pattern]) => pattern.test(error.message))?.[1] ?? error.message;
 
-/** Whether the setup page helps: the host is missing, refuses, does not start, is too old or has no settings. */
-export const needsSetup = ({ message }) => [MISSING, FORBIDDEN, NO_START, TOO_OLD, /^The settings are missing/].some((pattern) => pattern.test(message));
+/** Whether the setup page helps: the host is missing, refuses, does not start, is too old or has no settings, or there is no folder. */
+export const needsSetup = ({ message, setup }) => setup || [MISSING, FORBIDDEN, NO_START, TOO_OLD, /^The settings are missing/].some((pattern) => pattern.test(message));
 
 /** What the import page asks for while it runs. */
 export const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] };
@@ -201,10 +202,18 @@ async function withoutHost(tabId) {
 	return script();
 }
 
+/** Saves a note { title, text } or a promise of it, into the folder of the options or with Obsidian. `folder` is what `chosen` gave. */
+async function put(tabId, note, folder) {
+	const place = await folder;
+	return place ? saveIn(place, await note) : handOver(tabId, note);
+}
+
 async function make(tabId, options) {
 	if (alone()) {
+		const folder = options.save && chosen(); // While the page is read.
+		if (folder) folder.catch(() => {}); // Asked for below, if at all.
 		const note = toNote(await withoutHost(tabId));
-		return options.save ? handOver(tabId, note) : note;
+		return options.save ? put(tabId, note, folder) : note;
 	}
 	const script = scriptLater(tabId);
 	const note = await fromHost(tabId, options);
@@ -220,7 +229,8 @@ export const extract = (tabId) => make(tabId, { save: false });
 /**
  * Saves the page of this tab and returns { message: file name, path: full path }. If the vault
  * already has a note of it, nothing is saved unless `again` is set: { known, message } name that note.
- * There is no path if Obsidian saves the note. `into` names folders below the usual one, outermost first.
+ * There is no path if Obsidian saves the note, and only the one in the folder if the browser writes it.
+ * `into` names folders below the usual one, outermost first.
  */
 export const clip = (tabId, again = false, into = []) => make(tabId, { save: true, again, into });
 
@@ -228,14 +238,14 @@ export const clip = (tabId, again = false, into = []) => make(tabId, { save: tru
 export const find = async (url) => check(await ask({ find: url })).known;
 
 /** Saves a finished note { title, text, url, into } of this tab and returns the same as clip. */
-export const save = async (tabId, note) => (alone() ? handOver(tabId, note) : check(await ask(note)));
+export const save = async (tabId, note) => (alone() ? put(tabId, note, chosen()) : check(await ask(note)));
 
 /**
- * Moves a note that knips just saved to the trash: { ok, message }. `into` are the folders it was saved into, and
- * `made` the paths of those that are new. Only these go with their last note.
+ * Moves a note that knips just saved to the trash, or deletes it if the browser wrote it: { ok, message }.
+ * `into` are the folders it was saved into, and `made` the paths of those that are new. Only these go with their last note.
  * Fails only if the host cannot be asked.
  */
-export const undo = (path, into, made) => ask({ undo: path, into, made });
+export const undo = (path, into, made) => (alone() ? takeBack(path) : ask({ undo: path, into, made }));
 
 /** clip.js returns the list of videos here, not a note. */
 export const isPlaylist = (url) => /^https:\/\/www\.youtube\.com\/playlist\?/.test(url ?? '');
@@ -257,6 +267,8 @@ export async function clipPlaylist(tabId, progress, into = []) {
 	if (alone()) throw new Error('This version of knips cannot save playlists. Open one of the videos and click again.');
 	const { title, urls, complete } = await fromScript(tabId);
 	const all = { title, total: urls.length, saved: [], known: 0, silent: [], failed: [], stopped: '', busy: false, made: [], complete };
+	/** Address and error of each video that was not loaded. */
+	const missed = new Map();
 	let failure;
 	let next = 0;
 	let done = 0;
@@ -267,11 +279,12 @@ export async function clipPlaylist(tabId, progress, into = []) {
 		const video = await inPage(tabId, { func: (address) => knips.clipVideo(address), args: [url] });
 		if (!video) throw new Error('You left the page before knips was done.');
 		if (video.error) {
-			all.failed.push(`${url} (${video.error})`);
+			missed.set(url, video.error);
 			if (++inARow >= GIVE_UP) throw Object.assign(new Error(`YouTube wants a break. Click again later, knips then gets the rest. (${video.error})`), { site: true, busy: true });
 			return;
 		}
 		inARow = 0;
+		missed.delete(url);
 		if (video.silent) return void all.silent.push(video.title);
 		const { path, made = [] } = check(await ask({ fields: video, save: true, again: true, into: [...into, title] }));
 		all.saved.push(path);
@@ -290,6 +303,18 @@ export async function clipPlaylist(tabId, progress, into = []) {
 	}
 
 	await Promise.all(Array.from({ length: AT_ONCE }, work));
+	// Now and then YouTube leaves out a video that it sends a moment later, so each gets a second try.
+	inARow = 0;
+	for (const url of failure ? [] : [...missed.keys()]) {
+		try {
+			await one(url);
+		} catch (error) {
+			// The list itself is through, so a block now only means that these stay missing.
+			if (!error.busy) failure = error;
+			break;
+		}
+	}
+	all.failed = Array.from(missed, ([url, error]) => `${url} (${error})`);
 	if (failure && !all.saved.length) throw failure;
 	if (failure) Object.assign(all, { stopped: explain(failure), failure, busy: Boolean(failure.busy) });
 	return all;

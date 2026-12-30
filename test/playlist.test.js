@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { browser } from './browser.js';
 import { clipPlaylist } from '../extension/common.js';
 
-// Each video is one of: new, known, silent (no transcript), broken.
+// Each video is one of: new, known, silent (no transcript), broken, late (broken the first time).
 let videos, sent, loaded, saveFails, complete, undoFails, old;
 const urlOf = (i) => `https://www.youtube.com/watch?v=${i}`;
 globalThis.chrome = browser({
@@ -14,6 +14,7 @@ globalThis.chrome = browser({
 		const kind = videos[args[0].split('=')[1]];
 		if (kind === 'left') return null;
 		if (kind === 'silent') return { silent: true, title: 'Quiet one' };
+		if (kind === 'late' && loaded.filter((url) => url === args[0]).length === 1) return { error: 'YouTube did not send the transcript.' };
 		return kind === 'broken' ? { error: 'YouTube answered with 429.' } : { title: 'V', url: args[0], content: 'text' };
 	},
 	host: (message) => {
@@ -78,6 +79,21 @@ test('a single broken video does not stop the rest', async () => {
 	assert.equal(sent.length, 3);
 	assert.match(badge.title, /Not loaded: 2: .*v=1/);
 	assert.match(badge.title, /did not send the whole list/);
+});
+
+test('a video that did not come gets a second try, but only one', async () => {
+	videos = ['new', 'late', 'new', 'broken', 'new', 'late'];
+	await click();
+	assert.equal(sent.length, 5);
+	assert.match(badge.title, /Saved: 5 notes from "My list", 6 videos\nNot loaded: 1: .*v=3 /);
+	assert.equal(loaded.length, 9);
+});
+
+test('a block during the second tries leaves the list finished', async () => {
+	videos = ['broken', 'new', 'new', 'broken', 'new', 'new', 'broken', 'new', 'new', 'broken', 'new', 'new'];
+	const all = await clipPlaylist(id, () => {});
+	assert.deepEqual([all.saved.length, all.failed.length, all.stopped, all.busy], [8, 4, '', false]);
+	assert.equal(loaded.length, 15);
 });
 
 test('without a folder nothing is loaded in vain', async () => {

@@ -60,7 +60,9 @@ const R_PAT_CONTACT: Rx = rx(r"^(?:written by|(?:author|contact|reporter|corresp
 const R_PAT_SHARE: Rx = rx(r"^(?:share|follow|authors?|written\s+by)$", "i")
 const R_PAT_EMAIL: Rx = rx(r"[\w.-]+@[\w.-]+\.\w+")
 const R_PAT_PHONE: Rx = rx(r"\(?\d{3}\)?[\s.‑–-]?\d{3}[\s.‑–-]?\d{4}")
-const R_PAT_RELATED: Rx = rx(r"^(?:related (?:posts?|articles?|content|stories|reads?|reading)|you (?:might|may|could) (?:also )?(?:like|enjoy|be interested in)|read (?:next|more|also)|further reading|see also|more (?:from .*|from|articles?|posts?|like this)|more to (?:read|explore)|explore more|about (?:the )?author|latest (?:news|events?|posts?|articles?|stories)(?:\s*[&+]\s*(?:news|events?|posts?|articles?|stories))?)$", "i")
+/// Without "see also" and "further reading", which are part of the article in encyclopedias and documentation.
+/// tools/bundle.mjs corrects Defuddle the same way.
+const R_PAT_RELATED: Rx = rx(r"^(?:related (?:posts?|articles?|content|stories|reads?|reading)|you (?:might|may|could) (?:also )?(?:like|enjoy|be interested in)|read (?:next|more|also)|more (?:from .*|from|articles?|posts?|like this)|more to (?:read|explore)|explore more|about (?:the )?author|latest (?:news|events?|posts?|articles?|stories)(?:\s*[&+]\s*(?:news|events?|posts?|articles?|stories))?)$", "i")
 const R_PAT_CTA: Rx = rx(r"^(?:subscribe|sign up|follow us|share this|stay (?:updated|connected)|join (?:us|our)|search (?:the |our )?(?:site|blog|archives?|newsroom|website|catalog|store|shop|database))$", "i")
 const R_PAT_INTRO: Rx = rx(r"^for more (?:on|about)\b", "i")
 const R_PAT_LISTEN: Rx = rx(r"\blisten\s+to\s+(?:this\s+)?(?:article|story|post|episode|podcast)\b", "i")
@@ -311,7 +313,7 @@ priv fn Dom.pat_lone_wrapper(d: Dom, n: u32, main: u32) -> u32 {
     let k = n
     loop {
         let p = d.pat_up(k, main)
-        if p == NONE || d.count_els(p) != 1 { return k }
+        if p == NONE || d.count_els(p, 2) != 1 { return k }
         k = p
         continue()
     }

@@ -21,7 +21,7 @@ body { font-family: inherit; }
 input, textarea, button, ::file-selector-button { box-sizing: border-box; border: 1px solid var(--line); border-radius: 3px; background: none; color: inherit; font: inherit; padding: 7px 10px; }
 input, textarea { background: var(--field); }
 input, textarea { width: 100%; }
-input[type=checkbox] { width: 16px; height: 16px; margin: 0; vertical-align: -2px; }
+input:is([type=checkbox], [type=radio]) { width: 16px; height: 16px; margin: 0; vertical-align: -2px; }
 input[type=file] { padding: 7px; }
 ::file-selector-button { margin-right: 10px; background: var(--paper); }
 ::placeholder { color: var(--quiet); opacity: 1; }
