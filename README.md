@@ -1,47 +1,84 @@
-# knips
+<p align="center">
+  <img src="extension/art/cut.png" width="144" alt="Dr. Knips, a tiny blood drop in a lab coat, cutting an article out of a web page">
+</p>
 
-A button in the browser. One click saves the current page as a Markdown note in your Obsidian vault.
+<h1 align="center">knips.</h1>
+<p align="center"><strong>Questionable medical practices. Excellent Markdown.</strong></p>
 
-![A click on the icon saves an article about ferns. The badge says OK, and the note with its text is in the folder.](docs/images/demo.webp)
+Clip a page, a selection or a YouTube transcript straight into your Obsidian vault.
+Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Look for **OK** on the icon.
 
-This is the version with the program for Linux. The window and the pointer are drawn and the article is made up. The
-badge, its time and the note are what knips really did.
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#how-fast">Benchmarks</a> ·
+  <a href="#save-many-links">Import bookmarks</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="CONTRIBUTING.md">Build from source</a>
+</p>
 
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.png">
-<img src="docs/images/popup-light.png" width="484" alt="The preview with the name and the text of a note, and a button to save it.">
-</picture>
+![A click saves “Repotting a fern” as a Markdown note. The badge turns to OK and the file appears in the vault.](docs/images/demo.webp)
 
-With the [preview](#preview) on, you can change the name and the text first.
+*Linux host demo. The browser and cursor are illustrated. The timing, badge and saved note come from a real run.*
 
-Install the extension and you are done: a click hands the note to Obsidian, which saves it in the folder
-`Clippings` of the vault you used last. The browser asks whether it may open Obsidian; tick "Always allow"
-there. In the [options](#options-of-the-extension-alone) you can choose the vault, the folder and the tags.
+## What can Dr. Knips operate on?
 
-On Linux a small extra program can write the files instead. Then Obsidian does not have to be there, and knips
-can also undo, find pages you already saved, save YouTube playlists and use your own templates.
+- **An article.** Keep the text, headings, links and code. Turn on [preview](#preview) to give it a quick edit first.
+- **A single paragraph.** Select it before you clip. The rest of the page stays behind.
+- **A YouTube video.** Save the transcript when one is available. The [Linux host](#with-the-program-for-linux) can also [process a playlist](#playlists-on-youtube), one note per video.
+- **The 437 bookmarks you were definitely going to read.** [Import an exported bookmarks file](#save-many-links) or paste a list of links. Keep the folder structure if you like. Requires Chrome, Edge or the Linux host.
 
-| | extension alone | with the program for Linux |
-|---|---|---|
-| Install | one click in the store (not published yet) | [a package and a script](#with-the-program-for-linux) |
-| Who writes the note | Obsidian, which opens | the program, in any folder |
-| Preview, selected text, transcript of a YouTube video | yes | yes |
-| [Save many links](#save-many-links) at once | in Chrome and Edge | yes |
-| After a click: undo and "already saved" | no | yes |
-| Playlists, templates, rules per website | no | yes |
-| Speed | fast | about the same, faster on very long pages |
+## How fast?
 
-Until knips is in the store, the extension alone is installed by hand:
+On a 50 KB news article, **476 ms** from shortcut to Markdown file in Obsidian.
+With the optional Linux host writing straight to disk, **43 ms**.
 
-1. Download `knips-chrome-VERSION.zip` from the releases of this repository and unpack it into a folder you keep.
-2. Open `chrome://extensions` (Brave has `brave://extensions`, other browsers their own page).
+| Page | knips → Obsidian | Obsidian Web Clipper → Obsidian | knips → disk via Linux host |
+|---|---:|---:|---:|
+| Blog post · 2 KB | 415 ms | 988 ms | 28 ms |
+| News article · 50 KB | 476 ms | 1,054 ms | 43 ms |
+| Guardian article · 375 KB | 477 ms | 1,084 ms | 50 ms |
+| GitHub README · 690 KB | 574 ms | 1,290 ms | 108 ms |
+| Encyclopedia article · 560 KB | 627 ms | 2,211 ms | 125 ms |
+| Wikipedia · 2 MB | 730 ms | 2,594 ms | 224 ms |
+
+**What survived the cut?** In a separate 30-page quality test, both knips and Obsidian Web Clipper kept every checked passage on 28 pages. Both missed some README images on GitHub and dropped useful “See also” sections.
+
+<details>
+<summary>How we measured it</summary>
+
+We tested knips 1.9.0 and Obsidian Web Clipper 1.8.6 on December 29–30, 2026.
+Each number is the median of 30 runs after five warm-ups in Chromium 159 on one Linux machine (Intel i7-7700, 32 GB RAM, btrfs).
+Pages were served locally. Scripts on saved websites were disabled.
+
+We timed each run from the shortcut or button command until the file appeared. Obsidian was already running with an empty vault.
+For Web Clipper we automated the second click as soon as its window was ready. The table excludes human reaction time and does not measure Quick Clip.
+The two Obsidian columns use the same destination. The Linux host skips the handoff to Obsidian, so its numbers include a different save path.
+
+The quality test used 16 saved pages and 14 purpose-built examples. Two came from the knips test suite, which may favour both clippers because they share extraction rules.
+
+</details>
+
+## Get started
+
+**Have Obsidian?** Start with the extension. It sends notes to `Clippings` in your last used vault.
+The first time you clip, your browser asks to open Obsidian. You can [change the vault, folder and tags](#options-of-the-extension-alone).
+
+**Prefer plain files?** The optional [Linux host](#with-the-program-for-linux) writes Markdown to a folder of your choice, even without Obsidian.
+It also adds undo, duplicate detection, custom templates and per-site rules.
+
+### Install the extension
+
+Until the store listings are live, use the Chromium package from [Releases](https://github.com/Project-Sanguine/knips/releases) when available, or [build from source](CONTRIBUTING.md).
+
+1. Unpack `knips-chrome-VERSION.zip` into a folder you want to keep.
+2. Open `chrome://extensions` (or `brave://extensions` in Brave).
 3. Turn on **Developer mode**, click **Load unpacked** and choose that folder.
 
-The Firefox package next to it is not signed yet, so a normal Firefox does not keep it.
+Firefox requires a signed extension for a permanent installation.
 
-## Supported browsers
+### Supported browsers
 
-Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The program needs x86-64 Linux with glibc
+Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The optional host needs x86-64 Linux with glibc
 2.34 or newer.
 
 - knips is developed and tested in Chromium. The package for Linux was also installed once on a fresh Ubuntu 24.04 with Chrome.
@@ -54,10 +91,9 @@ Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The program n
 
 ## With the program for Linux
 
-The program is written in [Blood](https://github.com/anomalyco/blood), a programming language that is still
-early pre-alpha.
+The Linux host starts when the extension needs it. You only need the release package to run it.
 
-1. Download `knips-linux-x86_64.tar.gz` from the releases of this repository.
+1. Download `knips-linux-x86_64.tar.gz` from [Releases](https://github.com/Project-Sanguine/knips/releases) when available.
 2. Unpack it and run `./install.sh` in the unpacked folder. Your browser must have been started once before.
    The installer copies the host program and the extension to `~/.local/share/knips`; you can delete the
    unpacked folder afterwards.
@@ -68,7 +104,7 @@ early pre-alpha.
 
 No compiler is needed for a release.
 
-## Update and remove
+### Update and remove the Linux host
 
 To update, download the new release, unpack it, run `./install.sh` again and click the reload button of knips
 on `chrome://extensions`. If the extension and the host program do not fit together, knips says so.
@@ -78,8 +114,9 @@ unpacked folder, download and unpack the release again for that. Your notes and 
 
 ## Use
 
-This describes knips with the program. Without it the badge only shows **OK** when the note was handed to
-Obsidian, or a red **!**.
+With the extension alone, **OK** means knips handed the note to Obsidian. A red **!** means something went wrong.
+
+The Linux host gives you a few more options.
 
 Click the red drop or press `Alt+Shift+K`. The badge on the icon tells what happened, and pointing at the
 icon tells more.
@@ -114,7 +151,14 @@ text of the note, and you can change both. **Save** (or `Ctrl+Enter`) writes the
 Obsidian. The first time, the browser asks whether it may open Obsidian. Click outside the window and it
 closes without saving.
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.png">
+<img src="docs/images/popup-light.png" width="484" alt="The preview with the name and the text of a note, and a button to save it.">
+</picture>
+
 ### Playlists on YouTube
+
+*Requires the Linux host.*
 
 Open the page of a playlist (`youtube.com/playlist?list=…`) and click the icon. Each video with a
 transcript becomes a note of its own, in a folder named after the playlist inside your usual folder. The icon
@@ -184,6 +228,14 @@ transcript of a YouTube video. In one case another service is asked: if a post o
 page, its address goes to `api.fxtwitter.com` or `publish.twitter.com`. [PRIVACY.md](PRIVACY.md) lists every
 case.
 
+## Written in Blood
+
+The same [Blood](https://github.com/anomalyco/blood) reader runs as WebAssembly inside the extension and as native code in the Linux host.
+It follows [Defuddle](https://github.com/kepano/defuddle)'s extraction rules. For selections and sites that need special handling, including YouTube, knips uses Defuddle in the browser.
+[How the two readers work](docs/DESIGN.md)
+
+Blood is still in early pre-alpha. Keep a backup of your vault.
+
 ## Build from source
 
 You need Node 24.2 or newer, Blood 0.0.26, clang 16 or newer and, for the tests, Chromium.
@@ -193,3 +245,11 @@ You need Node 24.2 or newer, Blood 0.0.26, clang 16 or newer and, for the tests,
 
 MIT, see [LICENSE](LICENSE). The work of others that is in knips is listed in
 [THIRD-PARTY.txt](THIRD-PARTY.txt). To report a security problem, see [SECURITY.md](SECURITY.md).
+
+---
+
+<p align="center">
+  <img src="extension/art/sleep.png" width="96" alt="Dr. Knips asleep on a pile of books"><br>
+  <strong>No medical license. MIT licensed.</strong><br>
+  <a href="https://github.com/Project-Sanguine">PROJECT SANGUINE</a> · <em>Ars. Technica. Anarchia.</em>
+</p>
