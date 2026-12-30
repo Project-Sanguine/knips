@@ -53,6 +53,7 @@ their mistakes. In a separate 30-page quality test, knips kept every checked pas
 <summary>How we measured it</summary>
 
 We tested knips 1.9.0 and Obsidian Web Clipper 1.8.6 on December 29–30, 2026.
+The times were measured before 1.9.0 was finished, before the faster reader.
 Each number is the median of 30 runs after five warm-ups in Chromium 159 on one Linux machine (Intel i7-7700, 32 GB RAM, btrfs).
 Pages were served locally. Scripts on saved websites were disabled.
 
@@ -91,8 +92,9 @@ Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The optional 
 2.34 or newer.
 
 - knips is developed and tested in Chromium. The package for Linux was also installed once on a fresh Ubuntu 24.04 with Chrome.
+  With the Linux host, Brave, Vivaldi, Edge and Opera are not tested yet.
 - Firefox: tests with Firefox 162 worked, with the button, the preview and 119 saved pages one after another. Firefox only
-  keeps extensions that Mozilla has signed, and that has not happened yet.
+  keeps extensions that Mozilla has signed, and that has not happened yet. The Linux host does not work with Firefox yet.
 - Handing notes to Obsidian and saving directly were tested on Linux with Obsidian 1.16.2 and on Windows 11 in Chrome 159, not yet on macOS.
 - "Save many links" was tested in Chromium with 400 links to made-up websites, which took about four and a half
   minutes, and once with 25 links to real ones.
