@@ -1,7 +1,7 @@
 // The preview: shows the note before saving, then opens it in Obsidian. It can also copy or download the note.
 import { alone, download, handOver, settings } from './obsidian.js';
 import { ready, safeName } from './folder.js';
-import { explain, extract, isPlaylist, needsSetup, save, way } from './common.js';
+import { DRAFT, explain, extract, isPlaylist, needsSetup, save, way } from './common.js';
 
 const name = document.getElementById('name');
 const text = document.getElementById('text');
@@ -16,6 +16,10 @@ const knips = document.getElementById('knips');
 
 /** The folder of the options, if the browser itself writes the note. */
 let direct;
+/** The page and the fields before anybody changed them. */
+let fresh;
+const fields = [name, text, folder];
+const values = () => fields.map(({ value }) => value);
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
@@ -51,6 +55,9 @@ function leave() {
 	return new Promise(() => {});
 }
 
+/** Whoever does not let the browser open Obsidian finds the own changes here again. A note too long for that is only handed over. */
+const remember = () => chrome.storage.session.set({ [DRAFT]: { fresh, mine: values() } }).catch(() => {});
+
 /** The folder as it was typed. Names that no folder can have would become others without a word. */
 function typed() {
 	if (/^\s*[/~]|(?:^|\/)\s*\.+\s*(?:\/|$)/.test(folder.value)) throw new Error('A folder cannot start with / or ~, and . or .. is no name for one.');
@@ -62,10 +69,11 @@ const store = () => act(async () => {
 	const note = { title: name.value, text: text.value, url: tab.url };
 	if (alone()) note.folder = typed();
 	else note.into = typed().split('/').map((part) => part.trim()).filter(Boolean);
+	if (alone() && !direct) await remember();
 	// This window closes with a click beside it, and half a note would be left in the folder.
 	const { path, error } = direct ? await chrome.runtime.sendMessage({ write: { tabId: tab.id, note } }) : await save(tab.id, note);
 	if (error) throw error;
-	say(path ? 'Saved.' : 'Obsidian has the note.', 'celebrate', 'patient survived.');
+	say(path ? 'Saved.' : 'Handed to Obsidian.', 'celebrate', path ? 'patient survived.' : 'patient handed over.');
 	// The browser does not tell where the folder of the options is, so Obsidian could not find the note.
 	if (path && !direct) await chrome.tabs.update(tab.id, { url: `obsidian://open?path=${encodeURIComponent(path)}` });
 	await leave();
@@ -75,7 +83,9 @@ button.addEventListener('click', store);
 document.getElementById('obsidian').addEventListener('click', () => act(async () => {
 	// What is typed here is a folder in the usual one, and Obsidian has its own.
 	const usual = (await settings()).folder;
-	await handOver(tab.id, { title: name.value, text: text.value, folder: `${usual}/${typed()}` });
+	const own = `${usual}/${typed()}`;
+	await remember();
+	await handOver(tab.id, { title: name.value, text: text.value, folder: own });
 	await leave();
 }));
 document.getElementById('copy').addEventListener('click', () => act(async () => {
@@ -108,9 +118,15 @@ async function preview() {
 		folder.placeholder = 'None';
 	}
 	document.getElementById('obsidian').hidden = !direct;
+	fresh = JSON.stringify([tab.url, ...values()]);
+	const { [DRAFT]: draft } = await chrome.storage.session.get(DRAFT);
+	// Of the same page with the same text only: a selection makes another note.
+	const back = draft?.fresh === fresh && draft.mine.some((value, i) => value !== fields[i].value);
+	if (back) fields.forEach((field, i) => { field.value = draft.mine[i]; });
 	name.disabled = text.disabled = folder.disabled = button.disabled = more.disabled = false;
 	if (note.broken) say(note.why, 'mistake');
 	else if (note.known) say(note.known.split('/').pop(), 'extract', 'already on file.');
+	else if (back) say('With your changes from before', 'proud', 'back for a check-up.');
 	else say('Ctrl+Enter saves', 'proud', 'ready to operate.');
 	if ('ok' in note) status.title = way(note);
 	button.focus();

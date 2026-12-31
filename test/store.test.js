@@ -60,18 +60,48 @@ test('after the installation one question, and the answer counts', options, asyn
 test('a click hands the note over, read without clip.js', options, async () => {
 	const tab = await open('https://a.test/one', () => html(ARTICLE));
 	await click(tab);
-	assert.match(await badge(tab, /^OK$/), /Handed to Obsidian: Hello/);
+	// Whether the browser may open Obsidian is not known here, so nothing says that the note is saved.
+	assert.match(await badge(tab, /^→$/), /^Handed to Obsidian: Hello\nNo note there\? Click again/);
+	assert.match(await badge(tab, /^$/), /Last handed to Obsidian: Hello$/);
 	const note = await last();
 	assert.equal(note.get('file'), 'Clippings/Hello');
 	assert.match(note.get('content'), /^---\ntitle: "Hello"\nsource: "https:\/\/a\.test\/one"\n[^]*Some words here, and more\./);
 	assert.deepEqual(await run('ran.splice(0)'), ['page.js']);
 });
 
+test('whoever does not let the browser open Obsidian finds the changes in the preview again', options, async () => {
+	const tab = await open('https://a.test/draft', () => html(ARTICLE));
+	await click(tab); // Gives access to the page.
+	await badge(tab, /^→$/);
+	await last();
+	const look = async () => {
+		const popup = await openPreview(tab);
+		await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+		return { popup, fields: await run(`['name', 'text', 'folder'].map((id) => document.getElementById(id).value)`, popup) };
+	};
+	const first = await look();
+	assert.deepEqual([first.fields[0], first.fields[2]], ['Hello', 'Clippings']);
+	await run(`globalThis.sent = []; chrome.tabs.update = async (id, what) => { sent.push(what.url); }; globalThis.close = () => {}; 0`, first.popup);
+	await act(`document.getElementById('name').value = 'Mine'; document.getElementById('text').value = 'My words'; document.getElementById('folder').value = 'Read'; document.getElementById('save').click()`, first.popup);
+	await until(() => run('sent[0]', first.popup), 'the address for Obsidian');
+	await call('Target.closeTarget', { targetId: first.popup.targetId });
+	const again = await look();
+	assert.deepEqual(again.fields, ['Mine', 'My words', 'Read']);
+	await call('Target.closeTarget', { targetId: again.popup.targetId });
+	// Selected text is another note.
+	await run(`getSelection().selectAllChildren(document.querySelector('h1'))`, tab);
+	const other = await look();
+	assert.equal(other.fields[2], 'Clippings');
+	assert.match(other.fields[1], /Hello$/);
+	await call('Target.closeTarget', { targetId: other.popup.targetId });
+	await run('ran.splice(0); 0');
+});
+
 test('what the reader cannot do, clip.js does', options, async () => {
 	const tab = await open('https://a.test/two', () => html(ARTICLE));
 	await run(`getSelection().selectAllChildren(document.querySelector('h1'))`, tab);
 	await click(tab);
-	await badge(tab, /^OK$/);
+	await badge(tab, /^→$/);
 	assert.match((await last()).get('content'), /---\n(# )?Hello$/);
 	assert.deepEqual(await run('ran.splice(0)'), ['page.js', 'clip.js']);
 });
@@ -80,7 +110,7 @@ test('links in selected text lead to the page itself, whatever its <base> says',
 	const tab = await open('https://a.test/base', () => html(`<base href="https://b.test/">${ARTICLE.replace('</article>', '<p id="part">See <a href="#part">this part</a> and <a href="other">that page</a>.</p></article>')}`));
 	await run(`getSelection().selectAllChildren(document.getElementById('part'))`, tab);
 	await click(tab);
-	await badge(tab, /^OK$/);
+	await badge(tab, /^→$/);
 	assert.match((await last()).get('content'), /See \[this part\]\(https:\/\/a\.test\/base#part\) and \[that page\]\(https:\/\/b\.test\/other\)\./);
 	assert.deepEqual(await run('ran.splice(0)'), ['page.js', 'clip.js']);
 });
@@ -90,7 +120,7 @@ test('a page that changes what is copied does not get into the note', options, a
 	assert.notEqual(long, ARTICLE);
 	const fair = await open('https://a.test/long', () => html(long));
 	await click(fair);
-	await badge(fair, /^OK$/);
+	await badge(fair, /^→$/);
 	assert.ok((await last()).has('clipboard'));
 	const trap = await open('https://a.test/trap', () => html(`<script>addEventListener('copy', (event) => {
 		event.stopImmediatePropagation(); event.preventDefault(); event.clipboardData.setData('text/plain', 'something else');
@@ -104,7 +134,7 @@ test('a page that changes what is copied does not get into the note', options, a
 test('the preview gives up a page made to keep the reader busy', options, async () => {
 	const tab = await open('https://a.test/fair', () => html(ARTICLE));
 	await click(tab); // Gives access to this website.
-	await badge(tab, /^OK$/);
+	await badge(tab, /^→$/);
 	await last();
 	await run(`document.title = 'a' + '\\u00a0'.repeat(100_000) + 'b'; 0`, tab);
 	const popup = await openPreview(tab);
@@ -148,7 +178,7 @@ test('the options page says what is wrong, and a click follows what it saved', o
 
 	const tab = await open('https://a.test/three', () => html(ARTICLE));
 	await click(tab);
-	await badge(tab, /^OK$/);
+	await badge(tab, /^→$/);
 	const note = await last();
 	assert.equal(note.get('vault'), 'My Notes');
 	assert.equal(note.get('file'), 'Web/To read/Hello');
@@ -192,7 +222,7 @@ test('a template of the options makes the notes, and a mistake in it is not save
 	const tab = await open('https://a.test/look', () => html(ARTICLE));
 	await run('ran.splice(0); 0');
 	await click(tab);
-	await badge(tab, /^OK$/);
+	await badge(tab, /^→$/);
 	const note = await last();
 	assert.match(note.get('file'), /\/a\.test Hello$/);
 	assert.match(note.get('content'), /^---\nlink: "https:\/\/a\.test\/look"\n---\nHELLO\n[^]*Some words here, and more\./);
@@ -225,7 +255,7 @@ test('saves directly into the folder of the options, and takes it back', options
 	// Without a folder all stays as it was.
 	const tab = await open('https://a.test/direct', () => html(ARTICLE));
 	await click(tab);
-	assert.match(await badge(tab, /^OK$/), /Handed to Obsidian/);
+	assert.match(await badge(tab, /^→$/), /Handed to Obsidian/);
 	await last();
 
 	await run(`document.getElementById('tags').value = 'web, typed'; 0`, page); // Not saved yet, but it must not be lost.
@@ -487,7 +517,7 @@ test('without access to the folder nothing is lost silently, and Obsidian can ha
 	await call('Target.closeTarget', { targetId: page.targetId });
 	await sleep(700);
 	await click(tab);
-	assert.match(await badge(tab, /^OK$/), /Handed to Obsidian/);
+	assert.match(await badge(tab, /^→$/), /Handed to Obsidian/);
 	await last();
 });
 

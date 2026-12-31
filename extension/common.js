@@ -35,6 +35,8 @@ export const needsSetup = ({ message, setup }) => setup || [MISSING, FORBIDDEN, 
 export const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] };
 /** Where the browser keeps the numbers of the tabs that the import page has open, until it is closed. */
 export const IMPORT_TABS = 'import';
+/** And where it keeps the last note that the preview handed to Obsidian, as somebody changed it. */
+export const DRAFT = 'draft';
 
 /** Ends what a crashed import page left behind: its tabs and the access. While one is saving, it has the lock. */
 export const cleanUp = () => navigator.locks.request('import', { ifAvailable: true }, async (lock) => {

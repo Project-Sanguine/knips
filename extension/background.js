@@ -1,6 +1,6 @@
 import { alone, copy, download } from './obsidian.js';
 import { chosen, safeName } from './folder.js';
-import { IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, save, undo, watch, way } from './common.js';
+import { DRAFT, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, save, undo, watch, way } from './common.js';
 
 const RED = '#c00000';
 const INK = '#0e0e0e';
@@ -88,8 +88,9 @@ async function store(tab, again) {
 		return offer(tab, { again: true }, `Already saved: ${note.message}`);
 	}
 	if (!note.path) {
-		show(tab.id, 'OK', `Handed to Obsidian: ${note.message}`);
-		return offer(tab, {}, `Last saved: ${note.message}`);
+		// The browser does not tell whether the user let it open Obsidian, so this is no OK.
+		show(tab.id, '→', `Handed to Obsidian: ${note.message}\nNo note there? Click again and allow the browser to open Obsidian.`);
+		return offer(tab, {}, `Last handed to Obsidian: ${note.message}`);
 	}
 	const what = alone() ? note.message : `${note.message}\n${way(note)}`;
 	// Red also with an OK: the note is fine, but the host needs a look.
@@ -137,7 +138,7 @@ async function storePlaylist(tab) {
 
 /** Playlists that ended because the browser stopped this script. Nothing else would ever change their badge. */
 async function showInterrupted() {
-	const { [IMPORT_TABS]: _, ...runs } = await chrome.storage.session.get();
+	const { [IMPORT_TABS]: _, [DRAFT]: __, ...runs } = await chrome.storage.session.get();
 	await chrome.storage.session.remove(Object.keys(runs));
 	for (const [key, { done, total }] of Object.entries(runs)) {
 		const tabId = Number(key);

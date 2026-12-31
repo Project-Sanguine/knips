@@ -11,6 +11,10 @@ import path from 'node:path';
 export function manifestFor(browser, { key, ...all }) {
 	const manifest = {
 		...all,
+		// What people search for in the stores. The browser shows the short name where there is little room.
+		name: 'knips: Web Clipper for Obsidian',
+		short_name: 'knips',
+		description: 'Save web pages, selections and YouTube transcripts as Markdown notes in your Obsidian vault with one click.',
 		permissions: all.permissions.filter((name) => name !== 'nativeMessaging'),
 		options_ui: { page: 'options.html', open_in_tab: true },
 		// Allows reader.wasm.
@@ -37,7 +41,7 @@ if (import.meta.main) {
 	for (const browser of ['chrome', 'firefox']) {
 		const file = path.join(process.argv[2], browser, 'manifest.json');
 		const manifest = manifestFor(browser, JSON.parse(fs.readFileSync(file)));
-		if (process.argv[3] !== 'release') manifest.name += ' (store test)';
+		if (process.argv[3] !== 'release') manifest.name = 'knips (store test)';
 		fs.writeFileSync(file, `${JSON.stringify(manifest, null, '\t')}\n`);
 	}
 }

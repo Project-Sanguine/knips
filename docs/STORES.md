@@ -6,27 +6,30 @@ An early 1.9.0 was submitted to both stores on 2026-12-29. These texts are for 1
 
 Save web pages that the user chooses as Markdown notes in a folder on their computer.
 
-## Short description
+## Name and short description
 
-Save the current web page as a clean Markdown note in your Obsidian vault with one click.
+Both are in the packages, see `tools/manifests.mjs`.
 
-(Under 132 characters.)
+knips: Web Clipper for Obsidian
+
+Save web pages, selections and YouTube transcripts as Markdown notes in your Obsidian vault with one click.
+
+(Chrome allows 75 and 132 characters.)
 
 ## Long description
 
 The points about "Save directly" and "Save many links …", and the sentence 'Only "Save many links" needs more …', are only for Chrome, the package for Firefox does not have them.
 
-One click and the page is a note in your vault. No second click. knips can only read the page you click on,
-not every website you visit. Only "Save many links" needs more, and the browser asks you first.
-
-knips saves the web page you are looking at as a Markdown note in Obsidian, with one click or Alt+Shift+K.
+knips is a web clipper for Obsidian. One click on the red drop, or Alt+Shift+K, and the page is a Markdown note in
+your vault. No second click. knips can only read the page you click on, not every website you visit. Only
+"Save many links" needs more, and the browser asks you first.
 
 - You only need Obsidian on your computer. Notes go to the folder Clippings of the vault you used last.
 - In the options you can choose another vault, another folder, and the name, tags and template of new notes.
-- With "Save directly" in the options the note goes straight into a folder you choose, and Obsidian does not open.
+- With "Save directly" in the options the note goes straight into a folder you choose, without opening the app.
 - The first time, the browser asks whether it may open Obsidian. Tick "Always allow" and it does not ask again.
-- If text is selected, only the selection is saved.
-- A video on YouTube is saved with its transcript, if it has one.
+- If text is selected, the note only has the selection.
+- A video on YouTube becomes a note with its transcript, if it has one.
 - With "Preview and open in Obsidian" in the menu of the button you can change name, text and folder before saving, or copy or download the note instead.
 - "Copy to clipboard" and "Download as file" are also in the menu of a right click on the page.
 - "Save many links …" in the same menu saves the pages of a list of links. The browser asks for access to all

@@ -6,7 +6,7 @@
 <p align="center"><strong>Questionable medical practices. Excellent Markdown.</strong></p>
 
 Clip a page, a selection or a YouTube transcript straight into your Obsidian vault.
-Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Look for **OK** on the icon.
+Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Look for **OK** or **→** on the icon.
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
@@ -124,7 +124,9 @@ unpacked folder, download and unpack the release again for that. Your notes and 
 
 ## Use
 
-With the extension alone, **OK** means knips handed the note to Obsidian. A red **!** means something went wrong.
+With the extension alone, **→** means knips handed the note to Obsidian. The browser does not tell knips whether Obsidian
+opened. If you cancelled its question, there is no note: click again and allow it. The preview keeps your changes for that.
+A red **!** means something went wrong.
 If it [saves directly](#save-directly), there is also undo, which deletes the note.
 
 The Linux host gives you a few more options.
@@ -239,7 +241,8 @@ type, and a button brings the usual template back. [docs/SETTINGS.md](docs/SETTI
 In Chrome and Edge the options also let you choose what a click does:
 
 - **Save directly** writes the note into a folder you choose. Obsidian does not open and does not have to be installed.
-- **Open in Obsidian** hands the note to Obsidian. This is the setting at the start.
+- **Open in Obsidian** hands the note to Obsidian. This is the setting at the start. Chrome and Edge ask
+  once after the installation which of the two you want.
 
 For **Save directly** you choose the folder once. The browser asks whether knips may edit files there, and then a second
 time. Choose **Allow on every visit** the second time, or the access ends when you close the options. The browser does

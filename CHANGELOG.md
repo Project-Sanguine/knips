@@ -8,6 +8,7 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 ### Added
 - Your own template and your own pattern for the names of notes in the version from a store, with the same places and
   filters as with the program, and an example that shows the result while you type.
+- In the stores the name is "knips: Web Clipper for Obsidian".
 - Name, tags and template on the setup page of the version with the program. Rules for single websites and comments in the
   settings file stay as they are.
 - "Save many links …": saves the pages of exported bookmarks or of a list of links, with their folders, a list of the
@@ -23,6 +24,8 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 - Pasted addresses that end with `_` stay whole, as those of some videos and playlists do.
 - "Copy to clipboard" and "Download as file" in the menu of a right click on the page or the icon.
 - In the preview: another folder for this note, and a menu to copy it, download it or open it in Obsidian.
+- With Obsidian the badge now says → instead of OK, because the browser does not tell whether Obsidian opened. If you
+  cancel its question, the preview still has your changes.
 - Dr. Knips in the popup and on the pages of knips.
 - Pictures and a demo in the README.
 - A version for the stores that needs nothing but Obsidian. It reads pages with the code of the host program, compiled

@@ -31,7 +31,8 @@ collects no data and has no analytics, ads or accounts. Its developers receive n
 - **Obsidian's Templater settings** of the vault you save to, to know whether text of a page has to be made
   harmless.
 - **In the browser**: whether the preview is switched on, in the version from a store also the vault, folder, name,
-  tags and template of its options, whether it saves directly, and the folder for that. While a playlist or "Save many links" runs, how many videos are done and which tabs are open.
+  tags and template of its options, whether it saves directly, and the folder for that. While a playlist or "Save many links" runs, how many videos are done and which tabs are open. If the
+  preview hands a note to Obsidian, that note until you close the browser, in case Obsidian did not open.
 
 The host program has no access to the network.
 

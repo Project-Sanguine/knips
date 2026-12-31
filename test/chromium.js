@@ -91,7 +91,7 @@ export async function attach() {
 	worker = await until(async () => {
 		for (const { url, targetId } of await targets('service_worker')) {
 			const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
-			if (await run('globalThis.chrome?.runtime?.getManifest?.().name', { sessionId }) !== 'knips') continue;
+			if (!/^knips\b/.test(await run('globalThis.chrome?.runtime?.getManifest?.().name', { sessionId }))) continue;
 			extension = new URL(url).host;
 			return { targetId, sessionId };
 		}

@@ -8,7 +8,7 @@ const given = [];
 globalThis.chrome = browser({
 	run: (file, args) => { if (args) given.push(args); return { v: 1 }; },
 	// Left behind by a script that the browser stopped.
-	session: { 77: { done: 2, total: 9 }, import: [5, 6] },
+	session: { 77: { done: 2, total: 9 }, import: [5, 6], draft: { fresh: '', mine: [] } },
 	host: (message) => {
 		if (message.save === false) return [fails ?? { ok: false, message: 'T.md', known: '/x/T.md', title: untitled ? undefined : 'T: 1', text: 'the text' }];
 		sent.push(message.undo ? 'undo' : message.again ? 'again' : 'save');
@@ -80,7 +80,8 @@ test('at its start the script turns preview mode on again and marks a playlist i
 	assert.equal(atStart.popup, 'popup.html');
 	assert.equal(atStart.text, '!');
 	assert.match(atStart.title, /Interrupted after 2 of 9 videos\. Click again/);
-	assert.deepEqual(chrome.session, {});
+	// The note of the preview is not a playlist.
+	assert.deepEqual(chrome.session, { draft: { fresh: '', mine: [] } });
 });
 
 test('after a reload a click does not undo, after a new address of the same page it does', async () => {
