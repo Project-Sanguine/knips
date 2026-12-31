@@ -14,7 +14,7 @@ export function manifestFor(browser, { key, ...all }) {
 		// What people search for in the stores. The browser shows the short name where there is little room.
 		name: 'knips: Web Clipper for Obsidian',
 		short_name: 'knips',
-		description: 'Save web pages, selections and YouTube transcripts as Markdown notes in your Obsidian vault with one click.',
+		description: 'Clip articles, selected text and YouTube transcripts to Obsidian in one click. Search the full text in your Markdown notes.',
 		permissions: all.permissions.filter((name) => name !== 'nativeMessaging'),
 		options_ui: { page: 'options.html', open_in_tab: true },
 		// Allows reader.wasm.

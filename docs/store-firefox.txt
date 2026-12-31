@@ -1,0 +1,22 @@
+One paragraph worth keeping? Select it and click the red drop. You’ll find it in Obsidian as a Markdown note, complete with a link back to the page.
+
+Want the whole article? Click without selecting anything. knips keeps headings, links and code, so you can pick up where you left off.
+
+Remember the quote but forgot the video? Clip a YouTube video with an available transcript. Later, type a few words into Obsidian search to find the exact line.
+
+Your first clip
+Click the drop or press Alt+Shift+K. Allow your browser to open Obsidian the first time. Look in the Clippings folder of your last used vault.
+
+Choose a different vault or folder in the extension options, set your own tags and template, or turn on preview to edit a note before saving.
+
+Just need the Markdown? Right-click the page and choose “Copy to clipboard” or “Download as file” from the knips menu.
+
+Privacy
+knips reads the current page when you ask it to. It doesn’t need ongoing access to every site you visit.
+
+knips is free and open source. No account, ads or analytics. Some clips request extra content from the original site. For posts on X, knips may also contact third-party services.
+https://github.com/Project-Sanguine/knips/blob/main/PRIVACY.md
+
+knips is an independent project with no affiliation to Obsidian.
+
+Questionable medical practices. Excellent Markdown.

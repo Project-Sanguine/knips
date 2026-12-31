@@ -20,7 +20,7 @@ needs=$(objdump -T "$package/knips-host" | grep -o 'GLIBC_[A-Z0-9_.]*' | sort -V
 [[ $(printf 'GLIBC_2.34\n%s\n' "$needs" | sort -V | tail -1) == GLIBC_2.34 ]] || { echo "The host needs $needs" >&2; exit 1; }
 
 cp -r install.sh extension docs {README,PRIVACY,SECURITY,CHANGELOG,CONTRIBUTING}.md LICENSE THIRD-PARTY.txt "$package"
-rm -r "$package"/docs/images/store "$package"/docs/STORES.md
+rm -r "$package"/docs/images/store "$package"/docs/STORES.md "$package"/docs/store-firefox.txt
 rm "$package"/extension/options.* # These are the settings of the store packages.
 tools/store.sh dist
 

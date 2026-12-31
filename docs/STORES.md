@@ -12,34 +12,44 @@ Both are in the packages, see `tools/manifests.mjs`.
 
 knips: Web Clipper for Obsidian
 
-Save web pages, selections and YouTube transcripts as Markdown notes in your Obsidian vault with one click.
+Clip articles, selected text and YouTube transcripts to Obsidian in one click. Search the full text in your Markdown notes.
 
 (Chrome allows 75 and 132 characters.)
 
 ## Long description
 
-The points about "Save directly" and "Save many links …", and the sentence 'Only "Save many links" needs more …', are only for Chrome, the package for Firefox does not have them.
+This is the text for Chrome. The one for Firefox is in `store-firefox.txt`, without what the package for Firefox does not have:
+"Save directly", "Save many links …" and playlists. Change both.
 
-knips is a web clipper for Obsidian. One click on the red drop, or Alt+Shift+K, and the page is a Markdown note in
-your vault. No second click. knips can only read the page you click on, not every website you visit. Only
-"Save many links" needs more, and the browser asks you first.
+```text
+One paragraph worth keeping? Select it and click the red drop. You’ll find it in Obsidian as a Markdown note, complete with a link back to the page.
 
-- You only need Obsidian on your computer. Notes go to the folder Clippings of the vault you used last.
-- In the options you can choose another vault, another folder, and the name, tags and template of new notes.
-- With "Save directly" in the options the note goes straight into a folder you choose, without opening the app.
-- The first time, the browser asks whether it may open Obsidian. Tick "Always allow" and it does not ask again.
-- If text is selected, the note only has the selection.
-- A video on YouTube becomes a note with its transcript, if it has one.
-- With "Preview and open in Obsidian" in the menu of the button you can change name, text and folder before saving, or copy or download the note instead.
-- "Copy to clipboard" and "Download as file" are also in the menu of a right click on the page.
-- "Save many links …" in the same menu saves the pages of a list of links. The browser asks for access to all
-  websites when you start, and knips gives it back at the end.
+Want the whole article? Click without selecting anything. knips keeps headings, links and code, so you can pick up where you left off.
 
-knips has no server, and its developers receive nothing from your use of it. Privacy policy:
+Remember the quote but forgot the video? Clip a YouTube video with an available transcript. Later, type a few words into Obsidian search to find the exact line.
+
+Still got that “Read later” folder?
+Export your bookmarks as HTML and choose “Save many links” in knips. Pick the folders you want and keep their structure. You can also paste a list of URLs.
+
+For a YouTube course, open the playlist and click the drop. Each available transcript gets its own note.
+
+Your first clip
+Click the drop or press Alt+Shift+K. Allow your browser to open Obsidian the first time. Look in the Clippings folder of your last used vault.
+
+Choose a different vault or folder in the extension options, set your own tags and template, or turn on preview to edit a note before saving.
+
+Prefer to keep Obsidian closed? Turn on “Save directly” and choose a folder. knips writes the Markdown file there.
+
+Privacy
+For a single clip, knips reads the tab you choose. “Save many links” asks for access to all websites and gives it back when the import ends.
+
+knips is free and open source. No account, ads or analytics. Some clips request extra content from the original site. For posts on X, knips may also contact third-party services.
 https://github.com/Project-Sanguine/knips/blob/main/PRIVACY.md
 
-knips is an independent project and does not belong to Obsidian. So far it has been tested on Linux,
-Windows 11 and macOS 26.
+knips is an independent project with no affiliation to Obsidian.
+
+Questionable medical practices. Excellent Markdown.
+```
 
 ## Justification of permissions
 
@@ -89,12 +99,31 @@ Firefox: required data collection permissions `browsingActivity` and `websiteCon
 | Graphic | Size | State |
 |---|---|---|
 | Icon in the package | 128x128 PNG (art 96x96, 16 px transparent edge) | `extension/icon128.png`; the drawing is 118x102, larger than the 96x96 Chrome suggests |
-| Screenshot, at least 1, up to 5 | 1280x800 or 640x400, square corners | `docs/images/store/1-preview.png`, `2-links.png`, `3-options.png` |
+| Screenshot, at least 1, up to 5 | 1280x800 or 640x400, square corners | All five in `docs/images/store`, in their order: `1-click.png`, `2-video.png`, `3-preview.png`, `4-links.png`, `5-options.png` |
 | Small promo tile (optional) | 440x280 | `docs/images/store/tile.png` |
 | Marquee (optional) | 1400x560 | `docs/images/store/marquee.png` |
-| Firefox screenshots | 1280x800 recommended | `1-preview.png` and `3-options.png`, without `2-links.png` |
+| Firefox screenshots | 1280x800 recommended | The same without `4-links.png` |
 
-The pages and folders in them are made up. `node tools/pictures.mjs` makes them again.
+The pages and folders in them are made up. `node tools/pictures.mjs stores` makes them again.
+
+## Submitting from GitHub
+
+`.github/workflows/stores.yml` does it when somebody starts it, never by itself:
+
+| Command | What it does |
+|---|---|
+| `gh workflow run stores.yml -f action=status` | Says which version is public and which one waits. Changes nothing. |
+| `gh workflow run stores.yml -f action=submit -f tag=v1.9.2` | Sends the packages of this published release to both stores, for Firefox with the source. `-f store=chrome` or `-f store=firefox` for one. |
+| `gh workflow run stores.yml -f action=listing` | Sends name, summary and `store-firefox.txt` to Firefox, if they changed. |
+| `gh workflow run stores.yml -f action=cancel` | Takes back the version that Chrome is still reviewing. |
+
+Texts, pictures and the answers about data can only be changed on the website of Chrome, and so far the pictures of Firefox too.
+
+The repository that runs it needs:
+
+- Firefox: the secrets `AMO_KEY` and `AMO_SECRET` from https://addons.mozilla.org/developers/addon/api/key/
+- Chrome: the variables `CHROME_PROVIDER` and `CHROME_ACCOUNT` (a Google service account that trusts this repository, without a key)
+  and `CHROME_PUBLISHER`. The address of the service account is entered in the Developer Dashboard under Account.
 
 ## Source code for review (Firefox)
 
