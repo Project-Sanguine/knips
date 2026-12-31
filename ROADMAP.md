@@ -22,7 +22,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 | Tests and packages on GitHub | done: tests and packages ran on 2026-12-29 in 5 minutes; a release was never made | public repository | 1 h |
 | Save without the host program, for the store | done, tested with Obsidian 1.16.2 on Linux | | |
 | The same on Windows | done on 2026-12-30 with Windows 11: the tests of the store version in Chrome 159 and Edge 160, and by hand in Chrome with the real Obsidian and a real folder, also copying, downloading and a folder for one note. In Brave 159 too, but saving directly needs its switch. Firefox 161 with a stand-in for Obsidian: the button, long pages, the preview, the options, copying and downloading worked | | |
-| The same on macOS | open, needs such a computer | | 1 h |
+| The same on macOS | done on 2026-12-31 with macOS 26.7.3 on GitHub: the tests of the store version in Chrome 159, and the real Obsidian 1.15.1, also when it was closed. Saving directly only without a real folder | | |
 | Install the package on a fresh system | done in a container with Ubuntu 24.04: install, setup page, save, undo, update and remove with Chrome 156. On 22.04 only the installer and the program were tried; 20.04 is too old, and the installer says so | | |
 
 ## Improvements

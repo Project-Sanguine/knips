@@ -95,7 +95,7 @@ Chromium, Google Chrome, Brave, Vivaldi, Microsoft Edge and Opera. The optional 
   With the Linux host, Brave, Vivaldi, Edge and Opera are not tested yet.
 - Firefox: tests with Firefox 162 worked, with the button, the preview and 119 saved pages one after another. Firefox only
   keeps extensions that Mozilla has signed, and that has not happened yet. The Linux host does not work with Firefox yet.
-- Handing notes to Obsidian and saving directly were tested on Linux with Obsidian 1.16.2 and on Windows 11 in Chrome 159, not yet on macOS.
+- Handing notes to Obsidian was tested on Linux with Obsidian 1.16.2, on Windows 11 in Chrome 159 and on macOS 26 in Chrome 159 with Obsidian 1.15.1. Saving directly was tested on Linux and Windows 11, on macOS only by automatic tests without a real folder.
 - "Save many links" was tested in Chromium with 400 links to made-up websites, which took about four and a half
   minutes, and once with 25 links to real ones.
 - Browsers installed as Flatpak or Snap cannot start the program.

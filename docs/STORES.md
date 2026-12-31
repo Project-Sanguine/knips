@@ -35,8 +35,8 @@ knips saves the web page you are looking at as a Markdown note in Obsidian, with
 knips has no server, and its developers receive nothing from your use of it. Privacy policy:
 https://github.com/Project-Sanguine/knips/blob/main/PRIVACY.md
 
-knips is an independent project and does not belong to Obsidian. So far it has been tested on Linux and
-Windows 11, not yet on macOS.
+knips is an independent project and does not belong to Obsidian. So far it has been tested on Linux,
+Windows 11 and macOS 26.
 
 ## Justification of permissions
 
