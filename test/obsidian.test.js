@@ -5,26 +5,55 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { alone, handOver, safeFolder, toNote } from '../extension/obsidian.js';
+import { NAME, TEMPLATE, alone, fillIn, handOver, safeFolder, toNote } from '../extension/obsidian.js';
 import { clip, extract } from '../extension/common.js';
 
 const FIELDS = { title: 'A "b": c\n---\nd', url: 'https://a.test/x?a=1', author: 'Ada [L], , Bob', published: '2026-03-01', description: 'One\u0085 two \\ ü', content: 'Text\n\n```dataviewjs\nx\n```\n~~~ dataviewjs\ny\n~~~\n`$= a` `x` $=5$\n```\n$= b\n```\n<td><code>$= c</code><code>&#10; $= d</code>' };
 
-test('the note is the same as from the host with its default template', async () => {
-	store('linux');
+const HOST = path.resolve(import.meta.dirname, '../build/knips-host');
+const READER = fs.readFileSync(new URL('../build/reader.wasm', import.meta.url));
+
+/** The note that the host makes of these fields, with a look { name, tags, template } if there is one. */
+function fromHost(home, fields, look) {
+	const json = Buffer.from(JSON.stringify({ v: 4, fields, look, save: false }));
+	const size = Buffer.alloc(4);
+	size.writeUInt32LE(json.length);
+	const { stdout } = spawnSync(HOST, { input: Buffer.concat([size, json]), env: { HOME: home } });
+	const { title = '', text = '', message } = JSON.parse(stdout.subarray(4));
+	return message ? { message } : { title, text };
+}
+
+test('the note is the same as from the host, with its default template and with any other', async () => {
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'knips-same-'));
+	const { fetch } = globalThis;
+	globalThis.fetch = async () => new Response(READER, { headers: { 'content-type': 'application/wasm' } });
 	try {
 		fs.mkdirSync(path.join(home, '.config/knips'), { recursive: true });
 		fs.writeFileSync(path.join(home, '.config/knips/config'), 'folder = ~/.config\n');
-		for (const fields of [FIELDS, { ...FIELDS, title: 'x', author: '', published: 'Episode 3', description: '' }, { ...FIELDS, title: '$= a', author: 'A `[$= b`, $= c', published: '`$= d`', description: 'e `$= f`' }]) {
-			const json = Buffer.from(JSON.stringify({ v: 1, fields, save: false }));
-			const size = Buffer.alloc(4);
-			size.writeUInt32LE(json.length);
-			const { stdout } = spawnSync(path.resolve(import.meta.dirname, '../build/knips-host'), { input: Buffer.concat([size, json]), env: { HOME: home } });
-			const { title, text } = JSON.parse(stdout.subarray(4));
-			assert.deepEqual(await toNote(fields), { title, text });
+		assert.equal(TEMPLATE, spawnSync(HOST, ['--template'], { encoding: 'utf8' }).stdout);
+		const all = [FIELDS, { ...FIELDS, title: 'x', author: '', published: 'Episode 3', description: '' }, { ...FIELDS, title: '$= a', author: 'A `[$= b`, $= c', published: '`$= d`', description: 'e `$= f`' }];
+		for (const fields of all) {
+			store('linux');
+			assert.deepEqual(await toNote(fields), fromHost(home, fields));
+			for (const look of [
+				{ name: '{{date}} {{title|upper}}', tags: ['a', 'b/c'], template: '---\nlink: {{url}}\nby: [{{author}}, me]\nseen: {{date|date:"D MMMM YYYY"}}\ntags: {{tags}}\n---\n# {{title}}\n\n{{content}}\n\n{{words}} {{domain}}' },
+				{ name: '{{title}}', tags: [], template: '' },
+				{ name: 'ü 😀 {{site}}', tags: [], template: TEMPLATE },
+			]) {
+				store('linux', true, look);
+				assert.deepEqual(await toNote(fields), fromHost(home, fields, look));
+			}
 		}
-	} finally { fs.rmSync(home, { recursive: true }); }
+		const wrong = { name: '{{titel}}', tags: [], template: '{{content}}' };
+		await assert.rejects(fillIn(FIELDS, wrong), { message: fromHost(home, FIELDS, wrong).message });
+		// Here nobody can see whether Templater is on. The commands of the user stay.
+		const { text } = await fillIn({ ...FIELDS, title: '<% a %>', content: '<%* b %>' }, { name: NAME, tags: [], template: '<% mine %> {{title}}\n<{{title}}\n{{content}}' });
+		assert.equal(text, '<% mine %> <\\% a %>\n<<\\% a %>\n<\\%* b %>');
+		await assert.rejects(async () => fillIn(FIELDS, { name: NAME, tags: [], template: '<%* let t = "{{title}}" %>' }), /cannot stand in a command/);
+	} finally {
+		globalThis.fetch = fetch;
+		fs.rmSync(home, { recursive: true });
+	}
 });
 
 /** A browser with the version from the store. */

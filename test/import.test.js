@@ -223,6 +223,8 @@ describe('with the host program', () => {
 		const why = Object.fromEntries((await items('failures')).map((it) => /^(\S+): (.*)$/.exec(it).slice(1)));
 		assert.match(why['http://e.test/home'], /leads to http:\/\/127\.0\.0\.1:\d+\/secret\. .*own network/);
 		delete why['http://e.test/home'];
+		// Now and then the browser closes the tab of a download.
+		why['http://q.test/download'] = why['http://q.test/download'].replace(', or its tab was closed', '');
 		assert.deepEqual(why, {
 			'http://a.test/gone': 'The website answered with error 404.',
 			'http://broken.test/broken': 'The website answered with error 500.',

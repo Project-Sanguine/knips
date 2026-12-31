@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { safeName, writer } from '../extension/folder.js';
+import { addressNames, safeName, writer } from '../extension/folder.js';
+
+const folderOf = (notes, saved = {}) => {
+	globalThis.chrome = { storage: { local: { get: async () => saved } } };
+	return writer({
+		async* entries() {
+			for (const [name, line] of Object.entries(notes)) yield [name, { kind: 'file', getFile: async () => new Blob([`---\n${line}\n---\n`]) }];
+		},
+	});
+};
 
 test('names that the browser takes', () => {
 	// A real Chromium refuses the left ones, some of them only as the start of a name or on Windows.
@@ -37,10 +46,17 @@ test('a write that breaks off leaves nothing behind, and the next one works', as
 
 test('an address keeps the sign at its end', async () => {
 	const notes = { 'plain.md': "source: https://a.com/F'", 'marks.md': 'source: "https://a.com/G\'"', 'single.md': "url: 'https://a.com/H'" };
-	const { list } = writer({
-		async* entries() {
-			for (const [name, line] of Object.entries(notes)) yield [name, { kind: 'file', getFile: async () => new Blob([`---\n${line}\n---\n`]) }];
-		},
-	});
+	const { list } = folderOf(notes);
 	assert.deepEqual(Object.fromEntries(await list()), { "a.com/F'": 'plain.md', "a.com/G'": 'marks.md', 'a.com/H': 'single.md' });
+});
+
+test('a template can give the address another name', async () => {
+	const template = '---\nweb link (1): "{{ url }}"\nabout: see {{url}}\nmain: {{url|lower}}\nurls: {{title}}\n---\n{{content}}';
+	assert.deepEqual(addressNames(template), ['source', 'url', 'web link (1)', 'main']);
+	assert.deepEqual(addressNames('---\nweb:\n  link : {{url}}\n---'), ['source', 'url', '  link ', 'link']);
+	const notes = { 'old.md': 'source: https://a.com/1', 'new.md': 'web link (1): "https://a.com/2"', 'other.md': 'about: "https://a.com/3"' };
+	assert.deepEqual(Object.fromEntries(await folderOf(notes, { template }).list()), { 'a.com/1': 'old.md', 'a.com/2': 'new.md' });
+	assert.deepEqual(Object.fromEntries(await folderOf(notes).list()), { 'a.com/1': 'old.md' });
+	const nested = { 'n.md': 'web:\n  link : "https://a.com/4"' };
+	assert.deepEqual(Object.fromEntries(await folderOf(nested, { template: '---\nweb:\n  link : {{url}}\n---\n' }).list()), { 'a.com/4': 'n.md' });
 });

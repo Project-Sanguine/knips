@@ -34,17 +34,16 @@ If you want to highlight text or use Safari, the Obsidian Web Clipper is the bet
 
 ## How fast?
 
-On a 50 KB news article, **476 ms** from shortcut to Markdown file in Obsidian.
-With the optional Linux host writing straight to disk, **43 ms**.
+On a 50 KB news article, **24 ms** from shortcut to Markdown file with [Save directly](#save-directly), and **471 ms** through Obsidian.
 
-| Page | knips → Obsidian | Obsidian Web Clipper → Obsidian | knips → disk via Linux host |
-|---|---:|---:|---:|
-| Blog post · 2 KB | 415 ms | 988 ms | 28 ms |
-| News article · 50 KB | 476 ms | 1,054 ms | 43 ms |
-| Guardian article · 375 KB | 477 ms | 1,084 ms | 50 ms |
-| GitHub README · 690 KB | 574 ms | 1,290 ms | 108 ms |
-| Encyclopedia article · 560 KB | 627 ms | 2,211 ms | 125 ms |
-| Wikipedia · 2 MB | 730 ms | 2,594 ms | 224 ms |
+| Page | knips, saves directly | knips → Obsidian | Obsidian Web Clipper → Obsidian | knips with the Linux host |
+|---|---:|---:|---:|---:|
+| Blog post · 2 KB | 27 ms | 408 ms | 1,004 ms | 27 ms |
+| News article · 50 KB | 24 ms | 471 ms | 1,060 ms | 31 ms |
+| Guardian article · 375 KB | 35 ms | 439 ms | 1,083 ms | 41 ms |
+| GitHub README · 690 KB | 76 ms | 517 ms | 1,340 ms | 77 ms |
+| Encyclopedia article · 560 KB | 112 ms | 532 ms | 2,404 ms | 94 ms |
+| Wikipedia · 2 MB | 218 ms | 647 ms | 2,699 ms | 204 ms |
 
 **What survived the cut?** The notes are at least as good as those of the Obsidian Web Clipper: knips follows the same rules and corrects some of
 their mistakes. In a separate 30-page quality test, knips kept every checked passage on 29 pages, Obsidian Web Clipper on 28.
@@ -52,29 +51,29 @@ their mistakes. In a separate 30-page quality test, knips kept every checked pas
 <details>
 <summary>How we measured it</summary>
 
-We tested knips 1.9.0 and Obsidian Web Clipper 1.8.6 on December 29–30, 2026.
-The times were measured before 1.9.0 was finished, before the faster reader.
+We tested knips and Obsidian Web Clipper 1.8.6 on December 31, 2026, shortly before knips 1.9.1.
 Each number is the median of 30 runs after five warm-ups in Chromium 159 on one Linux machine (Intel i7-7700, 32 GB RAM, btrfs).
 Pages were served locally. Scripts on saved websites were disabled.
 
 We timed each run from the shortcut or button command until the file appeared. Obsidian was already running with an empty vault.
 For Web Clipper we automated the second click as soon as its window was ready. The table excludes human reaction time and does not measure Quick Clip.
-The two Obsidian columns use the same destination. The Linux host skips the handoff to Obsidian, so its numbers include a different save path.
+The two Obsidian columns use the same destination. "Save directly" and the Linux host write the file themselves and skip the handoff to Obsidian.
+The fair comparison for them is Web Clipper saving to a file: 605 ms on the blog post, 681 ms on the news article and 2,282 ms on Wikipedia.
 
 The quality test used 16 saved pages and 14 purpose-built examples. Two came from the knips test suite, which may favour both clippers because they share extraction rules.
-knips was corrected with the help of these pages. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has all numbers, also for "Save directly" and other extensions.
+knips was corrected with the help of these pages. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has all numbers, also for other extensions.
 
 </details>
 
 ## Get started
 
 **Have Obsidian?** Start with the extension. It sends notes to `Clippings` in your last used vault.
-The first time you clip, your browser asks to open Obsidian. You can [change the vault, folder and tags](#options-of-the-extension-alone).
+The first time you clip, your browser asks to open Obsidian. You can [change the vault, the folder and what a note looks like](#options-of-the-extension-alone).
 
 In Chrome and Edge knips can also [save directly](#save-directly) into a folder, without opening Obsidian.
 
 **Prefer plain files?** The optional [Linux host](#with-the-program-for-linux) writes Markdown to a folder of your choice, even without Obsidian.
-It also adds undo, duplicate detection, custom templates and per-site rules.
+It also adds undo for every note, duplicate detection and per-site rules.
 
 ### Install the extension
 
@@ -227,9 +226,13 @@ Chrome or Edge, does not work in Firefox, and undo deletes the notes instead of 
 
 ## Options of the extension alone
 
-Right-click the icon and open the options. There you choose the vault, the folder and the tags of new notes.
+Right-click the icon and open the options. There you choose the vault, the folder, the names, the tags and the template of new notes.
 Without a vault the notes go to the one you used last, without a folder to the top of the vault. A link
-opens the vault, so you can see whether its name is right. "Save many links" takes only the tags from here.
+opens the vault, so you can see whether its name is right. "Save many links" takes the names, tags and template from here,
+but not the vault and the folder.
+
+A template says which properties a note has and how its text is laid out. An example below it shows the result while you
+type, and a button brings the usual template back. [docs/SETTINGS.md](docs/SETTINGS.md#templates) lists everything that can stand in it.
 
 ### Save directly
 
@@ -253,8 +256,8 @@ Firefox does not let extensions write into a folder. Brave does so only after yo
 
 This is about the version with the program.
 
-The setup page sets the folder. Everything else is in the text file `~/.config/knips/config`: other folders,
-names, tags and templates, also per website. [docs/SETTINGS.md](docs/SETTINGS.md) explains it.
+The setup page sets the folder, the names, the tags and the template. Rules for single websites are in the text file
+`~/.config/knips/config`. [docs/SETTINGS.md](docs/SETTINGS.md) explains it.
 
 ## Limits
 

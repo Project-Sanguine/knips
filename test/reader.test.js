@@ -25,6 +25,14 @@ test('after an error the next click tries again', async () => {
 	assert.ok(await load() instanceof WebAssembly.Module);
 });
 
+test('a browser without WebAssembly gets a promise that fails, so that clip.js does the page', async (t) => {
+	const { load } = await import('../extension/reader.js?none');
+	const it = globalThis.WebAssembly;
+	t.after(() => { globalThis.WebAssembly = it; });
+	delete globalThis.WebAssembly;
+	await assert.rejects(load(), /WebAssembly/);
+});
+
 test('the text of a page reaches the note with every sign as it was', async () => {
 	const { read } = await import('../extension/reader.js?signs');
 	const module = await WebAssembly.compile(fs.readFileSync(new URL('../build/reader.wasm', import.meta.url)));

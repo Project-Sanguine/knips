@@ -48,9 +48,11 @@ A note is never overwritten: if the name is taken, the new note gets a number.
 Some Obsidian plugins execute what stands in a note, and the text of a note comes from the web.
 
 - **Templater:** if "Trigger Templater on new file creation" is on in the vault you save to, knips breaks `<%`
-  in the text, so that commands on a page are not run.
+  in the text, so that commands on a page are not run. A template with a place like `{{title}}` inside a command `<% … %>`
+  is refused then, because a title could end the command and start its own.
 - **Dataview:** knips turns `dataviewjs` blocks, however they are fenced, into `js` blocks. In code that starts with `$=`,
   which Dataview can run too, it writes `${}=`. If you chose another sign for that in the settings of Dataview,
   knips does not know it.
 - The version from a store does not know the settings of the vault, so it always breaks `<%`.
+- Never put places into other code of a template that a plugin runs, like a `dataviewjs` block: a page could add its own code there.
 - Other plugins that execute note text, and other settings of these two, are your own risk.

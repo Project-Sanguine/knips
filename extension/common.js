@@ -1,10 +1,10 @@
 // Shared by the one-click path (background.js), the preview popup and the setup page.
 import { alone, handOver, toNote } from './obsidian.js';
 import { chosen, saveIn, shelf, takeBack } from './folder.js';
-import { load, readInTime } from './reader.js';
+import { inTime, load, read } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 /** So many milliseconds the host may be silent. */
 const LIMIT = 30_000;
 
@@ -138,11 +138,20 @@ async function ask(message) {
 	}
 }
 
-/** Whether the host is ready: { ok, version, path: folder, message: what is wrong, vaults }. Fails only if it cannot be asked. */
+/**
+ * Whether the host is ready: { ok, version, path: folder, title: pattern for the names, text: template, tags, message: what is wrong, vaults }.
+ * Fails only if it cannot be asked.
+ */
 export const status = () => ask({ status: true });
 
 /** Writes the folder for notes into the settings: { ok, path, message }. Fails only if the host cannot be asked. */
 export const setup = (folder) => ask({ setup: folder });
+
+/**
+ * Tries a look of the notes, { name, tags, template }, with these fields, and with `save` also writes it into the settings.
+ * What is missing stays as it is. `was` is the template before. Gives the note { title, text }, and fails if the look does not work.
+ */
+export const look = async (values, fields, save) => check(await ask({ look: values, fields, save }));
 
 /** Fails if the host could not do it. An earlier note of the page is no failure. */
 function check(reply) {
@@ -196,7 +205,7 @@ async function withoutHost(tabId) {
 	compiled.catch(() => {}); // Asked for below, if at all.
 	const page = await run(tabId, 'page.js');
 	if (page && !page.why) {
-		const fields = await compiled.then((module) => readInTime(page, module)).catch(({ message }) => ({ why: message }));
+		const fields = await compiled.then((module) => inTime(read, page, module)).catch(({ message }) => ({ why: message }));
 		if (!fields.why) return fields;
 	}
 	return script();

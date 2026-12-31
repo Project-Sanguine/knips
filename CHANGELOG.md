@@ -1,11 +1,15 @@
 # Changelog
 
-The format follows [Keep a Changelog](https://keepachangelog.com/). The public history starts with 1.9.0;
-the entries before it come from the earlier development.
+The format follows [Keep a Changelog](https://keepachangelog.com/). The public history starts with 1.9.1;
+the entries before it come from the earlier development. An early 1.9.0 went to the Chrome Web Store on 2026-12-29.
 
-## [Unreleased] 1.9.0
+## [1.9.1] - 2026-12-31
 
 ### Added
+- Your own template and your own pattern for the names of notes in the version from a store, with the same places and
+  filters as with the program, and an example that shows the result while you type.
+- Name, tags and template on the setup page of the version with the program. Rules for single websites and comments in the
+  settings file stay as they are.
 - "Save many links …": saves the pages of exported bookmarks or of a list of links, with their folders, a list of the
   saved pages, a report and undo.
 - Options for the version from a store: vault, folder and tags.
@@ -31,6 +35,7 @@ the entries before it come from the earlier development.
 - More supported browsers.
 
 ### Changed
+- An empty `tags =` at the top of the settings file now means no tags. Before, it meant `clippings`.
 - Reading a long page takes about a fifth to a half less time, and in Chromium the first click after a pause is faster too.
 - In a folder with 20,000 notes the program finds out in about a third of the time that a page is new.
 - Undo of a playlist also removes its folder if that is empty.
@@ -38,6 +43,8 @@ the entries before it come from the earlier development.
 - Temporary files that a power cut left behind are removed after a day.
 - Time limits, so that a page cannot keep knips busy.
 - Text from a page no longer runs as a Templater command or a `dataviewjs` block.
+- A template with a place like `{{title}}` inside a Templater command `<% … %>` is refused if Templater runs in new notes:
+  a page could have added commands of its own there. `{{date}}`, `{{time}}`, `{{words}}` and `{{tags}}` still work there.
 - On file systems without hard links notes are saved through a fallback.
 
 ### Fixed

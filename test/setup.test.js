@@ -69,6 +69,42 @@ test('a refused folder shows why, and nothing is ready', async () => {
 	assert.equal(at('try').textContent, 'After steps 1 and 2');
 });
 
+test('both pages have the same fields for the look of the notes', () => {
+	const [here, there] = ['setup', 'options'].map((name) => /<section id="note">[^]*?<\/section>/.exec(fs.readFileSync(new URL(`../extension/${name}.html`, import.meta.url), 'utf8'))[0]);
+	assert.equal(here, there);
+});
+
+test('a new look goes to the host, only what changed, and typing survives a check', async () => {
+	const settings = { ok: true, message: '', path: '/v', title: '{{title}}', tags: ['web'], text: 'a\r\n{{content}}\r\n' };
+	const sent = [];
+	const host = (message) => {
+		if (message.look) sent.push(message);
+		return [message.look ? { ok: true, message: '', title: 'T', text: 'x' } : settings];
+	};
+	await look(host);
+	assert.equal(at('look').hidden, false);
+	assert.deepEqual([at('name').value, at('tags').value], ['{{title}}', 'web']);
+	at('template').value = 'a\n{{content}}\n'; // As a browser gives it back.
+	at('name').value = '{{date}}';
+	await look(host);
+	assert.equal(at('name').value, '{{date}}');
+	at('look').dispatchEvent(new Event('submit', { cancelable: true }));
+	await wait();
+	assert.deepEqual(sent.at(-1).look, { name: '{{date}}', was: settings.text });
+	assert.equal(sent.at(-1).save, true);
+	assert.equal(at('status').textContent, 'Saved.');
+	assert.ok(sent.slice(0, -1).every(({ save }) => !save));
+	at('tags').value = 'two words';
+	const count = sent.length;
+	at('look').dispatchEvent(new Event('submit', { cancelable: true }));
+	await wait();
+	assert.match(at('tags-problem').textContent, /two words/);
+	assert.equal(sent.filter(({ save }) => save).length, 1);
+	assert.ok(sent.length >= count);
+	await look(() => [{ ok: true, message: 'The template is missing', path: '/v' }]);
+	assert.deepEqual([at('look').hidden, at('summary').textContent, at('try').textContent], [true, 'The template is missing', 'Not ready']);
+});
+
 test('the pictures are there, small, and only decoration', () => {
 	const sizes = ['celebrate', 'cut', 'extract', 'mistake', 'proud', 'sleep'].map((name) => fs.statSync(new URL(`../extension/art/${name}.png`, import.meta.url)).size);
 	assert.ok(sizes.reduce((a, b) => a + b) < 40_000);

@@ -1,7 +1,7 @@
 // Notes that the browser itself writes into a folder the user picked, without Obsidian and without the host program.
 // Only browsers based on Chromium can do that.
 import { pageKey } from './links.js';
-import { safeFolder, toNote } from './obsidian.js';
+import { safeFolder, settings, toNote } from './obsidian.js';
 
 const WRITE = { mode: 'readwrite' };
 
@@ -64,8 +64,8 @@ export function writer(root) {
 	const written = new Map();
 	/** The folders made here, as paths. */
 	const made = new Set();
-	/** What list() gave. */
-	const lists = new Set();
+	/** What list() gave, each with the names of the properties that hold an address. */
+	const lists = new Map();
 	let last = Promise.resolve();
 
 	async function create(title, text, into) {
@@ -107,25 +107,25 @@ export function writer(root) {
 	return {
 		root,
 		/** One after the other, so that two notes never get the same name. `url` is the page in the lists. */
-		write(title, text, into = [], url = addressIn(text)) {
+		write(title, text, into = [], url = undefined) {
 			const mine = last.then(() => create(title, text, into));
 			const end = mine.catch(() => {});
 			last = end;
-			if (url) {
-				const key = pageKey(url);
-				for (const list of lists) {
-					if (list.has(key)) continue;
-					list.set(key, end);
-					end.then((path) => { if (path) list.set(key, path); else list.delete(key); });
-				}
+			for (const [list, names] of lists) {
+				const address = url ?? addressIn(text, names);
+				const key = address && pageKey(address);
+				if (!key || list.has(key)) continue;
+				list.set(key, end);
+				end.then((path) => { if (path) list.set(key, path); else list.delete(key); });
 			}
 			return mine;
 		},
 		/** The notes there as { key of the page: path, or a promise of it }. It learns of each note written here from now on. */
 		async list(stopped) {
 			const list = new Map();
-			lists.add(list);
-			for (const [key, path] of await notesIn(root, stopped)) if (!list.has(key)) list.set(key, path);
+			const names = addressNames((await settings()).template);
+			lists.set(list, names);
+			for (const [key, path] of await notesIn(root, names, stopped)) if (!list.has(key)) list.set(key, path);
 			return list;
 		},
 		async undo(path) {
@@ -142,7 +142,7 @@ export function writer(root) {
 				if (error.name !== 'NotFoundError') throw error;
 				return { missing: true };
 			}
-			for (const list of lists) for (const [key, note] of list) if (note === path) list.delete(key);
+			for (const list of lists.keys()) for (const [key, note] of list) if (note === path) list.delete(key);
 			// With their last note the folders go too, if they are from here. While there is something in one, this fails.
 			for (let i = names.length; i > 0 && made.has(names.slice(0, i).join('/')); i--) {
 				if (!await folders[i - 1].removeEntry(names[i - 1]).then(() => true, () => false)) break;
@@ -152,14 +152,17 @@ export function writer(root) {
 	};
 }
 
+/** The properties that hold the address of the page: the usual ones, and those of this template, also with the blanks it has around them. As in host/vault.blood. */
+export const addressNames = (template) => [...new Set(['source', 'url', ...Array.from(template.matchAll(/^([^:\n]+):[ \t"']*\{\{[ \t]*url\b/gm), ([, name]) => [name, name.trim()]).flat()])];
+
 /** The address of the page in the properties of a note, if there is one. */
-function addressIn(text) {
-	const url = /^---\r?\n(?:(?!---).*\r?\n)*?(?:source|url): *(["']?)(https?:\/\/[^\s"]+?)\1[ \t]*\r?\n/.exec(text.slice(0, 4096))?.[2];
+function addressIn(text, names) {
+	const url = new RegExp(`^---\\r?\\n(?:(?!---).*\\r?\\n)*?(?:${names.map((name) => name.replace(/\W/g, '\\$&')).join('|')}): *(["']?)(https?:\\/\\/[^\\s"]+?)\\1[ \\t]*\\r?\\n`).exec(text.slice(0, 4096))?.[2];
 	return url && URL.canParse(url) ? url : undefined;
 }
 
 /** The notes in this folder and below, as { key of the page: path }. Ends early if `stopped` says so. */
-async function notesIn(root, stopped = () => false) {
+async function notesIn(root, names, stopped = () => false) {
 	const files = [];
 	async function look(folder, path) {
 		for await (const [name, handle] of folder.entries()) {
@@ -176,7 +179,7 @@ async function notesIn(root, stopped = () => false) {
 		while (files.length && !stopped()) {
 			const [path, handle] = files.pop();
 			const head = await handle.getFile().then((file) => file.slice(0, 4096).text()).catch(() => '');
-			const url = addressIn(head);
+			const url = addressIn(head, names);
 			if (url) found.set(pageKey(url), path);
 		}
 	}
@@ -219,11 +222,11 @@ export async function ready() {
 	return place?.root;
 }
 
-/** Saves a note { title, text, folder: path below this one or nothing } there and returns { message: file name, path: in the folder, place }. */
-export async function saveIn(place, { title, text, folder = '' }) {
+/** Saves a note { title, text, folder: path below this one or nothing, url: of its page if known } there and returns { message: file name, path: in the folder, place }. */
+export async function saveIn(place, { title, text, folder = '', url }) {
 	const { root, write } = place;
 	try {
-		const path = await write(title, text, safeFolder(folder).split('/').filter(Boolean).map(safeName));
+		const path = await write(title, text, safeFolder(folder).split('/').filter(Boolean).map(safeName), url);
 		return { message: path, path, place };
 	} catch (error) {
 		if (error.name === 'NotFoundError') throw gone(root);
@@ -244,7 +247,7 @@ export async function shelf() {
 		find: async (url) => notes.get(pageKey(url)),
 		// A name can have a slash, which here is no folder.
 		video: async (fields, into) => {
-			const note = { ...await toNote(fields), folder: into.map(safeName).join('/') };
+			const note = { ...await toNote(fields), folder: into.map(safeName).join('/'), url: fields.url };
 			return unlessKnown(notes, fields.url, () => saveIn(place, note));
 		},
 	};

@@ -1,6 +1,6 @@
 # Store listings
 
-Version 1.9.0 was submitted to both stores on 2026-12-29. These texts have changed since then. Check the rules of each store again before submitting.
+An early 1.9.0 was submitted to both stores on 2026-12-29. These texts are for 1.9.1. Check the rules of each store again before submitting.
 
 ## Single purpose
 
@@ -22,7 +22,7 @@ not every website you visit. Only "Save many links" needs more, and the browser 
 knips saves the web page you are looking at as a Markdown note in Obsidian, with one click or Alt+Shift+K.
 
 - You only need Obsidian on your computer. Notes go to the folder Clippings of the vault you used last.
-- In the options you can choose another vault, another folder and the tags of new notes.
+- In the options you can choose another vault, another folder, and the name, tags and template of new notes.
 - With "Save directly" in the options the note goes straight into a folder you choose, and Obsidian does not open.
 - The first time, the browser asks whether it may open Obsidian. Tick "Always allow" and it does not ask again.
 - If text is selected, only the selection is saved.
@@ -46,15 +46,15 @@ Windows 11 and macOS 26.
 | `scripting` | Run the script that reads that page, and copy or download the note there. |
 | `clipboardWrite` | Pass long notes to Obsidian, which reads them from the clipboard, and copy a note if the user chooses "Copy to clipboard". |
 | `contextMenus` | The entries "Preview and open in Obsidian" ("Preview before saving" if knips saves directly) and "Save many links …" in the menu of the button, "Copy to clipboard" and "Download as file" there and in the menu of the page. |
-| `storage` | Remember on this computer whether the preview is on, the vault, folder and tags from the options, and whether knips saves directly. |
+| `storage` | Remember on this computer whether the preview is on, the vault, folder, name, tags and template from the options, and whether knips saves directly. |
 | Access to all websites (optional host permission, not in the Firefox package) | Only for "Save many links …": the links of the user can lead to any website, and nobody clicks the button on each page. The browser asks when the user starts an import. knips gives the access back when the import ends. |
 
 The installation asks for no host permissions; the one above is optional. The store packages do not ask for
 `nativeMessaging`. All code is in the package; knips loads no code from the network.
 
-The content security policy allows `wasm-unsafe-eval`, because `reader.wasm` in the package reads the pages. It is
-WebAssembly (a compiled program that the browser runs), has no access to network or files, and only gets the page and
-the time zone.
+The content security policy allows `wasm-unsafe-eval`, because `reader.wasm` in the package reads the pages and fills the template. It is
+WebAssembly (a compiled program that the browser runs), has no access to network or files, and only gets the page, the
+template, the time and the time zone.
 
 ## Data usage answers (Chrome)
 

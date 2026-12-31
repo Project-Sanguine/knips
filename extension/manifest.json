@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "knips",
-	"version": "1.9.0",
+	"version": "1.9.1",
 	"description": "Saves the current page as a note in your Obsidian vault with one click.",
 	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9NM7TW8QuP/bpi6Yr7XjL2PA6zk9SCvDcT4GU0suNIZUohRXIapWfmrTztpIm51u/ivORWBnXXqZSdM1+98/XhBR2PFBecDRslzUBOdHqCgSRaxylFIYU/gwwQc1kZ/H/F0ngA6Ty2j2ZYbx1a64+qFUi7EJD4bvkTa0PvmXykQiZtLIyjPE5P2Ovv6SpdO1GN4gIR91hIaPOLv0Jo50idBqBgJ4bsqOZ6Iv78zwvZ+xYnxzomwaX+71gKjAhDcJ4wkHXHnSL0DQXZh5ED0LYW6wNyBz0gPzLQTPouX71zFYsX4LKHJ+r92lPSMEbglN3CofJYRHdg+UVk2o4NSuGQIDAQAB",
 	"minimum_chrome_version": "126",

@@ -138,7 +138,8 @@ async function ready(tabId) {
 	let calm = 0;
 	let before;
 	for (;;) {
-		const { url, pendingUrl, status: loading } = await chrome.tabs.get(tabId);
+		// For a download the browser can also close the tab, if that was still quite new.
+		const { url, pendingUrl, status: loading } = await chrome.tabs.get(tabId).catch(() => { throw new Error('There is no page at this address, or its tab was closed.'); });
 		const late = Date.now() > end;
 		if (late || (loading === 'complete' && !pendingUrl)) {
 			// The browser keeps a tab without an address if it got a download instead of a page.

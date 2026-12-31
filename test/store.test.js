@@ -120,7 +120,7 @@ test('the options page says what is wrong, and a click follows what it saved', o
 	const value = (id) => run(`document.getElementById('${id}')?.value`, page);
 	const fill = (id, text) => run(`{ const it = document.getElementById('${id}'); it.focus(); it.select(); }`, page).then(() => (
 		text ? call('Input.insertText', { text }, page.sessionId) : run(`document.execCommand('delete')`, page)));
-	const submit = () => run(`document.querySelector('form button').click()`, page);
+	const submit = () => run(`document.querySelector('form button.main').click()`, page);
 	const problem = (id) => run(`document.getElementById('${id}-problem').textContent`, page);
 	const saved = () => run('chrome.storage.local.get(["vault", "folder", "tags"])');
 
@@ -163,6 +163,51 @@ async function own(name, there) {
 }
 /** Like run, but it counts as a click of the user. */
 const act = (expression, { sessionId }) => call('Runtime.evaluate', { expression, userGesture: true }, sessionId);
+
+test('a template of the options makes the notes, and a mistake in it is not saved', options, async () => {
+	const page = await own('options.html');
+	const value = (id) => run(`document.getElementById('${id}').value`, page);
+	const type = (id, text) => run(`{ const it = document.getElementById('${id}'); it.value = ${JSON.stringify(text)}; it.dispatchEvent(new Event('input', { bubbles: true })); }`, page);
+	const press = () => run(`document.querySelector('form button.main').click()`, page);
+	const text = (id) => run(`document.getElementById('${id}')?.textContent`, page);
+	await until(async () => /^How ferns drink\.md\n\n---\ntitle: "How ferns drink"/.test(await text('example')), 'the example');
+	const usual = await value('template');
+	const before = await run('chrome.storage.local.get()');
+
+	await type('template', '{{contents}}');
+	await until(async () => /there is no "contents"/.test(await text('example')), 'the mistake in the example');
+	await press();
+	assert.match(await until(() => text('template-problem'), 'the mistake'), /^Template: \{\{contents\}\}/);
+	assert.deepEqual(await run(`[document.activeElement.id, document.activeElement.closest('details').open]`, page), ['template', true]);
+	await type('template', '---\nlink: {{url}}\n---\n{{title|upper}}\n{{content}}');
+	await type('name', '{{domain}} {{nam}}');
+	await press();
+	await until(() => text('name-problem'), 'the mistake in the name');
+	assert.equal(await text('template-problem'), '');
+	assert.deepEqual(await run('chrome.storage.local.get()'), before);
+	await type('name', '{{domain}} {{title}}');
+	await press();
+	await until(async () => await text('status') === 'Saved.', 'the template to be saved');
+
+	const tab = await open('https://a.test/look', () => html(ARTICLE));
+	await run('ran.splice(0); 0');
+	await click(tab);
+	await badge(tab, /^OK$/);
+	const note = await last();
+	assert.match(note.get('file'), /\/a\.test Hello$/);
+	assert.match(note.get('content'), /^---\nlink: "https:\/\/a\.test\/look"\n---\nHELLO\n[^]*Some words here, and more\./);
+	assert.deepEqual(await run('ran.splice(0)'), ['page.js']);
+
+	await run(`document.getElementById('usual').click()`, page);
+	assert.equal(await value('template'), usual);
+	await type('name', '');
+	await run(`document.getElementById('status').textContent = ''`, page);
+	await press();
+	await until(async () => await text('status') === 'Saved.', 'the usual look to be saved');
+	const { name, template } = await run('chrome.storage.local.get()');
+	assert.deepEqual([name, template, await value('name')], [undefined, undefined, '{{title}}']);
+	await call('Target.closeTarget', { targetId: page.targetId });
+});
 
 test('saves directly into the folder of the options, and takes it back', options, async () => {
 	const at = (id, page, what = 'textContent') => run(`document.getElementById('${id}')?.${what}`, page);

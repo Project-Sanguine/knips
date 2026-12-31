@@ -105,6 +105,21 @@ test "code of a page that a plugin would run is broken in every text of it" {
     assert fill("`$= mine()` {{title}}", Fields { title: "a" }) == "`$= mine()` a"
 }
 
+test "a template with code around a place does not make text of a page run" {
+    let safe: str = "`${"$"}{}= x()`"
+    assert fill("`{{content}}`", Fields { content: "$= x()" }) == safe
+    assert fill("`${"$"}{{title}}`", Fields { title: "= x()" }) == safe
+    assert fill("```\n{{content}}\n```", Fields { content: "$= x()" }) == "```\n${"$"}{}= x()\n```"
+    assert fill("a {{content}}", Fields { content: "$= x()" }) == "a $= x()"
+    provide { std.sys.Clock.Fixed } {
+        for t in ["<%* let t = '{{title}}' %>", "<% a %> <%\n{{ content }}", "---\na: <% tp.x(\nb: {{title}}) %>\n---\n"] {
+            let done: Option<str> = try Fields { title: "a", guarded: true }.render(t, [])
+            assert done.is_none()
+        }
+        for t in ["<% a %> {{title}} <% b %>", "<% a('{{date}}') %>{{title}}"] { assert Fields { title: "x", guarded: true }.render(t, [])?.contains("x") }
+    }
+}
+
 test "a colon in a place does not end the name of a property" {
     let long = "---\na: >\n  {{published|date:\"YYYY\"}} at {{site}}\n---\n"
     assert fill(long, Fields { published: "2026-03-01", site: "S" }) == "---\na: >\n  2026 at S\n---"
@@ -118,4 +133,11 @@ test "a page cannot bring a command for Templater along, however a template puts
     assert fill("<% mine %> {{content}}", f) == "<% mine %> <\\% f %>"
     f.guarded = false
     assert fill("{{content}}", f) == "<% f %>"
+}
+
+test "the name of a note is filled like the text, and has an end" {
+    provide { std.sys.Clock.Fixed } {
+        assert sample().title_of("{{site}}: {{tags}}", ["a", "b"])? == "Example: a, b"
+        assert Fields { title: "ä".repeat(3_000) }.title_of("{{title}}", [])?.len() == 2_000
+    }
 }

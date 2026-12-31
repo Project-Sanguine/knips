@@ -296,7 +296,7 @@ async function stores() {
 	const options = await show('options.html');
 	await shoot(options, view);
 	await run(`document.activeElement.blur(); document.querySelector('form').scrollIntoView(); scrollBy(0, 8)`, options);
-	write('store/3-options.png', await compose(canvas, `${words('proud', 'Choose the vault, the folder and the tags.')}
+	write('store/3-options.png', await compose(canvas, `${words('proud', 'Choose where your notes go and what they look like.')}
 		${browser({ ...window, address: 'Options of knips', inside: uri(await shoot(options, view)) })}`, big));
 
 	write('store/tile.png', await compose(canvas, `<img class="knips" src="${art('extract')}" style="position:absolute;left:-20px;top:24px;width:216px;height:168px">

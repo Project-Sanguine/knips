@@ -1,4 +1,4 @@
-/// What the setup page of the extension needs: whether all is ready, and a folder for the notes.
+/// What the setup page of the extension needs: whether all is ready, the folder for the notes and how they look.
 namespace knips
 
 const FIRST_SETTINGS: str = """
@@ -25,11 +25,18 @@ priv struct Obsidian { vaults: Map<str, Vault> = Map.new() }
 fn status(home: str) -> Reply needs { std.sys.Fs, std.sys.Clock } {
     let vaults = vaults_of(home)
     try {
-        let folder = choose(read_settings(home)?, "")?.folder
+        let usual = choose(read_settings(home)?, "")?
+        let folder = usual.folder
         // Follows a link, as saving does.
         let entries = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => fail Failure { message: "There is no folder $folder" } }
         sweep(folder, entries)
-        Reply { ok: true, message: "", path: folder, version: own(VERSION), vaults }
+        // Without its template a website with one of its own still works.
+        try {
+            let text = read_template(home, usual.template)?
+            Reply { ok: true, message: "", path: folder, title: usual.name.clone(), text, tags: usual.tags.clone(), version: own(VERSION), vaults: vaults.clone() }
+        } catch {
+            Failure { message, .. } => Reply { ok: true, message: own(message), path: folder, version: own(VERSION), vaults: vaults.clone() }
+        }
     } catch {
         Failure { message, .. } => Reply { ok: false, message: own(message), path: "", version: own(VERSION), vaults }
     }
@@ -69,8 +76,7 @@ fn set_folder(wish: str, home: str) -> str needs { std.sys.Fs } fails { Failure 
     }
     try {
         std.sys.Fs.make_dir_all("$place/templates")?
-        // The file can be a link into a folder with all settings of the user.
-        std.sys.Fs.write(std.sys.Fs.resolve("$place/config") ?? "$place/config", std.bytes.of_str(with_folder(text, line)))?
+        replace_file("$place/config", with_line(text, "folder", line))?
         if !std.sys.Fs.exists("$place/templates/default.md")? { std.sys.Fs.write("$place/templates/default.md", std.bytes.of_str(DEFAULT_TEMPLATE))? }
     } catch {
         std.sys.IoError { kind, path, .. } => fail Failure { message: "Could not write $path: $kind" }
@@ -78,19 +84,65 @@ fn set_folder(wish: str, home: str) -> str needs { std.sys.Fs } fails { Failure 
     folder
 }
 
-/// Replaces the folder for all websites, which stands above the first [section].
-priv fn with_folder(text: str, line: str) -> str {
+/// Writes a settings file whole or not at all: with a full disk the old one stays. Its permissions stay too.
+priv fn replace_file(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    // It can be a link into a folder with all settings of the user.
+    std.sys.Fs.write(std.sys.Fs.resolve(path) ?? path, std.bytes.of_str(text))?
+}
+
+/// Tries how a note with these fields would look, and with `write` makes that the usual look. What the settings say about
+/// single websites stays, and so does every comment.
+fn set_look(look: Look, fields: Fields, write: bool, home: str) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Failure, std.sys.IoError } {
+    let place = "$home/.config/knips"
+    let usual = choose(read_settings(home)?, "")?
+    let old = read_template(home, usual.template)?
+    let name = look.name.clone().unwrap_or(usual.name.clone())
+    let tags = look.tags.clone().unwrap_or(usual.tags.clone())
+    let template = look.template.clone().unwrap_or(old.clone())
+    for value in [name.clone(), std.text.join(tags, ", ")] { if value.contains("\n") || value.contains("\r") { fail Failure { message: "The name and the tags have only one line" } } }
+    let sample = fields.clone()
+    sample.guarded = runs_commands(usual.folder)
+    let clip = Clip { title: sample.title_of(name, tags)?, text: sample.render(template, tags)? }
+    if write {
+        if look.template.is_some() && look.was != old { fail Failure { message: "The template was changed by another program. Load this page again to see it" } }
+        try {
+            let before = std.sys.Fs.read_text("$place/config")?
+            let text = before.clone()
+            if look.name.is_some() { text = with_line(text, "name", "name = $name") }
+            if look.tags.is_some() { text = with_line(text, "tags", "tags = ${std.text.join(tags, ", ")}") }
+            if text != before { replace_file("$place/config", text)? }
+            // The template last: if it was there before a failure, the next try would take it for a change by somebody else.
+            if look.template.is_some() {
+                std.sys.Fs.make_dir_all("$place/templates")?
+                replace_file("$place/templates/${usual.template}.md", template)?
+            }
+        } catch {
+            std.sys.IoError { kind, path, .. } => fail Failure { message: "Could not write $path: $kind" }
+            std.Malformed { .. } => fail Failure { message: "The settings are unreadable: $place/config" }
+        }
+    }
+    Reply { ok: true, message: "", path: "", title: clip.title, text: clip.text }
+}
+
+/// Sets a line for all websites, which stands above the first [section]. A new one comes after the last setting there,
+/// so that no comment is cut off from what it explains.
+priv fn with_line(text: str, key: str, line: str) -> str {
     let out: Vec<str> = []
     let done = false
     let top = true
+    // Where a new line goes.
+    let at: Option<u64> = .None
     for raw in text.lines() {
         let l = js_trim(raw)
-        if l.starts_with("[") { top = false }
-        if !done && !top { out.push(own(line)); out.push(""); done = true }
+        if l.starts_with("[") {
+            if top && at.is_none() { at = .Some(out.len()) }
+            top = false
+        }
         // Of several lines the last one would win.
-        if top && l.starts_with("folder") && js_trim(l[6..]).starts_with("=") { if !done { out.push(own(line)); done = true } } else { out.push(own(raw)) }
+        if top && l.starts_with(key) && js_trim(l[key.len()..]).starts_with("=") { if !done { out.push(own(line)); done = true } } else { out.push(own(raw)) }
+        if top && !l.starts_with("#") && l.contains("=") { at = .Some(out.len()) }
     }
-    if !done { out.push(own(line)) }
+    if !done { let _ = try out.insert(at.unwrap_or(out.len()), own(line)) }
     "${std.text.join(out, "\n")}\n"
 }
 

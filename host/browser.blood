@@ -1,4 +1,4 @@
-/// The entry for WebAssembly: reads a page inside the browser and gives back what clip.js would.
+/// The entries for WebAssembly: read a page inside the browser and give back what clip.js would, or fill a template.
 /// tools/reader.sh builds it, extension/reader.js calls it.
 namespace knips
 
@@ -7,11 +7,13 @@ shareable extern service Browser {
     fn answer(data: [u8], content: [u8]) = "answer"
     /// How many seconds local time is ahead of UTC at that second.
     fn zone(seconds: i64) -> i64 = "zone"
+    /// Milliseconds since 1970.
+    fn now() -> i64 = "now"
 }
 
 priv layer InBrowser: std.sys.Clock needs { Browser } {
     fn now() -> u64 { 0 }
-    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: Browser.now() * 1_000_000 } }
     fn zone_offset(t: std.time.Timestamp) -> i64 { Browser.zone(t.ns / 1_000_000_000) }
     fn sleep(d: std.time.Duration) { let _ = d }
 }
@@ -44,6 +46,44 @@ pub fn read(data: [u8], html: [u8]) -> u32 {
         let answer = answer_to(data, html)
         let content = std.mem.take(mut answer.fields.content)
         Browser.answer(std.bytes.of_str(std.json.encode(answer)), std.bytes.of_str(content))
+    }
+    0
+}
+
+/// What the options page says about notes.
+@derive(std.Json)
+struct Order {
+    fields: Fields = Fields {}
+    template: str = ""
+    name: str = ""
+    tags: Vec<str> = []
+}
+
+@derive(std.Json)
+struct Filled {
+    /// What is wrong with the template or the name.
+    why: str = ""
+    title: str = ""
+}
+
+/// Makes the note of these fields, the same as run() in knips.blood. The text of the page comes apart, as in read().
+@export("knips_fill")
+pub fn fill_note(data: [u8], content: [u8]) -> u32 {
+    provide { Browser, InBrowser } {
+        let text: str = ""
+        let answer = try {
+            let order = std.json.decode_bytes<Order>(data)?
+            order.fields.content = std.text.from_utf8_slice(content)?
+            // Whether Templater runs in this vault cannot be seen here.
+            order.fields.guarded = true
+            text = order.fields.render(order.template, order.tags)?
+            Filled { title: order.fields.title_of(order.name, order.tags)? }
+        } catch {
+            Failure { message, .. } => Filled { why: message }
+            std.json.Bad { .. } | std.Malformed { .. } => Filled { why: "The fields are not valid JSON" }
+            std.sys.IoError { .. } => Filled { why: "unknown time zone" }
+        }
+        Browser.answer(std.bytes.of_str(std.json.encode(answer)), std.bytes.of_str(text))
     }
     0
 }

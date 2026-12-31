@@ -1,5 +1,6 @@
 // The way to a note without the host program: Obsidian writes the file. The version in the stores
 // saves like this, so that there is nothing else to install.
+import { fill, inTime, load } from './reader.js';
 
 /** Whether this version comes without the host program. */
 export const alone = () => !chrome.runtime.connectNative;
@@ -7,10 +8,23 @@ export const alone = () => !chrome.runtime.connectNative;
 /** White space and control characters become single blanks, as in host/note.blood. */
 const oneLine = (text = '') => text.replace(/[\s\0-\x1f\x7f-\x9f]+/g, ' ').trim();
 
-/** What the options page saved: { vault: name or '' for the one used last, folder: path in the vault, tags: list }. */
+/** The usual pattern for names, and the usual template. The same as in host/template.blood. */
+export const NAME = '{{title}}';
+export const TEMPLATE = `---
+title: {{title}}
+source: {{url}}
+author: {{author|wikilink}}
+published: {{published}}
+created: {{date}}
+description: {{description}}
+tags: {{tags}}
+---
+{{content}}`;
+
+/** What the options page saved: { vault: name or '' for the one used last, folder: path in the vault, tags: list, name: pattern, template }. */
 export async function settings() {
-	const { vault = '', folder = 'Clippings', tags = ['clippings'] } = await chrome.storage.local.get(['vault', 'folder', 'tags']);
-	return { vault, folder, tags };
+	const { vault = '', folder = 'Clippings', tags = ['clippings'], name = NAME, template = TEMPLATE } = await chrome.storage.local.get(['vault', 'folder', 'tags', 'name', 'template']);
+	return { vault, folder, tags, name, template };
 }
 
 /** Dataview, another plugin, runs such code. As plain code it can still be read. host/template.blood does the same. */
@@ -18,8 +32,20 @@ const harmlessCode = (text) => text.replace(/(```|~~~)[ \t]*dataviewjs/g, '$1js'
 	// The start of a fence, of code in a line and of <code> in a table. With ${} a formula that follows a piece of code looks as before.
 	.replace(/((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*(?:&[#\w]+;\s*)*)\$=/g, (_, before) => `${before}\${}=`);
 
-/** The fields of clip.js as a finished note { title, text }, the same as the default template of the host gives. */
-export async function toNote(fields, today = new Date()) {
+/** The fields of clip.js as a finished note { title, text }, with the look of the options. */
+export const toNote = async (fields) => fillIn(fields, await settings());
+
+/**
+ * The same with any look { name, tags, template }. Fails if there is a mistake in it. The usual one is made here: that is
+ * faster than with the code of the host, and gives the same.
+ */
+export async function fillIn(fields, { name, tags, template }) {
+	if (name !== NAME || template !== TEMPLATE) {
+		const { why, ...note } = await inTime(fill, { fields, name, tags, template }, await load());
+		if (why) throw new Error(why);
+		return note;
+	}
+	const today = new Date();
 	// Templater, a plugin of Obsidian, can run <% … %> in every new note. knips cannot see here whether it does.
 	const harmless = (text = '') => text.replaceAll('<%', '<\\%');
 	// The template of the host can have such a line in code of its own, so there it must not start with "$=" either.
@@ -29,7 +55,6 @@ export async function toNote(fields, today = new Date()) {
 		return /[=&]/.test(line) ? line.replace(/<(?=code)/gi, '<\\') : line;
 	};
 	const [title, url, published, description] = ['title', 'url', 'published', 'description'].map((name) => harmlessLine(harmless(fields[name])));
-	const { tags } = await settings();
 	const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 	const line = (name, text) => (text ? `${name}: ${text}` : `${name}:`);
 	const quoted = (text) => text && JSON.stringify(text);

@@ -1,13 +1,12 @@
 // The options of the version from the stores. With the host program its settings file has them.
 import { able, allow, allowed, exists, keep, kept, pick } from './folder.js';
-import { oneForm, safeFolder, settings } from './obsidian.js';
+import { EXAMPLE, names, noteForm, problem } from './note.js';
+import { NAME, TEMPLATE, fillIn, oneForm, safeFolder, settings } from './obsidian.js';
 
 const at = (id) => document.getElementById(id);
 
-/** What Obsidian does not take in a tag. */
-const NO_TAG = /[\s\u2000-\u206f\u2e00-\u2e7f'!"#$%&()*+,.:;<=>?@^`{|}~[\]\\]/;
-
-const names = (text, separator) => text.split(separator).map((name) => name.trim()).filter(Boolean);
+const form = document.querySelector('form');
+const note = noteForm((look) => fillIn(EXAMPLE, look));
 
 /** For each field: what is saved of its text. Throws what is wrong with it. */
 const FIELDS = {
@@ -21,44 +20,49 @@ const FIELDS = {
 		if (folder !== safeFolder(folder)) throw new Error('The name of a folder cannot start or end with a dot, be very long or contain \\ : * ? " < > | # ^ [ ]');
 		return folder;
 	},
-	tags(text) {
-		const tags = [...new Set(names(text, ',').map((tag) => tag.replace(/^#/, '')))];
-		const bad = tags.find((tag) => NO_TAG.test(tag) || /^\d*$/.test(tag));
-		if (bad !== undefined) throw new Error(`Obsidian does not take the tag “${bad}”. A tag has letters, numbers, _, - and /, no blanks, and not only numbers.`);
-		return tags;
-	},
 };
 
 function show(values) {
-	for (const id of Object.keys(FIELDS)) at(id).value = id === 'tags' ? values.tags.join(', ') : values[id];
+	for (const id of Object.keys(FIELDS)) at(id).value = values[id];
+	note.show(values);
 }
 
-function read() {
-	const values = {};
+/** What is typed, or nothing if something is wrong with it. */
+async function read() {
+	const values = await note.read();
 	const wrong = [];
 	for (const [id, check] of Object.entries(FIELDS)) {
 		if (at(id).closest('section').hidden) continue;
-		let problem = '';
-		try { values[id] = check(at(id).value); } catch ({ message }) {
-			problem = message;
+		problem(id);
+		try {
+			const value = check(at(id).value);
+			if (values) values[id] = value;
+		} catch ({ message }) {
+			problem(id, message);
 			wrong.push(id);
 		}
-		at(`${id}-problem`).textContent = problem;
-		at(id).setAttribute('aria-invalid', Boolean(problem));
 	}
 	if (!wrong.length) return values;
 	at(wrong[0]).focus();
+	return undefined;
+}
+
+/** What is usual is not saved: that way a later version can improve it. */
+async function save({ name, template, ...values }) {
+	const own = Object.entries({ name: [name, NAME], template: [template, TEMPLATE] });
+	await chrome.storage.local.set({ ...values, ...Object.fromEntries(own.filter(([, [is, usual]]) => is !== usual).map(([key, [is]]) => [key, is])) });
+	await chrome.storage.local.remove(own.filter(([, [is, usual]]) => is === usual).map(([key]) => key));
 }
 
 show(await settings());
-document.querySelector('form').addEventListener('input', () => { at('status').textContent = ''; at('try').hidden = true; });
-document.querySelector('form').addEventListener('submit', async (event) => {
+form.addEventListener('input', () => { at('status').textContent = ''; at('try').hidden = true; });
+form.addEventListener('submit', async (event) => {
 	event.preventDefault();
 	at('status').textContent = '';
-	const values = read();
+	const values = await read();
 	if (!values) return;
 	try {
-		await chrome.storage.local.set(values);
+		await save(values);
 		show(await settings());
 		at('status').className = 'done';
 		at('status').textContent = 'Saved.';
@@ -93,7 +97,7 @@ async function showPlace(direct) {
 	const there = !ready || await exists(root);
 	for (const input of document.querySelectorAll('[name=how]')) input.checked = input.value === (direct ? 'direct' : 'obsidian') && direct !== undefined;
 	for (const part of document.querySelectorAll('.obsidian')) part.hidden = direct !== false;
-	document.querySelector('form').hidden = direct === undefined;
+	form.hidden = direct === undefined;
 	at('start').hidden = !first || !(direct === false || (ready && there));
 	at('place').hidden = !direct;
 	at('pick').hidden = !able();
@@ -117,24 +121,24 @@ const wrong = ({ message }) => { at('place-problem').textContent = message; };
 
 async function choose() {
 	at('place-problem').textContent = '';
-	const values = read(); // What is typed would be gone with this page.
+	const values = await read(); // What is typed would be gone with this page.
 	if (!values) return;
 	await alonePage();
 	const root = await pick();
 	if (!root) return;
 	if (!await allowed(root)) throw new Error('Without this access knips cannot save there.');
 	await keep(root);
-	await chrome.storage.local.set({ ...values, direct: true });
+	await save({ ...values, direct: true });
 	await comeBack();
 }
 
 async function allowAgain() {
 	at('place-problem').textContent = '';
-	const values = read();
+	const values = await read();
 	if (!values) return;
 	await alonePage();
 	if (!await allow(await kept())) throw new Error('Without this access knips cannot save there.');
-	await chrome.storage.local.set(values);
+	await save(values);
 	await comeBack();
 }
 

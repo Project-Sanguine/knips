@@ -62,6 +62,45 @@
 		</dl>
 		<p>To see and change a note before it is saved, right-click the icon and tick “Preview and open in Obsidian”.</p>
 	</section>
+
+	<form id="look" novalidate hidden>
+		<h2>What your notes look like</h2>
+		<section id="note">
+			<label for="name">Name of the note</label>
+			<input id="name" spellcheck="false" autocomplete="off" placeholder="{{title}}" aria-describedby="name-problem name-hint">
+			<p id="name-problem" class="error" role="alert"></p>
+			<p id="name-hint" class="quiet">{{title}} stands for the title of the page. {{date}} {{title}} puts the day before it.</p>
+			<label for="tags">Tags</label>
+			<input id="tags" spellcheck="false" autocomplete="off" placeholder="No tags" aria-describedby="tags-problem tags-hint">
+			<p id="tags-problem" class="error" role="alert"></p>
+			<p id="tags-hint" class="quiet">Every new note gets them. Put commas between several tags.</p>
+			<details>
+				<summary>Template and example</summary>
+				<label for="template">Template</label>
+				<textarea id="template" rows="12" spellcheck="false" autocomplete="off" aria-describedby="template-problem template-hint"></textarea>
+				<p id="template-problem" class="error" role="alert"></p>
+				<p id="template-hint" class="quiet">What a new note looks like. The lines between --- are its properties: add, remove or rename them as you like. knips fills in what stands in {{ }}.</p>
+				<p><button id="usual" type="button">Back to the usual template</button></p>
+				<details>
+					<summary>What can stand in {{ }}</summary>
+					<dl class="places">
+						<dt>title, description, content</dt><dd>of the page</dd>
+						<dt>url, domain, site</dt><dd>its address, the short form of it, and the name of the website</dd>
+						<dt>author, tags</dt><dd>one or several</dd>
+						<dt>published</dt><dd>the day it was published</dd>
+						<dt>date, time</dt><dd>now</dd>
+						<dt>image, language, words</dt><dd>address of the main picture, language, number of words</dd>
+					</dl>
+					<p>Filters change them: {{date|date:"DD.MM.YYYY"}}, {{title|lower}}, {{author|wikilink}}. <a href="https://github.com/Project-Sanguine/knips/blob/main/docs/SETTINGS.md#templates" target="_blank" rel="noopener">All filters</a></p>
+				</details>
+				<h3>Example</h3>
+				<pre id="example" tabindex="0" aria-label="Example"></pre>
+			</details>
+		</section>
+		<p class="quiet">For single websites there are rules in the file ~/.config/knips/config. <a href="https://github.com/Project-Sanguine/knips/blob/main/docs/SETTINGS.md" target="_blank" rel="noopener">How they work</a></p>
+		<button class="main">Save</button>
+		<p id="status" role="status"></p>
+	</form>
 </main>
 <script type="module" src="setup.js"></script>
 </html>

@@ -3,19 +3,16 @@ namespace knips
 
 /// The language the extension and this program speak. It grows when an older program would do
 /// something else than the extension expects, and the extension then asks for an update.
-const PROTOCOL: u64 = 3
+const PROTOCOL: u64 = 4
 
 /// The same as in extension/manifest.json, a test compares them.
-const VERSION: str = "1.9.0"
+const VERSION: str = "1.9.1"
 
 /// 64 MiB, the most the browser sends in one message.
 const MAX_MESSAGE: u64 = 67_108_864
 
 /// Longest name in bytes, so " 999999.md" still fits in the 255 bytes Linux allows.
 const MAX_NAME: u64 = 240
-
-/// The longest title the preview gets.
-const MAX_TITLE: u64 = 2_000
 
 /// The most text in one reply. The browser takes 1 MiB, and JSON can make a character six times as long.
 const MAX_PART: u64 = 160_000
@@ -29,6 +26,8 @@ pub struct Message {
     pub status: bool = false
     /// The folder to write into the settings.
     pub setup: Option<str>
+    /// How notes should look: tried with `fields`, and with `save` also written into the settings.
+    pub look: Option<Look>
     pub page: Option<Page>
     pub fields: Option<Fields>
     pub title: str = ""
@@ -49,6 +48,16 @@ pub struct Message {
     pub into: Vec<str> = []
 }
 
+/// How notes look on websites without a rule of their own. What is missing stays as it is.
+@derive(std.Json)
+pub struct Look {
+    pub name: Option<str> = .None
+    pub tags: Option<Vec<str>> = .None
+    pub template: Option<str> = .None
+    /// The template that this one replaces, as status gave it.
+    pub was: str = ""
+}
+
 pub struct Clip {
     pub title: str
     pub text: str
@@ -62,11 +71,14 @@ pub struct Reply {
     pub message: str
     /// Full path of the saved note; empty on errors.
     pub path: str
-    /// The note, if it was not to be saved.
+    /// The note, if it was not to be saved. In the answer to status the pattern for the name, and the template.
     @std.Json(omit_empty)
     pub title: str = ""
     @std.Json(omit_empty)
     pub text: str = ""
+    /// The tags of all notes, in the answer to status.
+    @std.Json(omit_empty)
+    pub tags: Vec<str> = []
     /// The path of an earlier note of the same page. If ok is false, nothing else is wrong.
     @std.Json(omit_empty)
     pub known: str = ""
@@ -302,6 +314,7 @@ priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.C
     let home = std.sys.Env.var("HOME") ?? ""
     if m.setup is .Some(folder) { return Reply { ok: true, message: "", path: set_folder(folder, home)? } }
     if m.status { return status(home) }
+    if m.look is .Some(look) { return set_look(look, m.fields.unwrap_or(Fields {}), m.save, home)? }
     let rules = read_settings(home)?
     let into = folder_names(m.into)?
     if m.undo is .Some(path) {
@@ -327,8 +340,7 @@ priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.C
     // A web page could bring commands for Templater along. Those of the user's own template stay.
     f.guarded = runs_commands(to.folder)
     let text = f.render(template, to.tags)?
-    let title = f.name(to.name, to.tags)?
-    let clip = Clip { title: own(title[0..title.floor_char_boundary(MAX_TITLE)]), text }
+    let clip = Clip { title: f.title_of(to.name, to.tags)?, text }
     let _ = Timer.alarm(0)
     if m.save { return store(to.folder, into, clip)? }
     Reply { ok: true, message: "", path: "", title: clip.title, text: clip.text, known }

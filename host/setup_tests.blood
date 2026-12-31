@@ -1,10 +1,12 @@
 namespace knips
 
 test "a new folder leaves the other settings alone" {
-    assert with_folder("# a\nfolder = ~/Old\ntags = x\n[b.com]\nfolder = ~/B\n", "folder = ~/New") == "# a\nfolder = ~/New\ntags = x\n[b.com]\nfolder = ~/B\n"
-    assert with_folder("tags = x\n[b.com]\nfolder = ~/B\n", "folder = ~/New") == "tags = x\nfolder = ~/New\n\n[b.com]\nfolder = ~/B\n"
-    assert with_folder("folder = ~/A\ntags = x\nfolder = ~/B\n[b.com]\nfolder = ~/C\n", "folder = ~/New") == "folder = ~/New\ntags = x\n[b.com]\nfolder = ~/C\n"
-    assert with_folder("", "folder = ~/New") == "folder = ~/New\n"
+    assert with_line("# a\nfolder = ~/Old\ntags = x\n[b.com]\nfolder = ~/B\n", "folder", "folder = ~/New") == "# a\nfolder = ~/New\ntags = x\n[b.com]\nfolder = ~/B\n"
+    assert with_line("tags = x\n[b.com]\nfolder = ~/B\n", "folder", "folder = ~/New") == "tags = x\nfolder = ~/New\n[b.com]\nfolder = ~/B\n"
+    assert with_line("folder = ~/A\ntags = x\nfolder = ~/B\n[b.com]\nfolder = ~/C\n", "folder", "folder = ~/New") == "folder = ~/New\ntags = x\n[b.com]\nfolder = ~/C\n"
+    assert with_line("# a\nfolder = ~/A\n\n# about b\n[b.com]\ntags = b\n", "tags", "tags = x") == "# a\nfolder = ~/A\ntags = x\n\n# about b\n[b.com]\ntags = b\n"
+    assert with_line("# a\n[b.com]\n", "folder", "folder = ~/New") == "# a\nfolder = ~/New\n[b.com]\n"
+    assert with_line("", "folder", "folder = ~/New") == "folder = ~/New\n"
 }
 
 test "setup makes the last folder and the settings, and status tells" {
@@ -36,5 +38,34 @@ test "commands of Templater are noticed only where it runs them by itself" {
         std.sys.Fs.symlink("/a/x", "/in")?
         std.sys.Fs.symlink("/b/x", "/a/out")?
         assert runs_commands("/in") && runs_commands("/a/out")
+    }
+}
+
+test "a new look changes only its own lines, and nothing that was changed meanwhile" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let config = "# mine\nfolder = /n\n# names\nname = {{title}}\n\n[b.com]\nname = B\ntags = b\ntemplate = b\n"
+        for place in ["/n", "/h/.config/knips/templates"] { std.sys.Fs.make_dir_all(place)? }
+        put("/h/.config/knips/config", config)?
+        let one = Fields { title: "One", url: "https://a.com/1", content: "x" }
+        let before = status("/h")
+        assert before.ok && before.title == "{{title}}" && before.tags == ["clippings"] && before.text == DEFAULT_TEMPLATE
+        // Only tried.
+        let tried = set_look(Look { name: .Some("{{title}}!"), template: .Some("{{tags}} {{content}}") }, one, false, "/h")?
+        assert tried.title == "One!" && tried.text == "clippings x"
+        assert std.sys.Fs.read_text("/h/.config/knips/config")? == config && !std.sys.Fs.exists("/h/.config/knips/templates/default.md")?
+        // Written.
+        let _ = set_look(Look { name: .Some("{{title}}!"), tags: .Some(["web", "to/read"]), template: .Some("{{content}}\n"), was: before.text.clone() }, one, true, "/h")?
+        assert std.sys.Fs.read_text("/h/.config/knips/config")? == "# mine\nfolder = /n\n# names\nname = {{title}}!\ntags = web, to/read\n\n[b.com]\nname = B\ntags = b\ntemplate = b\n"
+        let after = status("/h")
+        assert after.title == "{{title}}!" && after.tags == ["web", "to/read"] && after.text == "{{content}}\n"
+        // No tags at all, and those of a website still add up.
+        let _ = set_look(Look { tags: .Some([]) }, one, true, "/h")?
+        assert status("/h").tags.is_empty() && choose(read_settings("/h")?, "https://b.com")?.tags == ["b"]
+        // What does not work is not written, and neither is what would undo the work of an editor.
+        for look in [Look { template: .Some("{{nothing}}"), was: "{{content}}\n" }, Look { name: .Some("{{title|x}}") }, Look { name: .Some("a\n[b.com]") }, Look { template: .Some("new"), was: before.text.clone() }] {
+            let done: Option<Reply> = try set_look(look, one, true, "/h")
+            assert done.is_none()
+        }
+        assert status("/h").text == "{{content}}\n" && status("/h").title == "{{title}}!"
     }
 }

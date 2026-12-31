@@ -32,7 +32,7 @@ Commit `extension/clip.js` together with a change in `src/`; a test checks that 
 - `extension/`: the extension. `page.js` sends the page to the host program, `clip.js` is the slow way.
   `reader.js` runs the page reader of the host program inside the browser, for the version in the stores.
   `import.js` is the page for many links, `links.js` finds the links in a file, `options.js` belongs to the version in
-  the stores and `setup.js` to the one with the program.
+  the stores and `setup.js` to the one with the program. Both use `note.js` for name, tags and template.
 - `src/`: the source of `clip.js`.
 - `host/`: the host program in Blood. `knips.blood` answers the browser, `config.blood` reads the settings,
   `template.blood` fills templates, `vault.blood` finds earlier notes and takes notes back, `page.blood`

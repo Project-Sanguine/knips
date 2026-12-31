@@ -113,6 +113,9 @@ priv fn each(v: Value, f: |str| -> str) -> Value {
 
 const R_DATAVIEW: Rx = rx(r"(```|~~~)[ \t]*dataviewjs")
 const R_DATAVIEW_INLINE: Rx = rx(r"((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*(?:&[#\w]+;\s*)*)\$=")
+const R_CODE_OPEN: Rx = rx(r"(?:```[^\n`]*\n|~~~[^\n~]*\n|[`>])[\s>]*$")
+/// A place inside a command of the user. A quotation mark in a title would end the text there, and the rest would run.
+const R_IN_COMMAND: Rx = rx(r"<%(?:(?!%>)[\s\S])*?\{\{(?!\s*(?:date|time|words|tags)\b)")
 const R_CODE_TAG: Rx = rx(r"<(?=code)", "i")
 
 /// Dataview, a plugin of Obsidian, runs such code. As plain code it can still be read.
@@ -187,6 +190,8 @@ priv fn Fields.fill(f: Fields, text: str, tags: Vec<str>, quote: bool = false) -
         at = to + 2
         if !quote {
             let s = joined(v)
+            // The template can have code around a place, or the first half of the sign before it.
+            if (s.starts_with("$=") && R_CODE_OPEN.test(out)) { s = "${"$"}{}${s[1..]}" } else if s.starts_with("=") && out.ends_with("$") { out.push("{}") }
             // What stands beside a place can make a command of it too.
             if f.guarded && out.ends_with("<") && s.starts_with("%") { out.push("\\") }
             out.push(s)
@@ -312,6 +317,7 @@ fn Fields.render(f: Fields, template: str, tags: Vec<str>) -> str needs { std.sy
     let template = tidy_ends(template)
     // An editor ends a file with a line break, a note has none.
     let t: view str = if template.ends_with("\n") { template[0..template.len() - 1] } else { template }
+    if f.guarded && R_IN_COMMAND.test(t) { fail Failure { message: "Template: a place like {{title}} cannot stand in a command <% … %>, because a page could run code there" } }
     if !t.starts_with("---\n") { return f.fill(t, tags)? }
     let end = t.find_from("\n---", 3) catch { NotFound => return f.fill(t, tags)? }
     let out: str = "---\n"
@@ -328,5 +334,11 @@ fn Fields.render(f: Fields, template: str, tags: Vec<str>) -> str needs { std.sy
     out
 }
 
+/// The longest title of a note.
+const MAX_TITLE: u64 = 2_000
+
 /// The name of the note.
-fn Fields.name(f: Fields, pattern: str, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } { f.fill(pattern, tags)? }
+fn Fields.title_of(f: Fields, pattern: str, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    let title = f.fill(pattern, tags)?
+    own(title[0..title.floor_char_boundary(MAX_TITLE)])
+}

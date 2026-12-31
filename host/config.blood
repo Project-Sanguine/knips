@@ -8,6 +8,8 @@ pub struct Rule {
     template: str = ""
     name: str = ""
     tags: Vec<str> = []
+    /// Whether there is a line for the tags. At the top an empty one means none.
+    tagged: bool = false
 }
 
 /// What the settings say about one page.
@@ -52,7 +54,7 @@ fn read_rules(text: str, home: str) -> Vec<Rule> fails { Failure } {
         } else if key == "template" {
             if value.contains("/") || value.starts_with(".") { fail bad_line(n, "a template is a name without folders") }
             rules[last].template = if value.ends_with(".md") { own(value[0..value.len() - 3]) } else { own(value) }
-        } else if key == "name" { rules[last].name = own(value) } else if key == "tags" { rules[last].tags = words_of(value) } else { fail bad_line(n, "unknown setting \"$key\"") }
+        } else if key == "name" { rules[last].name = own(value) } else if key == "tags" { rules[last].tags = words_of(value); rules[last].tagged = true } else { fail bad_line(n, "unknown setting \"$key\"") }
     }
     rules
 }
@@ -101,7 +103,7 @@ fn choose(rules: Vec<Rule>, url: str) -> Target fails { Failure } {
         if !r.folder.is_empty() { c.folder = r.folder.clone() }
         if !r.template.is_empty() { c.template = r.template.clone() }
         if !r.name.is_empty() { c.name = r.name.clone() }
-        if r.sites.is_empty() && !r.tags.is_empty() { c.tags = [] }
+        if r.sites.is_empty() && r.tagged { c.tags = [] }
         for tag in r.tags { if !c.tags.contains(tag) { c.tags.push(tag.clone()) } }
     }
     if c.folder.is_empty() { fail Failure { message: "The settings name no folder for notes" } }

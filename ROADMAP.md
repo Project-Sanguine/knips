@@ -2,7 +2,7 @@
 
 knips gets things out of the web and turns them into usable files.
 
-Checked against the code on 2026-12-30 (version 1.9.0, not released). "Done" means tested on Linux in Chromium unless something else is said.
+Checked against the code on 2026-12-31 (version 1.9.1). "Done" means tested on Linux in Chromium unless something else is said.
 
 Rules for all of it: everything stays on the computer, no account, no server, no background service, few dependencies, one click. Something is measured before it is made faster, and existing code is used again before new code is written.
 
@@ -37,6 +37,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 | The same with a few hundred real bookmarks | open | | 1 h |
 | Code blocks that show HTTP headers in colour keep all lines | done | | |
 | Options of the store version: vault, folder, tags | done, tested with Obsidian 1.16.2 on Linux | | |
+| Template and names of notes in the store version, and on the setup page of the version with the program | done | | |
 | Store version reads pages with WebAssembly | done, see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | | |
 | Benchmarks against Obsidian Web Clipper | done, see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | | |
 | Chrome Web Store | a first 1.9.0 was submitted on 2026-12-29; the changes since then are not in it. Texts: [docs/STORES.md](docs/STORES.md) | the review of the store | 1 h |
@@ -58,7 +59,7 @@ Own AI models or chat, cloud sync, accounts, an own knowledge base or editor, a 
 ## Decisions
 
 - **Install with one click, like Obsidian Web Clipper**. The store version hands notes to Obsidian through its `obsidian://` address, as the Web Clipper does. Nobody has to install a program.
-- **One extension.** The store packages have the same code and only lack the permission for the host program. With the program, on Linux, there is more: "already saved", templates, and undo for every note.
+- **One extension.** The store packages have the same code and only lack the permission for the host program. With the program, on Linux, there is more: "already saved", rules for single websites, and undo for every note.
 - **Blood stays at version 0.0.28** and is pinned. Updates happen on purpose, with the comparison in `tools/compare.mjs`.
 - **WebAssembly** reads the pages in the store version, because it was measured to be clearly faster with the same result, see [docs/DESIGN.md](docs/DESIGN.md). With the program for Linux it is not used.
 - **Free and open source under MIT**.

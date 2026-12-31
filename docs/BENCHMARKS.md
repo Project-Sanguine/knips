@@ -5,17 +5,17 @@ knips 1.9.0 against eight other extensions, measured on 2026-12-29 and 2026-12-3
 [tools/benchmark](https://github.com/Project-Sanguine/knips/tree/main/tools/benchmark). The raw numbers are in [benchmarks/2026-12-30](https://github.com/Project-Sanguine/knips/tree/main/benchmarks/2026-12-30).
 
 Most of this was measured before 1.9.0 was finished: before the faster reader and before "Save directly".
-Only [Save directly](#save-directly) and the second row of [the full folders](#a-full-folder) are newer.
+Newer are [the usual pages, measured again](#usual-pages-measured-again) on 2026-12-31, [Save directly](#save-directly) and the second row of [the full folders](#a-full-folder).
 "knips from the store" means the way through Obsidian, unless "saves directly" is added.
 
 **In short**
 
-- The version for the stores, set to [save directly](#save-directly), had the note in its folder after 24, 25 and 98 milliseconds on a blog post, a news
-  article and a long encyclopedia article. The Obsidian Web Clipper needed 976, 986 and 2,189 to Obsidian and 581, 637 and
-  1,794 to a file in the same run, without the time a person needs for its second click.
+- The version for the stores, set to [save directly](#save-directly), had the note in its folder after 27, 24 and 112 milliseconds on a blog post, a news
+  article and a long encyclopedia article. The Obsidian Web Clipper needed 1,004, 1,060 and 2,404 to Obsidian and 605, 681 and
+  1,955 to a file in the same run, without the time a person needs for its second click.
 - With its program for Linux, knips had the lowest median in Chromium on all six usual pages and at all six sizes. On short
   pages LLMFeeder and cpdown are so close (6 to 36 milliseconds) that nobody can feel a difference; for LLMFeeder on the blog post and the news article the numbers do not even show one.
-- Through Obsidian, the version for the stores is two to three and a half times as fast as the Obsidian Web Clipper doing the same job, a
+- Through Obsidian, the version for the stores is two to four and a half times as fast as the Obsidian Web Clipper doing the same job, a
   note in Obsidian; in Firefox two to four and a half times. On short pages it is **much slower** than LLMFeeder, cpdown,
   MarkSnip and .MD this page, which only download a file or copy the text: 0.4 to 0.5 seconds against 0.03 to 0.2.
   On the README of 690 KB the first two and .MD this page are faster as well, and on none of the six usual pages is it clearly faster than LLMFeeder.
@@ -62,7 +62,28 @@ locked on this computer. In Firefox knips has no program.
 (`quick-clip-2500.jsonl`).
 So this depends on the speed of the computer, and on a faster one it may work. In Firefox it was not tested.
 
-## Usual pages
+## Usual pages, measured again
+
+On 2026-12-31, shortly before 1.9.1 and with the faster reader, in one run for all rows: 30 measured clicks for each number after 5 that do not count.
+All 1,080 clicks gave a finished note. In brackets the 90th percentile.
+
+| Median (P90), ms | Blog post, 2 KB | News article, 50 KB | Guardian article, 375 KB | GitHub README, 690 KB | Long encyclopedia article, 560 KB | Wikipedia "Bridge", 2 MB |
+|---|---:|---:|---:|---:|---:|---:|
+| **knips from the store, saves directly** | 27 (87) | 24 (50) | 35 (64) | 76 (111) | 112 (146) | 218 (245) |
+| **knips with the program** | 27 (62) | 31 (65) | 41 (56) | 77 (109) | 94 (135) | 204 (229) |
+| **knips from the store**, through Obsidian | 408 (493) | 471 (537) | 439 (530) | 517 (650) | 532 (610) | 647 (734) |
+| LLMFeeder | 32 (53) | 57 (98) | 77 (101) | 186 (219) | 615 (688) | 811 (1,019) |
+| Obsidian Web Clipper, to a file | 605 (641) | 681 (720) | 681 (735) | 941 (1,058) | 1,955 (2,009) | 2,282 (2,511) |
+| Obsidian Web Clipper, to Obsidian | 1,004 (1,099) | 1,060 (1,115) | 1,083 (1,151) | 1,340 (1,514) | 2,404 (2,706) | 2,699 (2,920) |
+
+The Obsidian Web Clipper took 10 to 28 times as long to write a file as knips saving directly, and 2.3 to 4.5 times as long to
+bring a note into Obsidian as knips through Obsidian. LLMFeeder took 2.2 to 5.5 times as long as knips saving directly; on the blog post the
+numbers show no difference (95 % interval 0.7 to 1.3).
+
+Some single clicks were much slower: the slowest one of knips with the program took 1.6 seconds, on the news article.
+Templates in the options came after this run. Raw numbers: [benchmarks/2026-12-31](https://github.com/Project-Sanguine/knips/tree/main/benchmarks/2026-12-31).
+
+## Usual pages, all extensions
 
 Chromium 159, 30 measured clicks for each number after 5 that do not count. In brackets the 90th percentile.
 
