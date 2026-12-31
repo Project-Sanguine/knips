@@ -103,6 +103,12 @@ fn js_trim(s: str) -> view str {
     s[from..trim_to(s, from)]
 }
 
+/// replace(/^\s*\n|\s+$/g, '') for code: the blanks before its first line belong to it.
+fn trim_code(s: str) -> view str {
+    let from = s[0..trim_from(s)].rfind("\n") catch { NotFound => return s[0..trim_to(s, 0)] }
+    s[from + 1..trim_to(s, from + 1)]
+}
+
 /// The length as JavaScript counts it, in UTF-16 units.
 fn js_len(s: str) -> u64 {
     let n: u64 = 0

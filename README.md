@@ -29,7 +29,7 @@ If you want to highlight text or use Safari, the Obsidian Web Clipper is the bet
 
 - **An article.** Keep the text, headings, links and code. Turn on [preview](#preview) to give it a quick edit first.
 - **A single paragraph.** Select it before you clip. The rest of the page stays behind.
-- **A YouTube video.** Save the transcript when one is available. The [Linux host](#with-the-program-for-linux) can also [process a playlist](#playlists-on-youtube), one note per video.
+- **A YouTube video.** Save the transcript when one is available. knips can also [process a playlist](#playlists-on-youtube), one note per video. Requires Chrome, Edge or the Linux host.
 - **The 437 bookmarks you were definitely going to read.** [Import an exported bookmarks file](#save-many-links) or paste a list of links. Keep the folder structure if you like. Requires Chrome, Edge or the Linux host.
 
 ## How fast?
@@ -184,19 +184,24 @@ knips says so. On a page without https the browser may ask first.
 
 ### Playlists on YouTube
 
-*Requires the Linux host.*
+*Requires Chrome or Edge, or the Linux host. Does not work in Firefox.*
 
 Open the page of a playlist (`youtube.com/playlist?list=…`) and click the icon. Each video with a
 transcript becomes a note of its own, in a folder named after the playlist inside your usual folder. The icon
 counts along. Keep the tab open until it says **OK**.
 
 - Videos you already have a note of are skipped, so a later click only gets what is new or was missing.
-- Videos without a transcript get no note, the tooltip names them. This includes videos with an age limit if
-  you are not signed in.
-- For 25 seconds after the **OK**, a click moves all notes of this run to the trash.
+- Videos without a transcript get no note, the tooltip names them. This includes private videos, those with an age limit and
+  those for members of a channel.
+- For 25 seconds after the **OK**, a click takes all notes of this run back: the Linux host moves them to the trash, without it
+  they are deleted.
+- Without the Linux host, knips writes the notes into the folder of [Save directly](#save-directly). If you use Obsidian for your
+  notes instead, the click opens the page of [Save many links](#save-many-links) with the playlist in it, and you choose a folder there.
 - YouTube blocks who asks too much. In one test that happened after about 250 videos in 80 seconds, and knips
   now asks more slowly. A list of 158 videos then went through in 85 seconds, but YouTube sent no more video pages a few
-  minutes later. Where the limit is, is not known. If YouTube blocks, knips stops and says so, and
+  minutes later. A list of 686 videos stopped after 607, in 207 seconds.
+  A second click more than an hour later got the rest in 39 seconds.
+  Where the limit is, is not known. If YouTube blocks, knips stops and says so, and
   YouTube may ask you for a captcha for a while.
 - There is no preview for playlists. A video opened from a playlist is saved alone, like any page.
 

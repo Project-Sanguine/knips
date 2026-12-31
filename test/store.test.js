@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { manifestFor } from '../tools/manifests.mjs';
-import { ARTICLE, badge, call, click, dir, extension, html, open, options, root, run, skip, sleep, start, stop, targets, until } from './chromium.js';
+import { ARTICLE, badge, call, click, dir, extension, html, open, openPreview, options, root, run, skip, sleep, start, stop, targets, until, youtube } from './chromium.js';
 
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'knips-store-'));
 before(async () => {
@@ -100,17 +100,6 @@ test('a page that changes what is copied does not get into the note', options, a
 	assert.deepEqual(await run('sent.splice(0)'), []);
 	await run('ran.splice(0); 0');
 });
-
-/** Opens the preview for a tab, in a tab of its own. */
-async function openPreview(tab) {
-	const { targetId } = await call('Target.createTarget', { url: 'about:blank', background: true });
-	const popup = await call('Target.attachToTarget', { targetId, flatten: true });
-	await call('Page.enable', {}, popup.sessionId);
-	// In a tab of its own the popup would show itself.
-	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; }` }, popup.sessionId);
-	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, popup.sessionId);
-	return { targetId, ...popup };
-}
 
 test('the preview gives up a page made to keep the reader busy', options, async () => {
 	const tab = await open('https://a.test/fair', () => html(ARTICLE));
@@ -236,6 +225,111 @@ test('saves directly into the folder of the options, and takes it back', options
 	assert.equal(await until(async () => (await notes().catch(() => ({})))['Mine.md'], 'the note of the preview'), 'My own text');
 	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === popup.targetId), 'the preview to close');
 	assert.deepEqual(await run('sent.splice(0)'), [], 'Obsidian stays out of it');
+});
+
+test('a playlist becomes a folder in the folder of the options, and is taken back', options, async () => {
+	const LIST = 'https://www.youtube.com/playlist?list=PL1';
+	const inside = () => run(`navigator.storage.getDirectory().then((all) => all.getDirectoryHandle('Web')).then((web) => web.getDirectoryHandle('My list')).then(async (list) => { const all = []; for await (const name of list.keys()) all.push(name); return all.sort(); }, () => 'no folder')`);
+	const tab = await open(LIST, youtube({ count: 3 }));
+	await click(tab);
+	assert.match(await badge(tab, /^OK$/), /^Saved: 3 notes from "My list", 3 videos\nClick again to undo\.$/);
+	assert.deepEqual(await inside(), ['Title video000000.md', 'Title video000001.md', 'Title video000002.md']);
+	assert.deepEqual(await run('sent.splice(0)'), []);
+	await sleep(700);
+	await click(tab);
+	assert.match(await badge(tab, /^↶$/), /^Deleted: 3 notes$/);
+	assert.equal(await inside(), 'no folder');
+
+	// The next click only gets what is missing.
+	await sleep(700);
+	await click(tab);
+	await badge(tab, /^OK$/);
+	await run(`navigator.storage.getDirectory().then((all) => all.getDirectoryHandle('Web')).then((web) => web.getDirectoryHandle('My list')).then((list) => list.removeEntry('Title video000001.md'))`);
+	const again = await open(LIST, youtube({ count: 3 }));
+	await click(again);
+	assert.match(await badge(again, /^OK$/), /^Saved: 1 note from "My list", 3 videos\nAlready saved: 2\n/);
+	assert.equal((await inside()).length, 3);
+	await call('Target.closeTarget', { targetId: tab.targetId });
+	await call('Target.closeTarget', { targetId: again.targetId });
+});
+
+/** What is in this folder of the browser itself, with the folders below. */
+const everything = (name) => run(`(async () => {
+	const all = [];
+	const look = async (folder, path) => { for await (const [name, handle] of folder.entries()) handle.kind === 'directory' ? await look(handle, path + name + '/') : all.push(path + name); };
+	await look(await (await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(name)}, { create: true }), '');
+	return all.sort();
+})()`);
+/** Puts a folder of the browser itself in the place of the one from the options. */
+const use = (name) => run(`(async () => {
+	const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(name)}, { create: true });
+	const db = await new Promise((done) => { const it = indexedDB.open('knips'); it.onsuccess = () => done(it.result); });
+	await new Promise((done) => { const it = db.transaction('folder', 'readwrite'); it.objectStore('folder').put(folder, 'notes'); it.oncomplete = done; });
+	db.close();
+})()`);
+const VIDEOS = [0, 1, 2, 3].map((i) => `My list/Title video00000${i}.md`);
+
+test('two playlists with the same videos save each only once', options, async () => {
+	await use('Twice');
+	const tabs = [await open('https://www.youtube.com/playlist?list=PL1', youtube({ count: 4, slow: 200 })), await open('https://www.youtube.com/playlist?list=PL2', youtube({ count: 4, slow: 200 }))];
+	for (const tab of tabs) await click(tab);
+	const saved = [];
+	for (const tab of tabs) saved.push(Number(/(\d+) notes? from/.exec(await badge(tab, /^(OK|=)$/))[1]));
+	assert.deepEqual(await everything('Twice'), VIDEOS);
+	assert.equal(saved[0] + saved[1], 4);
+	for (const { targetId } of tabs) await call('Target.closeTarget', { targetId });
+});
+
+test('a playlist is taken back from its own folder, also if there is another one by now', options, async () => {
+	await use('Before');
+	const tab = await open('https://www.youtube.com/playlist?list=PL1', youtube({ count: 4, slow: 300 }));
+	await click(tab);
+	await badge(tab, /^[123]$/);
+	await use('After');
+	const other = await open('https://a.test/other', () => html(ARTICLE));
+	await click(other);
+	await badge(other, /^OK$/);
+	await badge(tab, /^OK$/);
+	assert.deepEqual([await everything('Before'), await everything('After')], [VIDEOS, ['Hello.md']]);
+	await sleep(700);
+	await click(tab);
+	assert.match(await badge(tab, /^↶$/), /^Deleted: 4 notes$/);
+	assert.deepEqual([await everything('Before'), await everything('After')], [[], ['Hello.md']]);
+	for (const { targetId } of [tab, other]) await call('Target.closeTarget', { targetId });
+	await use('Web');
+});
+
+test('a video opened while the notes are looked through does not end the playlist', options, async () => {
+	await use('Slow');
+	await run(`globalThis.entries = FileSystemDirectoryHandle.prototype.entries; FileSystemDirectoryHandle.prototype.entries = async function* () { await new Promise((go) => { setTimeout(go, 1500); }); yield* entries.call(this); }; 0`);
+	try {
+		const tab = await open('https://www.youtube.com/playlist?list=PL1', youtube({ count: 4 }));
+		await click(tab);
+		await badge(tab, /^…$/);
+		await run(`history.pushState({}, '', '/watch?v=video000000'); 0`, tab);
+		assert.match(await badge(tab, /^(OK|!)$/), /^Saved: 4 notes/);
+		await call('Target.closeTarget', { targetId: tab.targetId });
+	} finally { await run('FileSystemDirectoryHandle.prototype.entries = entries; 0'); }
+	assert.deepEqual(await everything('Slow'), VIDEOS);
+	await use('Web');
+});
+
+test('without a folder a playlist leads to the page that asks for one', options, async () => {
+	const LIST = 'https://www.youtube.com/playlist?list=PL1_';
+	await run('chrome.storage.local.set({ direct: false })');
+	try {
+		const tab = await open(LIST, youtube());
+		await click(tab);
+		const page = await own(`import.html?${new URLSearchParams({ link: LIST })}`, true);
+		await click(page); // The second one of a double click lands here.
+		await until(() => run(`document.getElementById('count')?.textContent === '1 page' && !document.getElementById('choose').hidden`, page).catch(() => false), 'the playlist');
+		assert.equal(await run(`chrome.tabs.query({ url: chrome.runtime.getURL('import.html*') }).then(([{ id }]) => chrome.action.getBadgeText({ tabId: id }))`), '');
+		assert.equal(await run(`document.getElementById('start').disabled && !document.getElementById('pick').disabled`, page), true);
+		assert.deepEqual(await run('sent.splice(0)'), []);
+		await badge(tab, /^$/);
+		await call('Target.closeTarget', { targetId: page.targetId });
+	} finally { await run('chrome.storage.local.set({ direct: true })'); }
+	await sleep(700); // Until then a click is the second one of a double click.
 });
 
 test('the preview can also use another folder, Obsidian, the clipboard or a download', options, async () => {

@@ -2,7 +2,7 @@
 
 One click, then a finished Markdown note: how long does that take, what does it cost, and is the note any good?
 knips 1.9.0 against eight other extensions, measured on 2026-12-29 and 2026-12-30 with the programs in
-[tools/benchmark](../tools/benchmark). The raw numbers are in [benchmarks/2026-12-30](../benchmarks/2026-12-30).
+[tools/benchmark](https://github.com/Project-Sanguine/knips/tree/main/tools/benchmark). The raw numbers are in [benchmarks/2026-12-30](https://github.com/Project-Sanguine/knips/tree/main/benchmarks/2026-12-30).
 
 Most of this was measured before 1.9.0 was finished: before the faster reader and before "Save directly".
 Only [Save directly](#save-directly) and the second row of [the full folders](#a-full-folder) are newer.
@@ -344,5 +344,5 @@ node tools/benchmark/summary.mjs build/benchmark
 
 That is the short pass. Without `--runs` and `--warm` it is the long one: about 50 minutes here, or an hour and a half
 with three stored real pages (`--corpus=FOLDER`). The other suites are at the top of
-[run.mjs](../tools/benchmark/run.mjs), Firefox has [firefox.mjs](../tools/benchmark/firefox.mjs). The stored real pages belong to
-others and are not in the repository; [record.mjs](../tools/benchmark/record.mjs) stores your own.
+[run.mjs](https://github.com/Project-Sanguine/knips/blob/main/tools/benchmark/run.mjs), Firefox has [firefox.mjs](https://github.com/Project-Sanguine/knips/blob/main/tools/benchmark/firefox.mjs). The stored real pages belong to
+others and are not in the repository; [record.mjs](https://github.com/Project-Sanguine/knips/blob/main/tools/benchmark/record.mjs) stores your own.

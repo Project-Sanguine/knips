@@ -24,8 +24,8 @@ collects no data and has no analytics, ads or accounts. Its developers receive n
   report is only saved if you click "Save report".
 - **Your notes folders**: to see whether you already have a note of a page, the host program reads the
   beginning of the `.md` files in the folders of your settings and below. In the version from a store only "Save many
-  links" does this, in the folder that you choose there. It also writes the notes there. "Save directly" reads no notes:
-  it only looks whether the name of the new note is taken.
+  links" and a click on a YouTube playlist do this, in the folder that you chose for them. They also write the notes there. Any other
+  click with "Save directly" reads no notes: it only looks whether the name of the new note is taken.
 - **Your settings**: `~/.config/knips`. The setup page shows the folders of the vaults that Obsidian lists in
   its own settings file, so you can pick one.
 - **Obsidian's Templater settings** of the vault you save to, to know whether text of a page has to be made
@@ -46,7 +46,7 @@ browser.
 | When you save, preview, copy or download | Asked | What is sent | Your cookies of that site |
 |---|---|---|---|
 | a page on YouTube | YouTube | the video's number, to get the transcript and chapters | sent, on `www.youtube.com` |
-| a YouTube playlist | YouTube | requests for the list and for the page and transcript of each video | sent |
+| a YouTube playlist | YouTube | requests for the list, for the details, chapters and transcript of each video, and for its page if that is not enough | sent |
 | a video on Bilibili | `api.bilibili.com` and the subtitle server Bilibili names | the video's numbers, to get details and subtitles | sent to `api.bilibili.com`, not to the subtitle server |
 | a page of the C2 wiki (`wiki.c2.com`) | `c2.com` | the name of the page | not sent |
 | a comments page on Reddit that shows no text | Reddit (`old.reddit.com` or the feed of the page) | the address of the page | sent only to the same address as the page |

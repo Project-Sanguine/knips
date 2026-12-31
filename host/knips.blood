@@ -324,7 +324,8 @@ priv fn run() -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.C
     let known = if m.again || selected { "" } else { find_note(url, folders_of(rules), address_names(template)) }
     if m.save && !known.is_empty() { return Reply { ok: false, message: own(known[(known.rfind("/") ?? 0) + 1..]), path: "", known } }
     let f = if m.page is .Some(page) { fields_from(page)? } else { m.fields.unwrap_or(Fields {}) }
-    if runs_commands(to.folder) { f.break_commands() }
+    // A web page could bring commands for Templater along. Those of the user's own template stay.
+    f.guarded = runs_commands(to.folder)
     let text = f.render(template, to.tags)?
     let title = f.name(to.name, to.tags)?
     let clip = Clip { title: own(title[0..title.floor_char_boundary(MAX_TITLE)]), text }

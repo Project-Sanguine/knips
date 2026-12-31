@@ -57,3 +57,20 @@ test "markdown: math" {
 test "markdown: title and empty links go, code stays" {
     assert md_of("<h1>T</h1><p>a!<img src=\"i\"></p><p><a href=\"/x\"></a></p><pre><code>[](x)\n\n\n\nb</code></pre>")? == "a! ![](i)\n\n```\n[](x)\n\n\n\nb\n```"
 }
+
+test "markdown: code within a line keeps what looks like an empty link" {
+    assert md_of("<p>a <code>[](int a) { return a; }</code> <a href=\"/x\"></a>b <code>`` [](x)</code></p>")? == "a `[](int a) { return a; }` b ` `` [](x) `"
+    assert md_of("<p>a ` <a href=\"/x\"></a>b <code>c</code> <a href=\"/x\"></a>d `</p>")? == "a \\` b `c` d \\`"
+    assert md_of("<p><code>!![]</code> is true, wow!<img src=\"i\">!<a href=\"l\"><img src=\"i\"></a></p>")? == "`!![]` is true, wow! ![](i)! [![](i)](l)"
+    assert md_of("<table><tr><th>a</th><th>b</th></tr><tr><td><pre><code>[](x) {}</code></pre></td><td><a href=\"/x\"></a>c</td></tr></table>")?.contains("[](x) {}")
+}
+
+test "markdown: the first line of code keeps its blanks" {
+    assert md_of("<pre><code>\n  \n    A\n   / \\\n  \n</code></pre>")? == "```\n    A\n   / \\\n```"
+    assert md_of("<pre><code>  \n </code></pre><p>a</p>")?.ends_with("a")
+}
+
+test "markdown: two percent signs do not start a comment of Obsidian" {
+    assert md_of("<p>for %%i and %%j</p>")? == "for %\\%i and %\\%j"
+    assert md_of("<p>100% for %%i %%% <code>%%i</code></p><p><img alt=\"%%a\" src=\"i\"></p>")? == "100% for %\\%i %\\%\\% `%%i`\n\n![%\\%a](i)"
+}

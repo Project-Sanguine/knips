@@ -87,13 +87,15 @@ function* fromHtml(text) {
 	}
 }
 
-/** An address in running text without what belongs to the sentence around it. */
-function trim(url) {
+/** An address in running text without what belongs to the sentence around it. `before` is the sign in front of it. */
+function trim(url, before) {
 	const count = (sign) => url.split(sign).length;
 	// So many brackets were opened before the address.
 	const extra = { ')': count(')') - count('('), ']': count(']') - count('[') };
 	let end = url.length;
 	for (; /[.,;:!?'*_`|)\]]/.test(url[end - 1]); end--) {
+		// The numbers of videos and playlists can end with this one.
+		if (url[end - 1] === '_' && before !== '_') break;
 		if (url[end - 1] in extra && extra[url[end - 1]]-- <= 0) break;
 	}
 	return url.slice(0, end);
@@ -101,9 +103,9 @@ function trim(url) {
 
 /** Links [text](address) and bare addresses. Pictures are no links. */
 function* fromText(text) {
-	for (const [, picture, title, target, bare] of text.matchAll(/(!?)\[((?:[^[\]\\]|\\[^])*)\]\(\s*<?(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s>][^)\n]*)?\)|(https?:\/\/[^\s<>"]+)/gi)) {
+	for (const { index, 1: picture, 2: title, 3: target, 4: bare } of text.matchAll(/(!?)\[((?:[^[\]\\]|\\[^])*)\]\(\s*<?(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s>][^)\n]*)?\)|(https?:\/\/[^\s<>"]+)/gi)) {
 		if (picture) continue;
-		if (bare) yield { url: trim(bare), title: '', folder: [] };
+		if (bare) yield { url: trim(bare, text[index - 1]), title: '', folder: [] };
 		// Obsidian Web Clipper and knips write \( for a bracket in an address.
 		else yield { url: target.replace(/\\([!-/:-@[-`{-~])/g, '$1'), title: title.replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim(), folder: [] };
 	}

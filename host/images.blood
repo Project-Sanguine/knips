@@ -101,6 +101,17 @@ fn largest_choice(srcset: str) -> str {
     if is_svg_data(first) { "" } else { own(first) }
 }
 
+/// The address with the greatest width, or "" if no entry has one. Densities do not count.
+fn widest_choice(set: str) -> str {
+    let best: str = ""
+    let top: f64 = 0.0
+    for c in choices(set, true) {
+        let size = leading_number(set[c.size_from..c.size_to])
+        if c.to > c.from && size > top { top = size; best = own(set[c.from..c.to]) }
+    }
+    best
+}
+
 const R_SET_WIDTH: Rx = rx(r"\s(\d+)w")
 const R_SET_DPR: Rx = rx(r"dpr=(\d+(?:\.\d+)?)")
 
@@ -829,7 +840,6 @@ fn Dom.drop_cover(mut d: Dom, main: u32, cover: str) -> str {
     ""
 }
 
-const R_WIDE: Rx = rx(r"(.+?)\s+(\d+(?:\.\d+)?)w")
 const R_SIZE_MARK: Rx = rx(r",w_\d+")
 const R_CROP_MARK: Rx = rx(r",c_\w+")
 
@@ -837,16 +847,7 @@ const R_CROP_MARK: Rx = rx(r",c_\w+")
 priv fn Dom.widest(d: Dom, img: u32) -> str {
     let set = d.attr(img, A_SRCSET)
     if set.is_empty() { return own(d.attr(img, A_SRC)) }
-    let best: str = ""
-    let top: f64 = 0.0
-    let at: u64 = 0
-    while R_WIDE.find(set, at) is .Some(f) {
-        let url: view str = js_trim(f.group(set, 1))
-        if at > 0 && url.starts_with(",") { url = js_trim(url[1..]) }
-        let width = leading_number(f.group(set, 2))
-        if !url.is_empty() && width > top { top = width; best = own(url) }
-        at = f.to
-    }
+    let best = widest_choice(set)
     if best.is_empty() { best = own(d.attr(img, A_SRC)) }
     R_CROP_MARK.replace_all(R_SIZE_MARK.replace_all(best, ""), "")
 }

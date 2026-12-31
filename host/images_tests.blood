@@ -37,6 +37,12 @@ priv fn urls(set: str) -> Vec<str> {
     v
 }
 
+test "the widest picture" {
+    assert widest_choice("https://a.b/w_1,c_x/s.jpg 300w, https://a.b/w_2,c_x/l.jpg 900.5w, https://a.b/m.jpg 600w") == "https://a.b/w_2,c_x/l.jpg"
+    assert widest_choice("s.jpg 1x, l.jpg 2x").is_empty()
+    assert widest_choice("").is_empty()
+}
+
 test "addresses in a srcset can hold commas" {
     assert urls("https://a.b/w_1,h_2/x.jpg 300w, https://a.b/y.jpg 1.5x") == ["https://a.b/w_1,h_2/x.jpg", "https://a.b/y.jpg"]
     assert urls("a.jpg\n 2x") == ["a.jpg"]

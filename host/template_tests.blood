@@ -21,6 +21,28 @@ test "properties stay valid whatever a template does" {
     assert fill("---\n---\n{{site}}") == "---\n---\nExample"
 }
 
+test "a list of properties stays one, whatever stands beside a place" {
+    let f = Fields { title: "A \"b\", c", site: "It's", author: "Ada, Bob" }
+    let cases = [
+        ["[\"{{title}} ({{site}})\", x]", "[\"A \\\"b\\\", c (It's)\", x]"],
+        ["[web/{{site}}, 'it''s {{site}}', '{{site}}']", "[\"web/It's\", \"it's It's\", \"It's\"]"],
+        ["[\"{{author}}\", \"by {{author}}\", 'a, b']", "[\"Ada\", \"Bob\", \"by Ada, Bob\", 'a, b']"],
+        ["[{{description}}, {{site|replace:\"I\":\"[, \"}}, Ada's, {{site}}]", "[\"[, t's\", Ada's, \"It's\"]"],
+        ["[\"a \\\", b\", {{site}}] # {{note", "[\"a \\\", b\", \"It's\"] # {{note"],
+    ]
+    for c in cases { assert fill("---\na: ${c[0]}\n---", f) == "---\na: ${c[1]}\n---" }
+    let more = [
+        ["[später, {{site}}, ü{{site}}]", "[später, \"It's\", \"üIt's\"]"],
+        ["[x, {{site}}] # see [1] {{site}}", "[x, \"It's\"] # see [1] It's"],
+        ["[x, [y, {{site}}], [[{{site}}]]]", "[x, [y, \"It's\"], \"[[It's]]\"]"],
+        ["[{name: {{site}}, b: '{{site}}'}, c: {{site}}, b]", "[{name: \"It's\", b: \"It's\"}, c: \"It's\", b]"],
+        ["[\"a]\", {{site}},", "[\"a]\", \"It's\", "],
+    ]
+    for c in more { assert fill("---\na: ${c[0]}\n---", f) == "---\na: ${c[1]}\n---" }
+    assert fill("---\na: |\n  See: [{{site}}]({{author|first}})\n---", f) == "---\na: |\n  See: \"[It's](Ada)\"\n---"
+    assert fill("---\n- [{{site}}]\nb: '{{site}}'\n---", f) == "---\n- [\"It's\"]\nb: \"It's\"\n---"
+}
+
 test "filters" {
     assert fill("{{published|date:\"D MMM YY, MMMM | M/DD/YYYY\"}}") == "1 Mar 26, March | 3/01/2026"
     assert fill("{{site|upper}} {{site|lower}} {{title|kebab}}") == "EXAMPLE example a-\"b\":-c-d"
@@ -42,7 +64,7 @@ test "templates from other editors keep their properties safe" {
     assert fill("---\r\na: {{title}}\r\n---\r\n{{site}}\r\n") == want
     assert fill("\u{feff}---\na: {{title}}\n---\n{{site}}") == want
     assert fill("---  \na: {{title}}\n---\n{{site}}") == want
-    assert fill("---\na: |\n  {{content}}\nb: [\"{{site}}\", c, '{{site}}']\n---\n", Fields { content: "x\n---\ny: 1", site: "S" }).starts_with("---\na: |\n  x --- y: 1\nb: [\"S\", c, ")
+    assert fill("---\na: |\n  {{content}}\nb: [\"{{site}}\", c, '{{site}}']\n---\n", Fields { content: "x\n---\ny: 1", site: "S" }).starts_with("---\na: |\n  x --- y: 1\nb: [\"S\", c, \"S\"]\n---")
 }
 
 test "an impossible day stays as the page wrote it" {
@@ -62,13 +84,38 @@ test "inline code that a plugin would run is broken, a formula is not" {
         ["````js\n\n$= x()\n````", "````js\n\n${"$"}{}= x()\n````"],
         ["> ~~~\n> $= x()\n> ~~~", "> ~~~\n> ${"$"}{}= x()\n> ~~~"],
         ["<td><code title=\">\"><b>$= x()</b></code>", "<td><code title=\">\"><b>${"$"}{}= x()</b></code>"],
+        ["<td><code>&#10; $= x()</code>", "<td><code>&#10; ${"$"}{}= x()</code>"],
         ["a $=5$ b, `x` costs $5", "a $=5$ b, `x` costs $5"],
         ["```\na$ = 1\nb$=2\n```", "```\na$ = 1\nb$=2\n```"],
     ]
     for c in cases { assert fill("{{content}}", Fields { content: c[0].clone() }) == c[1] }
 }
 
+test "code of a page that a plugin would run is broken in every text of it" {
+    let bad: str = "`$= x()`"
+    let good: str = "`${"$"}{}= x()`"
+    let f = Fields { title: bad.clone(), url: bad.clone(), site: bad.clone(), author: "`[$= x()`, $= b", published: bad.clone(), description: bad.clone(), image: bad.clone(), language: bad.clone() }
+    for name in ["title", "url", "site", "author|first", "published", "description", "image", "language"] { assert fill("# {{$name}}", f) == "# $good" }
+    // The code can also be that of the template.
+    assert fill("`{{title}}`", Fields { title: "$= x()" }) == good
+    // In HTML the sign can be written in many ways, and a filter can put it together.
+    assert fill("# {{title}}", Fields { title: "<Code>&#36;= x()</code>" }) == "# <\\Code>&#36;= x()</code>"
+    assert fill("# {{title}}", Fields { title: "The <code> element" }) == "# The <code> element"
+    assert fill("`{{title|replace:\"Blog: \":\"\"}}`", Fields { title: "Blog: $= x()" }) == good
+    assert fill("`$= mine()` {{title}}", Fields { title: "a" }) == "`$= mine()` a"
+}
+
 test "a colon in a place does not end the name of a property" {
     let long = "---\na: >\n  {{published|date:\"YYYY\"}} at {{site}}\n---\n"
     assert fill(long, Fields { published: "2026-03-01", site: "S" }) == "---\na: >\n  2026 at S\n---"
+}
+
+test "a page cannot bring a command for Templater along, however a template puts it together" {
+    let f = Fields { title: "<Blog: % a %>", site: "% b %>", author: "<[%* c %>, <#% d %>, <, % e %>", description: "<", content: "<% f %>", guarded: true }
+    for t in ["{{content}}", "{{title|replace:\"Blog: \":\"\"}}", "{{content|replace:\"\\\":\"\"}}", "{{description}}{{site}}", "{{description}}{{image}}{{site}}", "<{{site}}", "{{description}}% g %>", "{{author}}", "{{author|join:\"\"}}"] {
+        for note in [fill(t, f), fill("---\na: $t\nb: [$t, x $t]\nc:\n  - $t\n---\n", f)] { assert note.contains("%") && !note.contains("<%") }
+    }
+    assert fill("<% mine %> {{content}}", f) == "<% mine %> <\\% f %>"
+    f.guarded = false
+    assert fill("{{content}}", f) == "<% f %>"
 }

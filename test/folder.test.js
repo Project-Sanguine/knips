@@ -34,3 +34,13 @@ test('a write that breaks off leaves nothing behind, and the next one works', as
 	assert.deepEqual(await Promise.all([write('A', 'one'), write('A', 'two')]), ['A.md', 'A 1.md']);
 	assert.deepEqual([...files], [['A.md', 'one'], ['A 1.md', 'two']]);
 });
+
+test('an address keeps the sign at its end', async () => {
+	const notes = { 'plain.md': "source: https://a.com/F'", 'marks.md': 'source: "https://a.com/G\'"', 'single.md': "url: 'https://a.com/H'" };
+	const { list } = writer({
+		async* entries() {
+			for (const [name, line] of Object.entries(notes)) yield [name, { kind: 'file', getFile: async () => new Blob([`---\n${line}\n---\n`]) }];
+		},
+	});
+	assert.deepEqual(Object.fromEntries(await list()), { "a.com/F'": 'plain.md', "a.com/G'": 'marks.md', 'a.com/H': 'single.md' });
+});

@@ -12,6 +12,11 @@ the entries before it come from the earlier development.
 - "Save directly" for the version from a store in Chrome and Edge: the browser writes the note into a folder you choose,
   without Obsidian, and a second click takes it back.
 - After the installation from a store, Chrome and Edge ask once whether knips saves directly or with Obsidian.
+- YouTube playlists also in the version from a store, in Chrome and Edge: one note per video, in a folder you choose.
+- Long YouTube playlists get further before YouTube blocks: 607 videos in a row in a test, before that 179. knips no
+  longer loads the whole page of each video.
+- "Save many links" gives a page without text three more seconds, because some load it after their menu.
+- Pasted addresses that end with `_` stay whole, as those of some videos and playlists do.
 - "Copy to clipboard" and "Download as file" in the menu of a right click on the page or the icon.
 - In the preview: another folder for this note, and a menu to copy it, download it or open it in Obsidian.
 - Dr. Knips in the popup and on the pages of knips.
@@ -36,6 +41,13 @@ the entries before it come from the earlier development.
 - On file systems without hard links notes are saved through a fallback.
 
 ### Fixed
+- Code keeps the blanks before its first line, and `[](…)` and `!![]` in code within a line stay as they are.
+- `%%` in the text of a page no longer hides what follows in Obsidian.
+- Code for the plugin Dataview is also broken up in tables of HTML, in titles and in all other fields.
+- Lists in the properties of a template stay valid if text stands beside a place, like `["{{title}} ({{site}})"]`. Empty
+  entries are left out.
+- A playlist that YouTube breaks off keeps the videos known by then.
+- Notes of addresses that end with `'` are found again, and the list of saved links also leads to names with `#`, `?` or `&`.
 - "See also" and "Further reading" stay in the note, with everything after them.
 - Joined emoji like 👩‍👩‍👧‍👦 stay one sign, and so do joined letters in the scripts of India.
 - Code on GitHub and in the documentation of Python and React keeps the name of its language.

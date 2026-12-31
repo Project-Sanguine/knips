@@ -38,9 +38,3 @@ test "commands of Templater are noticed only where it runs them by itself" {
         assert runs_commands("/in") && runs_commands("/a/out")
     }
 }
-
-test "an author cannot hide a command behind signs that are left out of names" {
-    let f = Fields { author: "<[%* a %>, <#% b %>, <|% c %>, <^]% d %>", title: "<% e %>" }
-    f.break_commands()
-    provide { std.sys.Clock.Fixed } { assert !f.render("---\nauthor: {{author|wikilink}}\n---\n{{author}} {{title}}", [])?.contains("<%") }
-}

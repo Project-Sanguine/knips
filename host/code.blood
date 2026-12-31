@@ -185,7 +185,29 @@ priv fn Dom.code_text(d: Dom, n: u32, editor: u32) -> str {
     }
     let s: str = ""
     d.push_code(from, mut s)
-    s
+    if editor == NONE { d.without_layout(from, s) } else { s }
+}
+
+/// The blanks after the last line end at the start of a text.
+priv fn indent(s: str) -> view str {
+    let to = trim_from(s)
+    s[(s[0..to].rfind("\n") catch { NotFound => return s[0..to] }) + 1..to]
+}
+
+/// In <pre>, a line end, blanks and <code>, these blanks are layout of the page and no part of the first line.
+/// With several <code> they stand before each, and all lines lose them together.
+priv fn Dom.without_layout(d: Dom, n: u32, text: str) -> str {
+    let first = d.first(n)
+    if first == NONE || !d.is_text(first) || !is_blank(d.data(first)) { return own(text) }
+    let codes = d.all(n, Q_CODE)
+    if codes.len() != 1 { return own(text) }
+    let code = d.text_of(codes[0])
+    let rest = text[trim_from(text)..]
+    let line = rest[0..rest.find("\n") ?? rest.len()]
+    if !code[trim_from(code)..].starts_with(line) { return own(rest) }
+    let a = indent(text)
+    let b = indent(code)
+    "${if b.len() < a.len() { b } else { a }}$rest"
 }
 
 priv fn Dom.wordpress_code(d: Dom, n: u32) -> str {
@@ -299,7 +321,7 @@ priv fn clean_code(text: str, verso: bool) -> str {
         }
         s = t
     }
-    R_NEWLINES.replace_all(js_trim(s), "\n\n")
+    R_NEWLINES.replace_all(trim_code(s), "\n\n")
 }
 
 const Q_PRE_IN_CODE: Query = query("code > pre")

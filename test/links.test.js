@@ -57,6 +57,7 @@ test('Markdown and plain text', () => {
 	assert.equal(links.at(-2).title, 'a [b]');
 	assert.deepEqual(skipped, []);
 	assert.deepEqual(readLinks('nothing here'), { links: [], skipped: [] });
+	assert.deepEqual(readLinks('https://a.test/list=x_ and _https://b.test/y_').links.map(({ url }) => url), ['https://a.test/list=x_', 'https://b.test/y'], 'the end of a number and of emphasis');
 });
 
 test('the same page counts once', () => {

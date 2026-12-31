@@ -1,5 +1,5 @@
 import { alone, copy, download } from './obsidian.js';
-import { safeName } from './folder.js';
+import { chosen, safeName } from './folder.js';
 import { IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, save, undo, watch, way } from './common.js';
 
 const RED = '#c00000';
@@ -12,8 +12,10 @@ const STAY_LONG = 25_000;
 const DOUBLE = 600;
 
 const running = new Set();
-/** For each tab with a badge: what a second click does, { url, since, end, undo or again }. `undo` is { paths, into, made }. */
+/** For each tab with a badge: what a second click does, { url, since, end, undo or again }. `undo` is { paths, into, made, place }. */
 const open = new Map();
+/** When a click last opened a page of knips. The second one of a double click can land there. */
+let led = -Infinity;
 
 function show(tabId, badge, title, color = INK) {
 	// The tab may be gone by now; then there is nothing left to show.
@@ -44,14 +46,14 @@ function close(tabId) {
 	open.delete(tabId);
 }
 
-async function takeBack(tab, { paths, into, made }) {
+async function takeBack(tab, { paths, into, made, place }) {
 	const moved = [];
 	const gone = [];
 	const left = [];
 	let why;
 	for (const [i, path] of paths.entries()) {
 		try {
-			const { ok, message } = await undo(path, into, made);
+			const { ok, message } = await undo(path, into, made, place);
 			if (ok) moved.push(message);
 			else if (/^The note is no longer there/.test(message)) gone.push(message);
 			else {
@@ -71,7 +73,7 @@ async function takeBack(tab, { paths, into, made }) {
 	].filter(Boolean).join('. ');
 	if (left.length) {
 		show(tab.id, '!', `Not undone: ${count(left.length, 'note')}. ${why}\n${what && `${what}\n`}Click again to try the rest.`, RED);
-		return offer(tab, { undo: { paths: left, into, made } }, `Not undone: ${count(left.length, 'note')}`, STAY_LONG);
+		return offer(tab, { undo: { paths: left, into, made, place } }, `Not undone: ${count(left.length, 'note')}`, STAY_LONG);
 	}
 	if (!moved.length) return show(tab.id, '!', `Not undone: ${what}`, RED);
 	show(tab.id, '↶', what);
@@ -92,7 +94,7 @@ async function store(tab, again) {
 	const what = alone() ? note.message : `${note.message}\n${way(note)}`;
 	// Red also with an OK: the note is fine, but the host needs a look.
 	show(tab.id, 'OK', `Saved: ${what}\nClick again to undo.`, note.broken ? RED : INK);
-	offer(tab, { undo: { paths: [note.path] } }, `Last saved: ${what}`);
+	offer(tab, { undo: { paths: [note.path], place: note.place } }, `Last saved: ${what}`);
 }
 
 const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
@@ -100,14 +102,25 @@ const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 /** The first few names and how many there are. */
 const some = (names) => `${names.length}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ' …' : ''}`;
 
+/** Whether the browser may be able to write into a folder. The version for Firefox has not asked for the access that comes with it. */
+const chromium = () => Boolean(chrome.runtime.getManifest().optional_host_permissions?.length);
+
 async function storePlaylist(tab) {
+	if (alone() && !await chosen()) {
+		if (!chromium()) throw new Error('This browser cannot save a playlist at once. Open one of its videos and click again.');
+		// Obsidian takes one note at a time and shows each. The import writes them into a folder, and asks for one.
+		led = Date.now();
+		await chrome.tabs.create({ url: `import.html?${new URLSearchParams({ link: tab.url })}`, index: tab.index + 1, openerTabId: tab.id });
+		return show(tab.id, '', chrome.runtime.getManifest().action.default_title);
+	}
 	show(tab.id, '…', 'knips is reading the playlist …');
 	const key = String(tab.id);
+	await chrome.storage.session.set({ [key]: { done: 0, total: 0 } });
 	const all = await clipPlaylist(tab.id, (done, total) => {
 		chrome.storage.session.set({ [key]: { done, total } });
 		show(tab.id, String(done), `Video ${done} of ${total}. Keep this tab open.\nWhat is saved stays, and another click later gets the rest.`);
 	}).finally(() => chrome.storage.session.remove(key));
-	const { title, total, saved, known, silent, failed, stopped, complete, made } = all;
+	const { title, total, saved, known, silent, failed, stopped, complete, made, place } = all;
 	const what = [
 		`${count(saved.length, 'note')} from "${title}", ${count(total, 'video')}`,
 		known && `Already saved: ${known}`,
@@ -119,7 +132,7 @@ async function storePlaylist(tab) {
 	const bad = failed.length || stopped || !complete;
 	if (saved.length) show(tab.id, 'OK', `Saved: ${what}\nClick again to undo.`, bad ? RED : INK);
 	else show(tab.id, bad || !known ? '!' : '=', `Nothing new saved: ${what}`, bad || !known ? RED : INK);
-	offer(tab, saved.length ? { undo: { paths: saved, into: [title], made } } : {}, `Last saved: ${what}`, STAY_LONG);
+	offer(tab, saved.length ? { undo: { paths: saved, into: [title], made, place } } : {}, `Last saved: ${what}`, STAY_LONG);
 }
 
 /** Playlists that ended because the browser stopped this script. Nothing else would ever change their badge. */
@@ -130,7 +143,7 @@ async function showInterrupted() {
 		const tabId = Number(key);
 		// Without a badge the tab shows another page by now, or is closed.
 		const badge = await chrome.action.getBadgeText({ tabId }).catch(() => '');
-		if (badge && !running.has(tabId)) show(tabId, '!', `Interrupted after ${done} of ${count(total, 'video')}. Click again for the rest.`, RED);
+		if (badge && !running.has(tabId)) show(tabId, '!', `Interrupted ${total ? `after ${done} of ${count(total, 'video')}` : 'before the first video'}. Click again for the rest.`, RED);
 	}
 }
 
@@ -148,7 +161,7 @@ async function act(tab, failed, work) {
 
 async function click(tab) {
 	const last = open.get(tab.id);
-	if (running.has(tab.id) || (last && Date.now() - last.since < DOUBLE)) return; // A double click must not count twice.
+	if (running.has(tab.id) || Date.now() - Math.max(led, last?.since ?? led) < DOUBLE) return; // A double click must not count twice.
 	// On another page the click means that page.
 	const next = last?.url === tab.url ? last : undefined;
 	await act(tab, next?.undo ? 'Not undone' : 'Not saved', async () => {
@@ -197,7 +210,7 @@ chrome.action.onClicked.addListener(click);
 chrome.runtime.onMessage.addListener(({ playlist, write, reopen }, { url, tab }, answer) => {
 	if (playlist && url === chrome.runtime.getURL('popup.html')) click(playlist);
 	if (write && url === chrome.runtime.getURL('popup.html')) {
-		save(write.tabId, write.note).then(answer, ({ message, setup }) => answer({ error: { message, setup } }));
+		save(write.tabId, write.note).then(({ place, ...note }) => answer(note), ({ message, setup }) => answer({ error: { message, setup } }));
 		return true; // The answer comes later.
 	}
 	if (reopen && tab && url.startsWith(chrome.runtime.getURL('options.html'))) comeBack(tab, new URL(url).search).catch(() => {}); // The user closed it.
@@ -219,14 +232,11 @@ async function applyMode() {
 chrome.storage.onChanged.addListener(({ direct }) => { if (direct) applyMode(); });
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-	// Not in the version for Firefox: it cannot write into a folder, so there is nothing to choose.
-	const chromium = chrome.runtime.getManifest().optional_host_permissions?.length;
 	if (reason === 'install' && !alone()) chrome.runtime.openOptionsPage();
-	else if (reason === 'install' && chromium) chrome.tabs.create({ url: 'options.html?first' });
+	else if (reason === 'install' && chromium()) chrome.tabs.create({ url: 'options.html?first' });
 	chrome.contextMenus.removeAll(() => {
 		chrome.contextMenus.create({ id: MENU, type: 'checkbox', title: PREVIEW, contexts: ['action'] }, applyMode);
-		// In the version for Firefox it would not work.
-		if (chromium) chrome.contextMenus.create({ id: IMPORT, title: 'Save many links …', contexts: ['action'] });
+		if (chromium()) chrome.contextMenus.create({ id: IMPORT, title: 'Save many links …', contexts: ['action'] });
 		for (const [id, { entry }] of Object.entries(WAYS)) chrome.contextMenus.create({ id, title: entry, contexts: ['action', 'page', 'selection'] });
 	});
 });

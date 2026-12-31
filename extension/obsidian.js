@@ -16,31 +16,37 @@ export async function settings() {
 /** Dataview, another plugin, runs such code. As plain code it can still be read. host/template.blood does the same. */
 const harmlessCode = (text) => text.replace(/(```|~~~)[ \t]*dataviewjs/g, '$1js')
 	// The start of a fence, of code in a line and of <code> in a table. With ${} a formula that follows a piece of code looks as before.
-	.replace(/((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*)\$=/g, (_, before) => `${before}\${}=`);
+	.replace(/((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*(?:&[#\w]+;\s*)*)\$=/g, (_, before) => `${before}\${}=`);
 
 /** The fields of clip.js as a finished note { title, text }, the same as the default template of the host gives. */
 export async function toNote(fields, today = new Date()) {
 	// Templater, a plugin of Obsidian, can run <% … %> in every new note. knips cannot see here whether it does.
 	const harmless = (text = '') => text.replaceAll('<%', '<\\%');
-	const [title, url, author, published, description, content] = ['title', 'url', 'author', 'published', 'description', 'content'].map((name) => harmless(fields[name]));
+	// The template of the host can have such a line in code of its own, so there it must not start with "$=" either.
+	// In <code> there are too many ways to write the sign.
+	const harmlessLine = (text) => {
+		const line = harmlessCode(oneLine(text)).replace(/^\$=/, '${}=');
+		return /[=&]/.test(line) ? line.replace(/<(?=code)/gi, '<\\') : line;
+	};
+	const [title, url, published, description] = ['title', 'url', 'published', 'description'].map((name) => harmlessLine(harmless(fields[name])));
 	const { tags } = await settings();
 	const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 	const line = (name, text) => (text ? `${name}: ${text}` : `${name}:`);
-	const quoted = (text) => oneLine(text) && JSON.stringify(oneLine(text));
-	const authors = oneLine(author).split(', ').map((name) => harmless(name.replace(/[[\]|#^]/g, '').trim())).filter(Boolean);
+	const quoted = (text) => text && JSON.stringify(text);
+	const authors = oneLine(fields.author).split(', ').map((name) => harmless(harmlessLine(name.replace(/[[\]|#^]/g, '')))).filter(Boolean);
 	const text = [
 		'---',
 		line('title', quoted(title)),
 		line('source', quoted(url)),
 		'author:', ...authors.map((name) => `  - ${JSON.stringify(`[[${name}]]`)}`),
-		line('published', /^\d{4}-\d\d-\d\d$/.test(oneLine(published)) ? oneLine(published) : quoted(published)),
+		line('published', /^\d{4}-\d\d-\d\d$/.test(published) ? published : quoted(published)),
 		line('created', day),
 		line('description', quoted(description)),
 		'tags:', ...tags.map((tag) => `  - ${JSON.stringify(tag)}`),
 		'---',
-		harmlessCode(content),
+		harmlessCode(harmless(fields.content)),
 	].join('\n');
-	return { title: oneLine(title), text };
+	return { title, text };
 }
 
 /** The same letters in one form and only usual blanks. Otherwise Obsidian does not find the folder it just made. */

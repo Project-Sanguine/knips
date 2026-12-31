@@ -1,7 +1,7 @@
 // Saves many pages at once. Each one is opened in a background tab, saved as by a click, and closed again.
 import { alone, toNote } from './obsidian.js';
-import { able, pick, safeName, writer } from './folder.js';
-import { ALL_SITES, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, find, fromScript, inPage, isPlaylist, needsSetup, save, status, undo } from './common.js';
+import { able, pick, safeName, unlessKnown, writer } from './folder.js';
+import { ALL_SITES, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, find, fromScript, inPage, isPlaylist, needsSetup, save, saveVideo, status, undo } from './common.js';
 import { pageKey, readLinks, refusal } from './links.js';
 
 /** So many tabs at once, but only one of each website. */
@@ -36,8 +36,9 @@ const list = (box, entries) => box.replaceChildren(...entries.map(({ url, why })
 // ---------------------------------------------------------------------------------------------
 // Where the notes go: through the host program, or into a folder that the user picks.
 // Both have: base (the folder names of the usual folder), find(url), store(tabId, url, folders)
-// write(title, text), and undo({ path, into }): { why it is still there } or { missing: true }. undo throws
-// only if it would be the same with all other notes.
+// write(title, text), video(fields, folders) for one of a playlist, and undo({ path, into }): { why it is still there } or
+// { missing: true }. undo throws only if it would be the same with all other notes. judge(error) tells the errors apart
+// that would be the same with every other page.
 
 /** An error that would be the same with every other page. */
 class Fatal extends Error {}
@@ -60,9 +61,9 @@ async function throughHost() {
 	};
 	return {
 		base: path.split('/'),
-		add,
 		judge,
 		find: (url) => find(url).catch((error) => { throw new Fatal(explain(error)); }),
+		video: (fields, into) => saveVideo(fields, into).then(add),
 		store: (tabId, url, into) => clip(tabId, false, into).then(add, (error) => { throw judge(error); }),
 		write: async (title, text) => (await save(undefined, { title, text, url: '', into: [] })).path,
 		undo: async ({ path: note, into }) => {
@@ -72,69 +73,31 @@ async function throughHost() {
 	};
 }
 
-/** The addresses of the notes in this folder and below, as { key of the page: path }. */
-async function notesIn(root) {
-	const files = [];
-	async function look(folder, path) {
-		for await (const [name, handle] of folder.entries()) {
-			if (stopped) return;
-			if (name.startsWith('.')) continue;
-			// What cannot be read is skipped: at worst there is a second copy.
-			if (handle.kind === 'directory') await look(handle, `${path}${name}/`).catch(() => {});
-			else if (name.endsWith('.md')) files.push([path + name, handle]);
-		}
-	}
-	await look(root, '');
-	const found = new Map();
-	async function read() {
-		while (files.length && !stopped) {
-			const [path, handle] = files.pop();
-			const head = await handle.getFile().then((file) => file.slice(0, 4096).text()).catch(() => '');
-			const url = /^---\r?\n(?:(?!---).*\r?\n)*?(?:source|url): *["']?(https?:\/\/[^\s"]+?)["']?[ \t]*\r?\n/.exec(head)?.[1];
-			if (url && URL.canParse(url)) found.set(pageKey(url), path);
-		}
-	}
-	// One after the other takes three times as long.
-	await Promise.all(Array.from({ length: 32 }, read));
-	return found;
-}
-
 /** The same without the host program. Files of others are never touched. */
 async function intoFolder(root) {
-	const notes = await notesIn(root);
 	const place = writer(root);
-	const write = (title, text, into) => place.write(title, text, into).catch((error) => {
+	const notes = await place.list(() => stopped);
+	const write = (title, text, into, url) => place.write(title, text, into, url).catch((error) => {
 		// Only a name can be the fault of one page.
 		throw error instanceof TypeError ? error : new Fatal(`Could not save in the folder: ${error.message}`);
 	});
 
+	/** Saves what clip.js found at this address, unless there is a note of it by now. */
+	async function add(url, fields, into) {
+		const { title, text } = await toNote(fields);
+		// Another link can have led to the same page in the meantime.
+		return unlessKnown(notes, url, async () => ({ path: await write(title, text, into.map(safeName), url) }));
+	}
+
 	return {
 		base: [],
+		judge: (error) => error,
 		find: async (url) => notes.get(pageKey(url)),
 		write,
-		store: async (tabId, url, into) => {
-			// Not with reader.wasm: a page made for it could stop this page here, but clip.js runs in a tab that can be closed.
-			const { title, text } = await toNote(await fromScript(tabId));
-			const key = pageKey(url);
-			// Another link can have led to the same page in the meantime.
-			const known = await notes.get(key);
-			if (known) return { known };
-			const writing = write(title, text, into.map(safeName));
-			notes.set(key, writing.catch(() => {}));
-			try {
-				const path = await writing;
-				notes.set(key, path);
-				return { path };
-			} catch (error) {
-				notes.delete(key);
-				throw error;
-			}
-		},
-		undo: async ({ path }) => {
-			const problem = await place.undo(path);
-			if (!problem.why && !problem.missing) for (const [key, note] of notes) if (note === path) notes.delete(key);
-			return problem;
-		},
+		// Not with reader.wasm: a page made for it could stop this page here, but clip.js runs in a tab that can be closed.
+		store: async (tabId, url, into) => add(url, await fromScript(tabId), into),
+		video: (fields, into) => add(fields.url, fields, into),
+		undo: ({ path }) => place.undo(path),
 	};
 }
 
@@ -233,8 +196,7 @@ async function one(link, run) {
 			const all = await clipPlaylist(id, (done, total) => {
 				tabs.set(id, `${url} (video ${done} of ${total})`);
 				show(run);
-			}, folders).catch((error) => { throw run.place.judge?.(error) ?? error; });
-			run.place.add(all);
+			}, folders, run.place).catch((error) => { throw run.place.judge(error); });
 			for (const path of all.saved) run.saved.push({ link, url, title: path.split('/').pop().slice(0, -3), path, into: [...folders, all.title], savedAt: new Date() });
 			if (all.known && !all.saved.length && ![...run.saved, ...run.known].some((note) => note.link === link)) run.known.push({ link, url, title: all.title });
 			const missing = [
@@ -251,7 +213,13 @@ async function one(link, run) {
 		}
 		// The address can lead to a page that is already there.
 		const there = await run.place.find(page.url);
-		const note = there ? { known: there } : await run.place.store(id, page.url, into);
+		const store = () => run.place.store(id, page.url, into);
+		const note = there ? { known: there } : await store().catch(async (error) => {
+			// A page with a long menu looks loaded, but its text can still be on the way.
+			if (!/^No content was found/.test(error.message) || stopped) throw error;
+			await sleep(GROWING);
+			return store();
+		});
 		if (note.known) run.known.push({ link, url, title, path: note.known });
 		else run.saved.push({ link, url, title, path: note.path, into, savedAt: new Date() });
 		return true;
@@ -337,7 +305,7 @@ async function writeContents(run) {
 		if (folder) lines.push('', `## ${plain(folder)}`, '');
 		for (const { title, path } of inside) {
 			const text = plain(title || path.split('/').pop().slice(0, -3));
-			lines.push(`- [${text}](${encodeURI(relative(run.place.base, path)).replace(/[()]/g, (c) => `%${c.charCodeAt().toString(16)}`)})`);
+			lines.push(`- [${text}](${encodeURI(relative(run.place.base, path)).replace(/[()#?&]/g, (c) => `%${c.charCodeAt().toString(16)}`)})`);
 		}
 	}
 	// After another try there is a second list with everything. The first one may have been changed since.
@@ -635,6 +603,13 @@ if (alone()) {
 	at('input').hidden = !able();
 }
 cleanUp();
+// A click on a playlist leads here if there is no folder for the notes yet.
+const given = new URLSearchParams(location.search).get('link');
+if (given && !at('input').hidden) {
+	at('text').value = given;
+	read(given);
+	at('choose').scrollIntoView();
+}
 // The browser throws away tabs that nobody looks at for a while.
 const { id } = await chrome.tabs.getCurrent();
 await chrome.tabs.update(id, { autoDiscardable: false });

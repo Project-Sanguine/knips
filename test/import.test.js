@@ -8,7 +8,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { manifestFor } from '../tools/manifests.mjs';
-import { call, catchTabs, dir, extension, files, options, root, run, skip, sleep, start, stop, targets, until } from './chromium.js';
+import { call, catchTabs, dir, extension, files, options, root, run, skip, sleep, start, stop, targets, until, youtube } from './chromium.js';
 
 const article = (name) => `<title>${name}</title><article><h1>${name}</h1><p>${`Some words about ${name}, and more. `.repeat(30)}</p></article>`;
 /** The addresses that were loaded, and how many at once at most, in all and for one website. */
@@ -41,6 +41,9 @@ function answer(request, response) {
 	if (pathname === '/editor') return send(200, `${article(`Editor ${host}`)}<script>onbeforeunload = (event) => { event.preventDefault(); return 1; }</script>`);
 	// Loaded, but for a picture that never comes.
 	if (pathname === '/picture') return send(200, `${article('Picture')}<img src="/silent">`);
+	// The text comes from the server, as a timer of a page in the background can be a second late.
+	if (pathname === '/menu') return send(200, `<title>Menu</title><nav>${'<a href="/x">An entry of the menu</a> '.repeat(60)}</nav><main></main><script>fetch('/menu-text').then((reply) => reply.text()).then((text) => { document.querySelector('main').innerHTML = text; })</script>`);
+	if (pathname === '/menu-text') return void setTimeout(() => send(200, article('Menu').replace('<title>Menu</title>', '')), 1000);
 	if (pathname === '/later') return send(200, `<title>Later</title><main></main><script>setTimeout(() => { document.querySelector('main').innerHTML = ${JSON.stringify(article('Later').replace('</title>', ''))}; }, 250)</script>`);
 	send(200, article(`Page ${host.split('.')[0]}${pathname.replaceAll('/', ' ')}`));
 }
@@ -199,6 +202,16 @@ describe('with the host program', () => {
 		assert.equal(await until(async () => /^Moved/.test(await text('undone')) && text('undone'), 'undo'), 'Moved to the trash: 6 notes.');
 		assert.deepEqual(fs.readdirSync(`${dir}/notes`, { recursive: true }).sort(), ['Bar', 'Bar/Mine.md']);
 		assert.equal(await run(`document.getElementById('undo').hidden`, page), true);
+	});
+
+	test('a page with a long menu gets more time for its text', options, async () => {
+		clear();
+		await openPage();
+		await paste('http://m.test/menu');
+		await click('start');
+		await done();
+		assert.deepEqual(await numbers(), [1, 0, 0], (await items('failures')).join('\n'));
+		assert.match(fs.readFileSync(`${dir}/notes/Menu.md`, 'utf8'), /Some words about Menu/);
 	});
 
 	test('failures have a reason, and only they are tried again', options, async () => {
@@ -531,7 +544,7 @@ describe('as in the store', () => {
 		await start3();
 		assert.equal(await run(`document.getElementById('start').disabled`, page), true);
 		await put('Page d one.md', 'mine');
-		await put('Old.md', '---\ntitle: "x"\nsource: "https://www.a.test/two/?utm_source=x"\n---\n');
+		await put('C#? &amp; (old).md', '---\ntitle: "x"\nsource: "https://www.a.test/two/?utm_source=x"\n---\n');
 		await put('No note.md', 'text\n---\nsource: "http://c.test/one"\n---\n');
 		await pick();
 		assert.deepEqual(await run('asked', page), { id: 'knips', mode: 'readwrite' });
@@ -541,17 +554,17 @@ describe('as in the store', () => {
 		assert.deepEqual(await numbers(), [4, 1, 0], JSON.stringify(await items('failures')));
 		const all = await notes();
 		const contents = Object.keys(all).find((name) => name.startsWith('Saved links'));
-		assert.deepEqual(Object.keys(all).filter((name) => name !== contents).sort(), ['Bar/', 'Bar/Deep er/', 'Bar/Deep er/Page b one.md', 'Bar/Not this/', 'Bar/Not this/Page c one.md', 'Bar/Page a one.md', 'No note.md', 'Old.md', 'Page d one 1.md', 'Page d one.md']);
+		assert.deepEqual(Object.keys(all).filter((name) => name !== contents).sort(), ['Bar/', 'Bar/Deep er/', 'Bar/Deep er/Page b one.md', 'Bar/Not this/', 'Bar/Not this/Page c one.md', 'Bar/Page a one.md', 'C#? &amp; (old).md', 'No note.md', 'Page d one 1.md', 'Page d one.md']);
 		assert.equal(all['Page d one.md'], 'mine');
 		assert.match(all['Page d one 1.md'], /^---\ntitle: "Page d one"\nsource: "http:\/\/d\.test\/one"\n[^]*Some words about/);
-		assert.match(all[contents], /- \[Second\]\(Old\.md\)/);
+		assert.match(all[contents], /- \[Second\]\(C%23%3f%20%26amp;%20%28old%29\.md\)/);
 		assert.ok(!asked.includes('a.test/two'));
 
 		// What the user changed since stays.
 		await put('Page d one 1.md', 'changed');
 		await click('undo');
 		assert.match(await until(async () => /^Deleted/.test(await text('undone')) && text('undone'), 'undo'), /^Deleted: 4 notes\. Still there: 1 note\. The note was changed since: Page d one 1\.md$/);
-		assert.deepEqual(Object.keys(await notes()).sort(), ['No note.md', 'Old.md', 'Page d one 1.md', 'Page d one.md']);
+		assert.deepEqual(Object.keys(await notes()).sort(), ['C#? &amp; (old).md', 'No note.md', 'Page d one 1.md', 'Page d one.md']);
 	});
 
 	test('a redirect to this computer is not saved, and names stay safe', options, async () => {
@@ -581,6 +594,28 @@ describe('as in the store', () => {
 		assert.ok(left.includes('Mine/') && !left.includes('Mine/New/'), left.join());
 	});
 
+	test('a playlist becomes a folder in the chosen one, and a second run loads no video', options, async () => {
+		const names = async () => Object.keys(await notes()).filter((name) => name.includes('My list/'));
+		for (const [again, expected] of [[false, [3, 0, 0]], [true, [0, 1, 0]]]) {
+			await openPage();
+			const videos = [];
+			const answer = youtube({ count: 3 });
+			const release = await catchTabs((url, body) => {
+				if (url.pathname === '/api/timedtext') videos.push(url.search);
+				return answer(url, body);
+			});
+			try {
+				await choose('b.html', `<DL><DT><H3>Videos</H3><DL>${link('https://www.youtube.com/playlist?list=PL1&amp;si=x')}</DL></DL>`);
+				await pick();
+				await click('start');
+				await done();
+			} finally { await release(); }
+			assert.deepEqual(await numbers(), expected, JSON.stringify(await items('failures')));
+			assert.equal(videos.length, again ? 0 : 3);
+			assert.deepEqual((await names()).sort(), ['Videos/My list/', ...[0, 1, 2].map((i) => `Videos/My list/Title video00000${i}.md`)]);
+		}
+	});
+
 	test('says that it looks for old notes, and can be stopped there', options, async () => {
 		await openPage();
 		await run(`{
@@ -605,7 +640,7 @@ describe('as in the store', () => {
 		await openPage();
 		await run(`{
 			const real = FileSystemFileHandle.prototype.getFile;
-			FileSystemFileHandle.prototype.getFile = function () { return this.name === 'Old.md' ? Promise.reject(new DOMException('no', 'NotReadableError')) : real.call(this); };
+			FileSystemFileHandle.prototype.getFile = function () { return this.name === 'C#? &amp; (old).md' ? Promise.reject(new DOMException('no', 'NotReadableError')) : real.call(this); };
 		} 0`, page);
 		await paste('http://c.test/8');
 		await pick();

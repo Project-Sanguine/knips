@@ -17,6 +17,8 @@ pub struct Fields {
     pub content: str = ""
     /// Whether this is only the text selected on the page.
     pub selected: bool = false
+    /// Whether Templater runs what stands in a new note. Only run() knows.
+    pub guarded: bool = false
 }
 
 /// What a place in a template stands for. In the properties of a note a list becomes a list.
@@ -42,8 +44,8 @@ priv fn authors(names: str) -> Vec<str> {
     for part in one_line(names).split(", ") {
         let name: str = ""
         for c in part.chars() { let one: str = std.text.from_scalar(c); if !NOT_IN_LINKS.contains(one) { name.push(one) } }
-        let clean = js_trim(name)
-        if !clean.is_empty() { all.push(own(clean)) }
+        let clean = harmless_line(name)
+        if !clean.is_empty() { all.push(clean) }
     }
     all
 }
@@ -110,23 +112,36 @@ priv fn each(v: Value, f: |str| -> str) -> Value {
 }
 
 const R_DATAVIEW: Rx = rx(r"(```|~~~)[ \t]*dataviewjs")
-const R_DATAVIEW_INLINE: Rx = rx(r"((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*)\$=")
+const R_DATAVIEW_INLINE: Rx = rx(r"((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*(?:&[#\w]+;\s*)*)\$=")
+const R_CODE_TAG: Rx = rx(r"<(?=code)", "i")
+
+/// Dataview, a plugin of Obsidian, runs such code. As plain code it can still be read.
+/// With ${} a formula that follows a piece of code looks as before. extension/obsidian.js does the same.
+priv fn harmless_code(s: str) -> str { R_DATAVIEW_INLINE.replace_all(R_DATAVIEW.replace_all(s, "$1js"), r"$1${}=") }
+
+/// The same for a text that a template can have in code of its own, so that it must not start with such a sign either.
+/// In <code> there are too many ways to write the sign.
+priv fn harmless_value(s: str) -> str {
+    let t = harmless_code(s)
+    if t.starts_with("$=") { t = "${"$"}{}${t[1..]}" }
+    if t.contains("=") || t.contains("&") { R_CODE_TAG.replace_all(t, "<\\") } else { t }
+}
+
+priv fn harmless_line(s: str) -> str { harmless_value(one_line(s)) }
 
 priv fn Fields.read(f: Fields, name: str, place: str, tags: Vec<str>) -> Value needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
     match name {
-        "title" => Value.Text(one_line(f.title))
-        "url" => Value.Text(one_line(f.url))
+        "title" => Value.Text(harmless_line(f.title))
+        "url" => Value.Text(harmless_line(f.url))
         "domain" => Value.Text(domain_of(f.url))
-        "site" => Value.Text(one_line(f.site))
+        "site" => Value.Text(harmless_line(f.site))
         "author" => Value.List(authors(f.author))
-        "published" => Value.Text(one_line(f.published))
-        "description" => Value.Text(one_line(f.description))
-        "image" => Value.Text(one_line(f.image))
-        "language" => Value.Text(one_line(f.language))
+        "published" => Value.Text(harmless_line(f.published))
+        "description" => Value.Text(harmless_line(f.description))
+        "image" => Value.Text(harmless_line(f.image))
+        "language" => Value.Text(harmless_line(f.language))
         "tags" => Value.List(tags.clone())
-        // A plugin of Obsidian runs such code. As plain code it can still be read.
-        // With ${} a formula that follows a piece of code looks as before.
-        "content" => Value.Text(R_DATAVIEW_INLINE.replace_all(R_DATAVIEW.replace_all(f.content, "$1js"), r"$1${}="))
+        "content" => Value.Text(harmless_code(f.content))
         "words" => Value.Text("${count_words(f.content)}")
         "date" => Value.Text(std.time.format_date(std.time.local(std.sys.Clock.wall())?.date))
         "time" => { let t: str = "${std.time.local(std.sys.Clock.wall())?.time}"; Value.Text(own(t[0..5])) }
@@ -155,10 +170,12 @@ priv fn Fields.place(f: Fields, place: str, tags: Vec<str>) -> Value needs { std
             _ => fail wrong(place, "there is no filter \"$name\"")
         }
     }
-    v
+    // A filter can put such code together.
+    let v = if parts.len() == 1 { v } else if js_trim(parts[0]) == "content" { each(v, { s => harmless_code(s) }) } else { each(v, { s => harmless_value(s) }) }
+    if f.guarded { each(v, { s => s.replace("<%", "<\\%") }) } else { v }
 }
 
-/// Fills all places in a text. In a list of properties like [a, {{site}}] each becomes quoted.
+/// Fills all places in a text. With `quote` each becomes quoted.
 priv fn Fields.fill(f: Fields, text: str, tags: Vec<str>, quote: bool = false) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
     let out: str = ""
     let at: u64 = 0
@@ -167,17 +184,22 @@ priv fn Fields.fill(f: Fields, text: str, tags: Vec<str>, quote: bool = false) -
         let to = text.find_from("}}", from) catch { NotFound => { out.push(text[at..]); return out } }
         out.push(text[at..from])
         let v = f.place(text[from + 2..to], tags)?
-        if quote {
-            let all: Vec<str> = match v { .Text(s) => [s], .List(l) => l }
-            let shown: Vec<str> = []
-            for s in all { shown.push(std.json.encode(s)) }
-            // In ["{{site}}"] the quotation marks are already there.
-            let marked = out.ends_with("\"") && text[to + 2..].starts_with("\"")
-            if marked { out = own(out[0..out.len() - 1]) }
-            out.push(std.text.join(shown, ", "))
-            if marked { to += 1 }
-        } else { out.push(joined(v)) }
         at = to + 2
+        if !quote {
+            let s = joined(v)
+            // What stands beside a place can make a command of it too.
+            if f.guarded && out.ends_with("<") && s.starts_with("%") { out.push("\\") }
+            out.push(s)
+            if f.guarded && out.ends_with("<") && text[at..].starts_with("%") { out.push("\\") }
+            continue
+        }
+        let all: Vec<str> = match v { .Text(s) => [s], .List(l) => l }
+        let shown: Vec<str> = []
+        for s in all { shown.push(std.json.encode(s)) }
+        // In {name: "{{site}}"} the quotation marks are already there.
+        let rest = text[at..]
+        if (out.ends_with("\"") && rest.starts_with("\"")) || (out.ends_with("'") && rest.starts_with("'")) { out = own(out[0..out.len() - 1]); at += 1 }
+        out.push(std.text.join(shown, ", "))
     }
 }
 
@@ -186,6 +208,60 @@ priv fn yaml(s: str, plain_day: bool) -> str { if plain_day && R_ISO_DAY.test(s)
 
 /// Places whose value is a day by meaning, not by chance like a title.
 const R_DAY_PLACE: Rx = rx(r"^(?:date|published)$")
+
+/// The value of a property without quotation marks around it.
+priv fn bare_value(s: str) -> str {
+    if s.len() >= 2 && s.starts_with("'") && s.ends_with("'") { own(s[1..s.len() - 1]).replace("''", "'") } else { unquoted(s) }
+}
+
+/// Finds the entries of a list like [a, "{{title}} ({{site}})", [b, 'c']] and gives where it ends. What is in a place,
+/// between quotation marks or in a list inside splits nothing.
+priv fn list_entries(s: str, mut entries: Vec<str>) -> u64 {
+    let from: u64 = 1
+    let mark: u8 = 0
+    let before: u8 = ','
+    let depth: u64 = 0
+    let i: u64 = 1
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '{' && i + 1 < s.len() && s.byte(i + 1) == '{' {
+            i = (s.find_from("}}", i) catch { NotFound => break }) + 2
+            before = '}'
+            continue
+        }
+        if mark != 0 {
+            if c == '\\' && mark == '"' { i += 1 } else if c == mark { mark = 0 }
+        } else if (c == '"' || c == '\'') && (before == ',' || before == '[' || before == '{' || before == ':') { mark = c } else if c == '[' || c == '{' { depth += 1 } else if depth > 0 {
+            if c == ']' || c == '}' { depth -= 1 }
+        } else if c == ',' || c == ']' {
+            entries.push(own(js_trim(s[from..i])))
+            if c == ']' { return i }
+            from = i + 1
+        }
+        if c != ' ' { before = c }
+        i += 1
+    }
+    entries.push(own(js_trim(s[from..])))
+    s.len()
+}
+
+/// Fills the entries of a list. Each with a place becomes quoted, and one that stays empty is left out.
+priv fn Fields.list(f: Fields, entries: Vec<str>, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
+    let out: Vec<str> = []
+    for entry in entries {
+        let at = entry.find("{{") catch { NotFound => { out.push(entry.clone()); continue } }
+        // A list or names in the list keep their form.
+        let quoted = entry.starts_with("\"") || entry.starts_with("'")
+        if (entry.starts_with("[") && !entry.starts_with("[[")) || (entry.starts_with("{") && at > 0) || (!quoted && entry[0..at].contains(": ")) { out.push(f.fill(entry, tags, true)?); continue }
+        let bare = bare_value(entry)
+        let all: Vec<str> = if is_place(bare) { match f.place(bare[2..bare.len() - 2], tags)? { .Text(s) => [s], .List(l) => l } } else { [f.fill(bare, tags)?] }
+        for s in all { if !s.is_empty() { out.push(std.json.encode(s)) } }
+    }
+    std.text.join(out, ", ")
+}
+
+/// Whether there is one place and nothing else.
+priv fn is_place(s: str) -> bool { s.starts_with("{{") && (s.find("}}") ?? 0) == s.len() - 2 }
 
 /// Fills one line of the properties, so that nothing on a page can break them.
 priv fn Fields.property(f: Fields, line: str, tags: Vec<str>) -> str needs { std.sys.Clock } fails { Failure, std.sys.IoError } {
@@ -196,11 +272,18 @@ priv fn Fields.property(f: Fields, line: str, tags: Vec<str>) -> str needs { std
     if line[start..].starts_with("- ") { at = start + 2 } else { at = (line[0..line.find("{{") ?? line.len()].find(":") catch { NotFound => return "${line[0..start]}${one_line(f.fill(line[start..], tags)?)}" }) + 1 }
     let head: str = own(line[0..at])
     let value: str = own(js_trim(line[at..]))
-    if value.starts_with("[") && !value.starts_with("[[") { return "$head ${f.fill(value, tags, true)?}".replace("-  ", "- ") }
     let item = head.ends_with("- ")
     let gap = if item { "" } else { " " }
-    let bare = unquoted(value)
-    if bare.starts_with("{{") && (bare.find("}}") ?? 0) == bare.len() - 2 {
+    if value.starts_with("[") && !value.starts_with("[[") {
+        let entries: Vec<str> = []
+        let end = list_entries(value, mut entries)
+        if end == value.len() { return "$head$gap[${f.list(entries, tags)?}" }
+        let rest: str = own(value[end + 1..])
+        // Anything else after it is no list, like a link in a longer text.
+        if rest.is_empty() || js_trim(rest).starts_with("#") { return "$head$gap[${f.list(entries, tags)?}]${if rest.is_empty() { "" } else { " " }}${one_line(f.fill(rest, tags)?)}" }
+    }
+    let bare = bare_value(value)
+    if is_place(bare) {
         let place: str = own(bare[2..bare.len() - 2])
         match f.place(place, tags)? {
             .List(all) => {

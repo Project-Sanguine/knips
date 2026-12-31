@@ -1,5 +1,5 @@
-// Reads a playlist of YouTube: which videos are in it, and the page of each one. The videos are not
-// opened; their pages are loaded in the background.
+// Reads a playlist of YouTube: which videos are in it. They are not opened; clipVideo in clip.js
+// asks YouTube for each one in the background.
 export const isPlaylist = ({ hostname, pathname }) => hostname === 'www.youtube.com' && pathname === '/playlist';
 
 /** Every value with this name, however deep: YouTube moves things around often. */
@@ -46,15 +46,14 @@ export async function readPlaylist(url) {
 	const asked = new Set();
 	while (next && context) {
 		asked.add(next);
-		const reply = await fetch('/youtubei/v1/browse?prettyPrint=false', {
+		const answer = await fetch('/youtubei/v1/browse?prettyPrint=false', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ context, continuation: next }),
 			signal: AbortSignal.timeout(20_000),
-		});
-		if (!reply.ok) break;
+		}).then((reply) => reply.ok && reply.json()).catch(() => {}); // What is known by now is worth keeping.
 		// Only this holds videos. Beside it there is the token for the comments on the playlist.
-		const more = [...find(await reply.json(), 'appendContinuationItemsAction')];
+		const more = [...find(answer, 'appendContinuationItemsAction')];
 		if (!more.length) break;
 		const part = readPart(more);
 		for (const id of part.ids) videos.add(id);

@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { read } from '../extension/reader.js';
+import { connect } from './devtools.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const host = path.join(root, 'build/knips-host');
@@ -41,26 +42,7 @@ fs.writeFileSync(path.join(settings, 'config'), `folder = ${profile}\n`);
 const variables = ['title', 'url', 'author', 'published', 'description', 'site', 'image', 'language'];
 fs.writeFileSync(path.join(settings, 'templates/default.md'), `---\n${variables.map((name) => `${name}: {{${name}}}\n`).join('')}---\n{{content}}`);
 const chromium = spawn('chromium', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-const socket = new WebSocket(await new Promise((resolve, reject) => {
-	let log = '';
-	chromium.stderr.on('data', (d) => { log += d; const m = /ws:\/\/\S+/.exec(log); if (m) resolve(m[0]); });
-	setTimeout(() => reject(new Error(log)), 15000).unref();
-}));
-await new Promise((resolve) => { socket.onopen = resolve; });
-const waiting = new Map();
-const listeners = new Set();
-let last = 0;
-socket.onmessage = ({ data }) => {
-	const m = JSON.parse(data);
-	if (!m.id) return listeners.forEach((f) => f(m));
-	const [resolve, reject] = waiting.get(m.id);
-	waiting.delete(m.id);
-	m.error ? reject(new Error(m.error.message)) : resolve(m.result);
-};
-const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-	waiting.set(++last, [resolve, reject]);
-	socket.send(JSON.stringify({ id: last, method, params, sessionId }));
-});
+const { call: send, listeners, socket } = await connect(chromium);
 
 /** Runs in the page. */
 function shakePage(seed) {

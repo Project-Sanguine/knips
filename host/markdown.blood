@@ -63,8 +63,6 @@ const MR_CODE_EDGE: Rx = rx(r"^`|^ .*?[^ ].* $|`$")
 const MR_HTML_NAME: Rx = rx(r"^[A-Za-z][A-Za-z0-9-]*$")
 const MR_HTML_ATTR: Rx = rx(r"^[A-Za-z_:][A-Za-z0-9_.:-]*$")
 const MR_EMPTY_LINK_LINE: Rx = rx(r"^[ \t]*(?<!!)\[]\([^)]+\)[ \t]*\n", "m")
-const MR_EMPTY_LINK: Rx = rx(r"(?<!!)\[]\([^)]+\)")
-const MR_BANG: Rx = rx(r"!(?=!\[|\[!\[)")
 const MR_BLANK_QUOTE: Rx = rx(r"^([ \t]*>[ \t>]*)(?:\n[ \t]*>[ \t>]*)+$", "m")
 
 /// Quick check for the classes that have a rule for any element.
@@ -342,11 +340,11 @@ priv fn md_needs_escape(s: str) -> bool {
     if b.len() == 0 { return false }
     let c = b[0]
     if c == '-' || c == '+' || c == '=' || c == '#' || c == '~' || c == '>' || std.text.is_ascii_digit(c) { return true }
-    for x in b { if x <= '`' && x >= '*' && (x == '\\' || x == '*' || x == '`' || x == '[' || x == ']' || x == '_' || x == '<') { return true } }
+    for x in b { if x <= '`' && x >= '%' && (x == '%' || x == '\\' || x == '*' || x == '`' || x == '[' || x == ']' || x == '_' || x == '<') { return true } }
     false
 }
 
-/// Escapes what Markdown would read as markup. Of tags only what really looks like one.
+/// Escapes what Markdown would read as markup, and %%, between which Obsidian hides everything. Of tags only what really looks like one.
 priv fn md_escape(s: str) -> str {
     let out = md_escape_marks(s)
     if !out.contains("<") { return out }
@@ -379,7 +377,7 @@ priv fn md_escape_marks(s: str) -> str {
     let done = i
     while i < b.len() {
         let x = b[i]
-        if x == '\\' || x == '*' || x == '`' || x == '[' || x == ']' || x == '_' {
+        if x == '\\' || x == '*' || x == '`' || x == '[' || x == ']' || x == '_' || (x == '%' && i > 0 && b[i - 1] == '%') {
             out.push_str(s[done..i])
             out.push_byte('\\')
             done = i
@@ -631,7 +629,7 @@ priv fn md_fence(code: str, least: u64) -> str {
 }
 
 priv fn md_fenced_code(code: str, language: str) -> str {
-    let clean = js_trim(code)
+    let clean = trim_code(code)
     let fence = md_fence(clean, 3)
     let words = tokens(language)
     let name: str = if words.is_empty() { "" } else { words[0].replace("`", "") }
@@ -1299,11 +1297,70 @@ priv fn md_title_end(s: str) -> u64 {
 
 priv fn md_tidy(s: str) -> str {
     let t: str = own(s)
-    if md_has_empty_link(t) { t = MR_EMPTY_LINK.replace_all(MR_EMPTY_LINK_LINE.replace_all(t, ""), "") }
-    if t.contains("!![") || t.contains("![![") { t = MR_BANG.replace_all(t, "! ") }
+    if md_has_empty_link(t) { t = md_outside_code(MR_EMPTY_LINK_LINE.replace_all(t, ""), true) }
+    if t.contains("!![") || t.contains("![![") { t = md_outside_code(t, false) }
     if t.contains("\n\n\n") { t = R_NEWLINES.replace_all(t, "\n\n") }
     if md_has_blank_quotes(t) { t = MR_BLANK_QUOTE.replace_all(t, "$1") }
     t
+}
+
+/// A row of backticks, and where the next row starts on its line that is as long, and one that is one shorter.
+@derive(Copy)
+priv struct Backticks { at: u64, end: u64, same: u64, shorter: u64 }
+
+priv fn md_rows(b: [u8]) -> Vec<Backticks> {
+    let out: Vec<Backticks> = []
+    let next: Map<u64, u64> = Map.new()
+    let i = b.len()
+    while i > 0 {
+        i -= 1
+        if b[i] == '\n' { next = Map.new() }
+        if b[i] != '`' { continue }
+        let end = i + 1
+        while i > 0 && b[i - 1] == '`' { i -= 1 }
+        out.push(Backticks { at: i, end, same: next.get_cloned(end - i) ?? 0, shorter: next.get_cloned(end - i - 1) ?? 0 })
+        next.insert(end - i, i)
+    }
+    out
+}
+
+/// Removes empty links, or puts a blank between "!" and a picture, but not in code within a line. outsideCode in tools/bundle.mjs does the same.
+priv fn md_outside_code(s: str, links: bool) -> str {
+    let b: [u8] = s
+    let rows = md_rows(b)
+    let row = rows.len()
+    let out = std.text.Builder.with_capacity(b.len())
+    let done: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] == '\\' { i += 2; continue }
+        if b[i] == '`' {
+            // The last ones come first in the list.
+            while rows[row - 1].end <= i { row -= 1 }
+            let r = rows[row - 1]
+            // After a backslash the first one does not count.
+            let close = if r.at == i { r.same } else { r.shorter }
+            i = if close > 0 { close + r.end - i } else { r.end }
+            continue
+        }
+        if links && b[i] == '[' && s[i..].starts_with("[](") && (i == 0 || b[i - 1] != '!') {
+            let end = std.bytes.find_byte(b, i + 3, b.len(), ')')
+            if end > i + 3 && end < b.len() {
+                out.push_str(s[done..i])
+                i = end + 1
+                done = i
+                continue
+            }
+        }
+        i += 1
+        if !links && b[i - 1] == '!' && (s[i..].starts_with("![") || s[i..].starts_with("[![")) {
+            out.push_str(s[done..i])
+            out.push_byte(' ')
+            done = i
+        }
+    }
+    out.push_str(s[done..])
+    out.finish()
 }
 
 // The two patterns are slow on long texts and rarely find anything, so these look first.

@@ -3,6 +3,7 @@ import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { browser } from './browser.js';
 import { clipPlaylist } from '../extension/common.js';
+import { readPlaylist } from '../src/playlist.js';
 
 // Each video is one of: new, known, silent (no transcript), broken, late (broken the first time).
 let videos, sent, loaded, saveFails, complete, undoFails, old;
@@ -166,6 +167,17 @@ test('what is done so far is on record only while it runs', async () => {
 	chrome.storage.session.set = (more) => { seen.push(more[id]); return set(more); };
 	await click();
 	chrome.storage.session.set = set;
-	assert.deepEqual(seen, [{ done: 1, total: 2 }, { done: 2, total: 2 }]);
+	assert.deepEqual(seen, [{ done: 0, total: 0 }, { done: 1, total: 2 }, { done: 2, total: 2 }]);
 	assert.deepEqual(chrome.session, {});
+});
+
+test('a list that breaks off keeps the videos known by then', async (t) => {
+	const part = (id) => [{ lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO' } }, { continuationCommand: { token: `after ${id}` } }];
+	const page = `<script>ytcfg.set({"INNERTUBE_CONTEXT":{"client":{}}});</script><script>var ytInitialData = ${JSON.stringify({ contents: { itemSectionRenderer: part('a') } })};</script>`;
+	for (const last of [() => Promise.reject(new TypeError('Failed to fetch')), () => new Response('<html>'), () => new Response('', { status: 503 })]) {
+		const answers = [() => new Response(page), () => Response.json({ appendContinuationItemsAction: part('b') }), last];
+		t.mock.method(globalThis, 'fetch', async () => answers.shift()());
+		const { urls, complete } = await readPlaylist('https://www.youtube.com/playlist?list=PL1');
+		assert.deepEqual([urls, complete, answers.length], [[urlOf('a'), urlOf('b')], false, 0]);
+	}
 });

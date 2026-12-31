@@ -3,6 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { connect } from '../devtools.mjs';
 import { LIMIT, inTime, now, sleep, until } from './common.mjs';
 
 const chromiums = new Set();
@@ -65,28 +66,7 @@ export async function launch({ folder, home, rules, display, program = 'chromium
 		...(folder ? [`--load-extension=${folder}`] : []), ...more, 'about:blank',
 	];
 	const child = spawn(...group.command(program, args, environment), { stdio: ['ignore', 'ignore', 'pipe'] });
-	let log = '';
-	child.stderr.on('data', (data) => { log += data; });
-	const socket = new WebSocket(await until(() => /ws:\/\/\S+/.exec(log)?.[0], `${program}: ${log.slice(-500)}`));
-	await new Promise((r) => { socket.onopen = r; });
-	const waiting = new Map();
-	const listeners = new Set();
-	socket.onmessage = ({ data }) => {
-		const { id, result, error, ...event } = JSON.parse(data);
-		if (!id) return listeners.forEach((f) => f(event));
-		const [resolve, reject] = waiting.get(id);
-		waiting.delete(id);
-		if (error) reject(new Error(error.message));
-		else resolve(result);
-	};
-	let closed = false;
-	socket.onclose = () => { closed = true; for (const [, reject] of waiting.values()) reject(new Error('The browser is gone')); waiting.clear(); };
-	let last = 0;
-	const call = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
-		if (closed) return reject(new Error('The browser is gone'));
-		waiting.set(++last, [resolve, reject]);
-		socket.send(JSON.stringify({ id: last, method, params, sessionId }));
-	});
+	const { call, listeners, log } = await connect(child, LIMIT);
 	const attach = async (targetId) => (await call('Target.attachToTarget', { targetId, flatten: true })).sessionId;
 	const detach = (sessionId) => call('Target.detachFromTarget', { sessionId }).catch(() => {});
 	const targets = async (type) => (await call('Target.getTargets', { filter: [{ type }] })).targetInfos;
@@ -96,7 +76,7 @@ export async function launch({ folder, home, rules, display, program = 'chromium
 		return result.value;
 	};
 	const version = (await call('Browser.getVersion')).product;
-	const it = { child, log: () => log, group, profile, home, call, attach, detach, targets, run, listeners, version, display };
+	const it = { child, log, group, profile, home, call, attach, detach, targets, run, listeners, version, display };
 	chromiums.add(it);
 	await call('Target.setDiscoverTargets', { discover: true });
 

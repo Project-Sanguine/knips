@@ -357,13 +357,7 @@ priv fn Dom.substack_image(d: Dom, note: u32) -> str {
         if !known.is_empty() { return known }
         let image = d.first_of(n, Q_IMG)
         if image == NONE { return "" }
-        let set = own(d.attr(image, A_SRCSET))
-        let best: str = ""
-        let top: f64 = 0.0
-        for c in choices(set, true) {
-            let size = leading_number(set[c.size_from..c.size_to])
-            if c.to > c.from && size > top { top = size; best = own(set[c.from..c.to]) }
-        }
+        let best = widest_choice(d.attr(image, A_SRCSET))
         if !best.is_empty() { return R_SB_CUT.replace_all(R_SB_WIDTH.replace_all(best, ""), "") }
         return own(d.attr(image, A_SRC))
     }

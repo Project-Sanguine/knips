@@ -80,11 +80,11 @@ function fieldsOf(page, url, content) {
 	return fields;
 }
 
-/** Adds what YouTube's own scripts add to an open page, and where Defuddle finds the whole description. Tells whether there are subtitles. */
+/** Adds what YouTube's own scripts add to an open page, and where Defuddle finds the whole description. Tells whether there are subtitles, undefined if the page is not about this video. */
 function addVideoData(video, url) {
 	const youtube = new YoutubeExtractor(video, url);
 	const data = youtube.getValidatedPlayerResponse();
-	if (!data?.videoDetails) return false;
+	if (!data?.videoDetails) return;
 	const { title: name, author, shortDescription: description } = data.videoDetails;
 	const { uploadDate, thumbnail } = data.microformat?.playerMicroformatRenderer ?? {};
 	const script = video.createElement('script');
@@ -94,19 +94,118 @@ function addVideoData(video, url) {
 	return youtube.getCaptionTracks(data).length > 0;
 }
 
+const TOO_MANY = 'YouTube answered with 429.';
+const CHECK = 'YouTube asked for a check for robots.';
+
+/** Whether a video is not for everybody: it has an age limit, is private or for paying members. */
+const isClosed = (state) => Boolean(state?.desktopLegacyAgeGateReason || (state?.status === 'LOGIN_REQUIRED' && state.messages) || state?.errorScreen?.playerLegacyDesktopYpcOfferRenderer);
+/** Whether YouTube wants a login for another reason, and that is a check for robots. */
+const isCheck = (state) => state?.status === 'LOGIN_REQUIRED' && !isClosed(state);
+
+/**
+ * What Defuddle needs from the page of a video, as a page: title, author, description, date and picture. YouTube's own
+ * script asks for the same when someone goes from one video to the next. The real page is a hundred times larger, and
+ * YouTube refuses it after some 200 of them in a row. undefined if something is missing, and { silent, title } for a
+ * video that is not for everybody, as no answer names subtitles for it.
+ */
+async function smallPage(url) {
+	const { lang } = document.documentElement;
+	const videoId = new URL(url).searchParams.get('v');
+	const reply = await fetch('/youtubei/v1/player?prettyPrint=false', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20261222.00.00', hl: lang || 'en' } }, videoId }),
+		signal: AbortSignal.timeout(20_000),
+	});
+	if (reply.status === 429) throw new Error(TOO_MANY);
+	if (!reply.ok) return;
+	const { playabilityStatus, videoDetails, microformat } = await reply.json();
+	if (isCheck(playabilityStatus)) throw new Error(CHECK);
+	// It can also be another video: that is one more way for YouTube to refuse.
+	if (videoDetails && videoDetails.videoId !== videoId) return;
+	if (isClosed(playabilityStatus)) return { silent: true, title: videoDetails?.title || url };
+	if (!videoDetails?.title || !microformat?.playerMicroformatRenderer?.uploadDate) return;
+	const data = JSON.stringify({ videoDetails, microformat }).replaceAll('<', '\\u003c');
+	return `<html lang="${lang}"><script>var ytInitialPlayerResponse = ${data};</script>`;
+}
+
+/**
+ * A fetch for Defuddle that leaves out what does not help. `page` is the text of the real page, if that was loaded.
+ * Afterwards these tell what happened: `blocked` why nothing more was asked, `refused` why an answer did not count,
+ * `subtitles` whether YouTube named some, `silent` whether it showed the video without any,
+ * `failed` whether an answer about them is missing, and `noChapters` whether the one about the chapters is.
+ */
+function sparingFetch(page = '') {
+	const ask = async (address, init) => {
+		const { pathname, searchParams } = new URL(address, location.href);
+		const chapters = pathname.endsWith('/next');
+		const player = pathname.endsWith('/player');
+		// The real page has the chapters too, and Defuddle has looked there.
+		if (chapters && page.includes('var ytInitialData = ')) return Response.error();
+		// Defuddle's last try is in the name of the website, and that answer never names subtitles.
+		if (player && JSON.parse(init.body).context.client.clientName === 'WEB') return Response.error();
+		// The address of the subtitles in the real page: YouTube answers it with nothing. The one from /player works.
+		if (pathname === '/api/timedtext' && /^xp[ev]$/.test(searchParams.get('exp'))) return Response.error();
+		if (ask.blocked) return Response.error();
+		try {
+			const reply = await fetch(address, init);
+			if (reply.status === 429) ask.blocked = TOO_MANY;
+			if (!reply.ok && (player || chapters)) throw new Error(`YouTube answered with ${reply.status}.`);
+			if (chapters) await reply.clone().text(); // The rest of the answer can fail too.
+			if (player) {
+				const { captions, playabilityStatus, videoDetails } = await reply.clone().json();
+				if (videoDetails && videoDetails.videoId !== JSON.parse(init.body).videoId) {
+					ask.refused = 'YouTube answered with another video.';
+					return Response.error();
+				}
+				if (captions?.playerCaptionsTracklistRenderer?.captionTracks?.length) ask.subtitles = true;
+				else if (isCheck(playabilityStatus)) ask.refused = CHECK;
+				else if (playabilityStatus?.status === 'OK') ask.silent = true;
+			}
+			return reply;
+		} catch (error) {
+			// YouTube leads to a page that the browser does not let us read. More questions would only make it last longer.
+			if (error instanceof TypeError) ask.blocked = error.message;
+			if (player) ask.failed = true;
+			if (chapters) ask.noChapters = true;
+			throw error;
+		}
+	};
+	return ask;
+}
+
+/** What clipVideo returns, from this text of a page. undefined if YouTube did not show the video and this is not the `last` try. */
+async function readVideo(text, url, ask, last = false) {
+	const video = new DOMParser().parseFromString(text, 'text/html');
+	const subtitles = addVideoData(video, url);
+	const page = await new Defuddle(video, { url, fetch: ask }).parseAsync();
+	if (ask.blocked) return { error: ask.blocked };
+	if (page.variables?.transcript && subtitles === undefined) return { error: 'YouTube did not send the page of the video.' };
+	if (page.variables?.transcript) return fieldsOf(page, url, createMarkdownContent(page.content, url).trim());
+	if (ask.refused) return { error: ask.refused };
+	if (subtitles || ask.subtitles || (last && ask.failed && !ask.silent)) return { error: 'YouTube did not send the transcript.' };
+	if (last || (ask.silent && !ask.failed)) return { silent: true, title: page.title || url };
+}
+
 /** The same as clip for a video that is not open, or { silent, title } if it has no transcript. */
 export async function clipVideo(url) {
+	let note;
 	try {
+		const small = await smallPage(url);
+		if (small?.silent) return small;
+		if (small) {
+			const ask = sparingFetch();
+			const video = await readVideo(small, url, ask);
+			if (video && !(video.content && ask.noChapters)) return video;
+			note = video; // Better without the chapters than not at all, should the real page fail too.
+		}
 		const reply = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-		if (!reply.ok) return { error: `YouTube answered with ${reply.status}.` };
-		const video = new DOMParser().parseFromString(await reply.text(), 'text/html');
-		const subtitles = addVideoData(video, url);
-		const page = await new Defuddle(video, { url }).parseAsync();
-		if (!page.variables?.transcript && subtitles) return { error: 'YouTube did not send the transcript.' };
-		if (!page.variables?.transcript) return { silent: true, title: page.title || url };
-		return fieldsOf(page, url, createMarkdownContent(page.content, url).trim());
+		if (!reply.ok) return note ?? { error: `YouTube answered with ${reply.status}.` };
+		const text = await reply.text();
+		const full = await readVideo(text, url, sparingFetch(text), true);
+		return full.content ? full : note ?? full;
 	} catch (error) {
-		return { error: String(error) };
+		return note ?? { error: error.message };
 	}
 }
 

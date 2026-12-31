@@ -94,21 +94,6 @@ priv fn with_folder(text: str, line: str) -> str {
     "${std.text.join(out, "\n")}\n"
 }
 
-/// A web page could bring commands for Templater along. Those of the user's own template stay.
-fn Fields.break_commands(mut f: Fields) {
-    f.title = f.title.replace("<%", "<\\%")
-    f.url = f.url.replace("<%", "<\\%")
-    // These signs are left out of names later, which must not make a command of what is around them.
-    for sign in ["[", "]", "|", "#", "^"] { f.author = f.author.replace(sign, "") }
-    f.author = f.author.replace("<%", "<\\%")
-    f.published = f.published.replace("<%", "<\\%")
-    f.description = f.description.replace("<%", "<\\%")
-    f.site = f.site.replace("<%", "<\\%")
-    f.image = f.image.replace("<%", "<\\%")
-    f.language = f.language.replace("<%", "<\\%")
-    f.content = f.content.replace("<%", "<\\%")
-}
-
 /// Whether a plugin of this vault runs commands like <% … %> in every new note. In other vaults
 /// the text stays as it is. A link can lead into a vault or out of it, so both ways count.
 fn runs_commands(folder: str) -> bool needs { std.sys.Fs } { vault_runs(folder) || vault_runs(std.sys.Fs.resolve(folder) ?? "") }

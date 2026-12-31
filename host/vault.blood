@@ -68,11 +68,13 @@ priv fn names_page(head: str, key: str, names: Vec<str>) -> bool {
         if line.starts_with("---") { return false }
         let at = line.find("http") catch { NotFound => continue }
         let before = js_trim(line[0..at])
-        if before.ends_with("\"") || before.ends_with("'") { before = js_trim(before[0..before.len() - 1]) }
+        let mark: str = if before.ends_with("\"") { "\"" } else if before.ends_with("'") { "'" } else { "" }
+        before = js_trim(before[0..before.len() - mark.len()])
         // The address has to be all there is: a description can start or end with one.
         if !before.ends_with(":") || !names.contains(js_trim(before[0..before.len() - 1])) { continue }
         let value: view str = js_trim(line[at..])
-        while value.ends_with("\"") || value.ends_with("'") { value = value[0..value.len() - 1] }
+        // Any other mark at the end belongs to the address.
+        if value.ends_with(mark) { value = value[0..value.len() - mark.len()] }
         if !value.contains(" ") && page_key(value) == key { return true }
     }
     false

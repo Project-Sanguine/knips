@@ -1,6 +1,7 @@
 // Notes that the browser itself writes into a folder the user picked, without Obsidian and without the host program.
 // Only browsers based on Chromium can do that.
-import { safeFolder } from './obsidian.js';
+import { pageKey } from './links.js';
+import { safeFolder, toNote } from './obsidian.js';
 
 const WRITE = { mode: 'readwrite' };
 
@@ -56,13 +57,15 @@ export function safeName(title) {
 
 /**
  * Writes notes into this folder and never touches a file of others.
- * write(title, text, into) gives the path in the folder. undo(path) deletes such a note and gives { why it is still
+ * write(title, text, into) gives the path in the folder. list() gives the notes that are there. undo(path) deletes such a note and gives { why it is still
  * there } or { missing: true }. Both throw what the browser says.
  */
 export function writer(root) {
 	const written = new Map();
 	/** The folders made here, as paths. */
 	const made = new Set();
+	/** What list() gave. */
+	const lists = new Set();
 	let last = Promise.resolve();
 
 	async function create(title, text, into) {
@@ -103,11 +106,27 @@ export function writer(root) {
 
 	return {
 		root,
-		/** One after the other, so that two notes never get the same name. */
-		write(title, text, into = []) {
+		/** One after the other, so that two notes never get the same name. `url` is the page in the lists. */
+		write(title, text, into = [], url = addressIn(text)) {
 			const mine = last.then(() => create(title, text, into));
-			last = mine.catch(() => {});
+			const end = mine.catch(() => {});
+			last = end;
+			if (url) {
+				const key = pageKey(url);
+				for (const list of lists) {
+					if (list.has(key)) continue;
+					list.set(key, end);
+					end.then((path) => { if (path) list.set(key, path); else list.delete(key); });
+				}
+			}
 			return mine;
+		},
+		/** The notes there as { key of the page: path, or a promise of it }. It learns of each note written here from now on. */
+		async list(stopped) {
+			const list = new Map();
+			lists.add(list);
+			for (const [key, path] of await notesIn(root, stopped)) if (!list.has(key)) list.set(key, path);
+			return list;
 		},
 		async undo(path) {
 			const names = path.split('/');
@@ -123,6 +142,7 @@ export function writer(root) {
 				if (error.name !== 'NotFoundError') throw error;
 				return { missing: true };
 			}
+			for (const list of lists) for (const [key, note] of list) if (note === path) list.delete(key);
 			// With their last note the folders go too, if they are from here. While there is something in one, this fails.
 			for (let i = names.length; i > 0 && made.has(names.slice(0, i).join('/')); i--) {
 				if (!await folders[i - 1].removeEntry(names[i - 1]).then(() => true, () => false)) break;
@@ -132,10 +152,51 @@ export function writer(root) {
 	};
 }
 
+/** The address of the page in the properties of a note, if there is one. */
+function addressIn(text) {
+	const url = /^---\r?\n(?:(?!---).*\r?\n)*?(?:source|url): *(["']?)(https?:\/\/[^\s"]+?)\1[ \t]*\r?\n/.exec(text.slice(0, 4096))?.[2];
+	return url && URL.canParse(url) ? url : undefined;
+}
+
+/** The notes in this folder and below, as { key of the page: path }. Ends early if `stopped` says so. */
+async function notesIn(root, stopped = () => false) {
+	const files = [];
+	async function look(folder, path) {
+		for await (const [name, handle] of folder.entries()) {
+			if (stopped()) return;
+			if (name.startsWith('.')) continue;
+			// What cannot be read is skipped: at worst there is a second copy.
+			if (handle.kind === 'directory') await look(handle, `${path}${name}/`).catch(() => {});
+			else if (name.endsWith('.md')) files.push([path + name, handle]);
+		}
+	}
+	await look(root, '');
+	const found = new Map();
+	async function read() {
+		while (files.length && !stopped()) {
+			const [path, handle] = files.pop();
+			const head = await handle.getFile().then((file) => file.slice(0, 4096).text()).catch(() => '');
+			const url = addressIn(head);
+			if (url) found.set(pageKey(url), path);
+		}
+	}
+	// One after the other takes three times as long.
+	await Promise.all(Array.from({ length: 32 }, read));
+	return found;
+}
+
+/** Saves with write() unless `list` has a note of this page by now: { known: its path } or what write() gives. */
+export async function unlessKnown(list, url, write) {
+	// Without a note there is no wait before write(), or two could get through here at once.
+	const there = list.get(pageKey(url));
+	const known = there && await there;
+	return known ? { known } : write();
+}
+
 /** An error that the options page helps with. */
 const setUp = (message) => Object.assign(new Error(message), { setup: true });
 
-/** The one for the folder of the options. It has to stay: it knows what can be undone. */
+/** The one for the folder of the options. */
 let current;
 
 /** The writer for the folder of the options, or nothing if Obsidian saves the notes. */
@@ -158,19 +219,39 @@ export async function ready() {
 	return place?.root;
 }
 
-/** Saves a note { title, text, folder: path below this one or nothing } there and returns { message: file name, path: in the folder }. */
-export async function saveIn({ root, write }, { title, text, folder = '' }) {
+/** Saves a note { title, text, folder: path below this one or nothing } there and returns { message: file name, path: in the folder, place }. */
+export async function saveIn(place, { title, text, folder = '' }) {
+	const { root, write } = place;
 	try {
 		const path = await write(title, text, safeFolder(folder).split('/').filter(Boolean).map(safeName));
-		return { message: path, path };
+		return { message: path, path, place };
 	} catch (error) {
 		if (error.name === 'NotFoundError') throw gone(root);
 		throw new Error(`Could not save in the folder “${root.name}”: ${error.message}`);
 	}
 }
 
-/** Deletes a note that this script saved a moment ago: { ok, message }, as the host answers. */
-export async function takeBack(path) {
-	const { why, missing } = await current.undo(path);
+/** Where the videos of a playlist go if the browser saves the notes: find(url) and video(fields, into) as in import.js. Nothing if it does not. */
+export async function shelf() {
+	const place = await chosen();
+	if (!place) return undefined;
+	if (!await exists(place.root)) throw gone(place.root);
+	// The browser stops this script after 30 seconds without a call like this one, and a large vault can take longer.
+	const awake = setInterval(() => { chrome.storage.local.get('direct'); }, 15_000);
+	const notes = await place.list().finally(() => clearInterval(awake));
+	return {
+		place,
+		find: async (url) => notes.get(pageKey(url)),
+		// A name can have a slash, which here is no folder.
+		video: async (fields, into) => {
+			const note = { ...await toNote(fields), folder: into.map(safeName).join('/') };
+			return unlessKnown(notes, fields.url, () => saveIn(place, note));
+		},
+	};
+}
+
+/** Deletes a note that this script saved in this place a moment ago: { ok, message }, as the host answers. */
+export async function takeBack(path, place) {
+	const { why, missing } = await place.undo(path);
 	return { ok: !why && !missing, message: missing ? `The note is no longer there: ${path}` : why ?? path };
 }

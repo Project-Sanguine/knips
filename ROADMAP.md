@@ -16,7 +16,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 | Notes on disks without hard links | done, tested with a simulated disk | | |
 | Privacy: ask other servers only on the sites that need it | done | | |
 | Playlists: rate limits, interrupted runs, undo in parts | done with a made-up YouTube | | |
-| Playlist test with the real YouTube | done with version 1.8.0: 16 of 16 videos in 6.5 s on 2026-12-29 | | |
+| Playlist test with the real YouTube | done with version 1.8.0: 16 of 16 videos in 6.5 s on 2026-12-29. The version for the stores: 607 of 686 videos in 207 s on 2026-12-31, then YouTube blocked | | |
 | The same with 1.9.0 and 158 videos | done on 2026-12-29: 149 notes in 85 s, undo worked. Asked again on 2026-12-30: the 6 "without transcript" have none, and the 3 that were not loaded came at once, so knips now tries such videos a second time | | |
 | Licences of everything in the packages | done | | |
 | Tests and packages on GitHub | done: tests and packages ran on 2026-12-29 in 5 minutes; a release was never made | public repository | 1 h |
@@ -47,7 +47,7 @@ Rules for all of it: everything stays on the computer, no account, no server, no
 
 ## Later, only if wanted
 
-- For the store version: playlists, recognise pages already saved after a click.
+- For the store version: recognise pages already saved after a click.
 - Go on with an interrupted import after a restart. Today a second run skips what is already there.
 - A command line for stored HTML files. The host program already does the work, only reading files is missing.
 
@@ -58,7 +58,7 @@ Own AI models or chat, cloud sync, accounts, an own knowledge base or editor, a 
 ## Decisions
 
 - **Install with one click, like Obsidian Web Clipper**. The store version hands notes to Obsidian through its `obsidian://` address, as the Web Clipper does. Nobody has to install a program.
-- **One extension.** The store packages have the same code and only lack the permission for the host program. With the program, on Linux, there is more: "already saved", playlists, templates, and undo for every note.
+- **One extension.** The store packages have the same code and only lack the permission for the host program. With the program, on Linux, there is more: "already saved", templates, and undo for every note.
 - **Blood stays at version 0.0.28** and is pinned. Updates happen on purpose, with the comparison in `tools/compare.mjs`.
 - **WebAssembly** reads the pages in the store version, because it was measured to be clearly faster with the same result, see [docs/DESIGN.md](docs/DESIGN.md). With the program for Linux it is not used.
 - **Free and open source under MIT**.

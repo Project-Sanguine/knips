@@ -8,7 +8,7 @@ import path from 'node:path';
 import { alone, handOver, safeFolder, toNote } from '../extension/obsidian.js';
 import { clip, extract } from '../extension/common.js';
 
-const FIELDS = { title: 'A "b": c\n---\nd', url: 'https://a.test/x?a=1', author: 'Ada [L], , Bob', published: '2026-03-01', description: 'One\u0085 two \\ ü', content: 'Text\n\n```dataviewjs\nx\n```\n~~~ dataviewjs\ny\n~~~\n`$= a` `x` $=5$\n```\n$= b\n```\n<td><code>$= c</code>' };
+const FIELDS = { title: 'A "b": c\n---\nd', url: 'https://a.test/x?a=1', author: 'Ada [L], , Bob', published: '2026-03-01', description: 'One\u0085 two \\ ü', content: 'Text\n\n```dataviewjs\nx\n```\n~~~ dataviewjs\ny\n~~~\n`$= a` `x` $=5$\n```\n$= b\n```\n<td><code>$= c</code><code>&#10; $= d</code>' };
 
 test('the note is the same as from the host with its default template', async () => {
 	store('linux');
@@ -16,7 +16,7 @@ test('the note is the same as from the host with its default template', async ()
 	try {
 		fs.mkdirSync(path.join(home, '.config/knips'), { recursive: true });
 		fs.writeFileSync(path.join(home, '.config/knips/config'), 'folder = ~/.config\n');
-		for (const fields of [FIELDS, { ...FIELDS, title: 'x', author: '', published: 'Episode 3', description: '' }]) {
+		for (const fields of [FIELDS, { ...FIELDS, title: 'x', author: '', published: 'Episode 3', description: '' }, { ...FIELDS, title: '$= a', author: 'A `[$= b`, $= c', published: '`$= d`', description: 'e `$= f`' }]) {
 			const json = Buffer.from(JSON.stringify({ v: 1, fields, save: false }));
 			const size = Buffer.alloc(4);
 			size.writeUInt32LE(json.length);

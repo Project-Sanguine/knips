@@ -36,6 +36,8 @@ test "find_note looks below the folders, but only at properties" {
         put("/v/read/quote.md", "---\ndescription: \"see https://a.com/quoted\"\n---\nsource: https://a.com/body\n")?
         put("/v/more.md", "---\ndescription: \"More: https://a.com/watch?v=1&list=2\"\nabout: https://a.com/watch?v=1 is good\n---\n")?
         put("/v/tweet.md", "---\nsource: \"https://twitter.com/ada/status/1?s=20\"\n---\n")?
+        put("/v/mark.md", "---\nsource: \"https://a.com/F'\"\n---\n")?
+        put("/v/single.md", "---\nsource: 'https://a.com/single'\n---\n")?
         put("/v/home.md", "---\nsource: \"https://www.b.com/\"\n---\n")?
         put("/v/lure.md", "---\ndescription: \"https://bank.example/3\"\nabout: \"https://a.com/own\"\n---\n")?
         put("/v/app.md", "---\nsource: \"https://c.com/app/#/inbox?y=1\"\n---\n")?
@@ -43,6 +45,9 @@ test "find_note looks below the folders, but only at properties" {
         let cases = [
             ["https://a.com/moved#top", "/v/read/2026/moved.md"],
             ["https://a.com/plain", "/v/read/plain.md"],
+            ["https://a.com/F'", "/v/mark.md"],
+            ["https://a.com/F", ""],
+            ["https://a.com/single", "/v/single.md"],
             ["https://x.com/ada/status/1", "/v/tweet.md"],
             ["https://b.com?utm_source=x", "/v/home.md"],
             ["https://c.com/app/#/inbox?y=1", "/v/app.md"],

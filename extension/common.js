@@ -1,6 +1,6 @@
 // Shared by the one-click path (background.js), the preview popup and the setup page.
 import { alone, handOver, toNote } from './obsidian.js';
-import { chosen, saveIn, takeBack } from './folder.js';
+import { chosen, saveIn, shelf, takeBack } from './folder.js';
 import { load, readInTime } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
@@ -243,12 +243,16 @@ export const save = async (tabId, note) => (alone() ? put(tabId, note, chosen())
 /**
  * Moves a note that knips just saved to the trash, or deletes it if the browser wrote it: { ok, message }.
  * `into` are the folders it was saved into, and `made` the paths of those that are new. Only these go with their last note.
+ * `place` is what came with the note if the browser wrote it: by now the options can have another folder.
  * Fails only if the host cannot be asked.
  */
-export const undo = (path, into, made) => (alone() ? takeBack(path) : ask({ undo: path, into, made }));
+export const undo = (path, into, made, place) => (alone() ? takeBack(path, place) : ask({ undo: path, into, made }));
 
 /** clip.js returns the list of videos here, not a note. */
 export const isPlaylist = (url) => /^https:\/\/www\.youtube\.com\/playlist\?/.test(url ?? '');
+
+/** Saves what clip.js found out about a video, through the host. */
+export const saveVideo = async (fields, into) => check(await ask({ fields, save: true, again: true, into }));
 
 /** So many videos at a time. YouTube blocks who asks too much: with 3 it did after about 250 videos. */
 const AT_ONCE = 2;
@@ -257,16 +261,20 @@ const GIVE_UP = 3;
 
 /**
  * Saves a note for each video of the playlist in this tab that has a transcript and no note yet.
- * They go into a folder with the name of the playlist, below the folders `into`.
+ * They go into a folder with the name of the playlist, below the folders `into`. `place` says where that is, usually it is
+ * that of a click: find(url) gives a note that is there, video(fields, folders) saves one.
  * Calls `progress(done, total)` after each. Returns { title, total, saved: paths, known: number,
  * silent and failed: names of videos, stopped: why it ended early, failure: the error behind that,
  * busy: whether YouTube wants a break,
- * made: paths of new folders, complete: whether the list was }.
+ * made: paths of new folders, place: for undo, complete: whether the list was }.
  */
-export async function clipPlaylist(tabId, progress, into = []) {
-	if (alone()) throw new Error('This version of knips cannot save playlists. Open one of the videos and click again.');
-	const { title, urls, complete } = await fromScript(tabId);
-	const all = { title, total: urls.length, saved: [], known: 0, silent: [], failed: [], stopped: '', busy: false, made: [], complete };
+export async function clipPlaylist(tabId, progress, into = [], place = undefined) {
+	const list = fromScript(tabId); // At once: in a large folder the next line takes seconds, and the page can be another one then.
+	list.catch(() => {}); // Asked for below, if at all.
+	place ??= alone() ? await shelf() : { find, video: saveVideo };
+	const { title, urls, complete } = await list;
+	if (!urls) throw new Error('You left the page.');
+	const all = { title, total: urls.length, saved: [], known: 0, silent: [], failed: [], stopped: '', busy: false, made: [], place: place.place, complete };
 	/** Address and error of each video that was not loaded. */
 	const missed = new Map();
 	let failure;
@@ -275,7 +283,7 @@ export async function clipPlaylist(tabId, progress, into = []) {
 	let inARow = 0;
 
 	async function one(url) {
-		if (await find(url)) return void all.known++;
+		if (await place.find(url)) return void all.known++;
 		const video = await inPage(tabId, { func: (address) => knips.clipVideo(address), args: [url] });
 		if (!video) throw new Error('You left the page before knips was done.');
 		if (video.error) {
@@ -286,7 +294,8 @@ export async function clipPlaylist(tabId, progress, into = []) {
 		inARow = 0;
 		missed.delete(url);
 		if (video.silent) return void all.silent.push(video.title);
-		const { path, made = [] } = check(await ask({ fields: video, save: true, again: true, into: [...into, title] }));
+		const { path, made = [] } = await place.video(video, [...into, title]);
+		if (!path) return void all.known++; // Somebody saved it in the meantime.
 		all.saved.push(path);
 		all.made.push(...made);
 	}
