@@ -1,5 +1,6 @@
 // The settings page of the version from the stores. With the host program its settings file has them.
 import { able, allow, allowed, exists, keep, kept, pick } from './folder.js';
+import { previews } from './common.js';
 import { EXAMPLE, names, noteForm, problem } from './note.js';
 import { NAME, TEMPLATE, fillIn, oneForm, safeFolder, settings } from './obsidian.js';
 
@@ -180,7 +181,7 @@ if (able() || await isDirect()) {
 	else form.querySelector('h2').after(at('obsidian-hint')); // It is true here too, but nobody sees the choice.
 	if (first) {
 		await chrome.storage.local.set({ direct: false }); // Nothing to choose, so a click must not ask again.
-		at('summary').textContent = 'Click the red drop, and Obsidian saves the page as a note.';
+		at('summary').textContent = 'Obsidian saves your notes.';
 		at('start').hidden = false;
 	}
 }
@@ -188,7 +189,10 @@ if (able() || await isDirect()) {
 // ---------------------------------------------------------------------------------------------
 // The tools. The preview is also in the menu of the icon, and saved at once there too.
 
-const showPreview = async () => { at('preview').checked = Boolean((await chrome.storage.local.get('preview')).preview); };
+async function showPreview() {
+	at('preview').checked = await previews();
+	at('window').hidden = !at('preview').checked;
+}
 await showPreview();
 chrome.storage.onChanged.addListener(({ preview }) => { if (preview) showPreview(); });
 at('preview').addEventListener('change', () => chrome.storage.local.set({ preview: at('preview').checked }));

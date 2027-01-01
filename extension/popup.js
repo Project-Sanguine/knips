@@ -1,7 +1,7 @@
-// The preview: shows the note before saving, then opens it in Obsidian. It can also copy or download the note.
+// The preview: shows the note before saving and says where it went. It can also copy or download the note.
 import { alone, download, handOver, settings } from './obsidian.js';
 import { ready, safeName } from './folder.js';
-import { DRAFT, explain, extract, isPlaylist, needsSetup, offerUndo, save, way } from './common.js';
+import { DRAFT, explain, extract, isPlaylist, needsSetup, offerUndo, save, unanswered, way } from './common.js';
 
 const name = document.getElementById('name');
 const text = document.getElementById('text');
@@ -46,9 +46,18 @@ async function act(work, failed = 'Not saved: ') {
 }
 
 /** The window goes a moment later. Until then nothing may start again, so this never ends. */
-function leave() {
-	window.close();
+function leave(after = 0) {
+	setTimeout(() => window.close(), after);
 	return new Promise(() => {});
+}
+
+/** Only says which note is in which folder. With the preview nobody has to look at the icon next time. */
+function showSaved(file, place, preview) {
+	document.getElementById('note').hidden = document.getElementById('do').hidden = true;
+	say(`Saved ${file} in “${place}”`, 'celebrate');
+	status.className = 'done';
+	document.getElementById('first').hidden = false;
+	document.getElementById('next').hidden = preview;
 }
 
 /** Whoever does not let the browser open Obsidian finds the own changes here again. A note too long for that is only handed over. */
@@ -70,9 +79,13 @@ const store = () => act(async () => {
 	const { path, made, error } = direct ? await chrome.runtime.sendMessage({ write: { tabId: tab.id, note } }) : await save(tab.id, note);
 	if (error) throw error;
 	if (path && !direct) await offerUndo({ paths: [path], into: note.into, made });
-	say(!path ? 'Sent to Obsidian.' : direct ? `Saved in the folder “${direct.name}”.` : 'Saved.', 'celebrate');
+	if (direct) {
+		showSaved(path.split('/').pop(), direct.name, true);
+		await leave(3000);
+	}
+	say(path ? 'Saved.' : 'Sent to Obsidian.', 'celebrate');
 	// The browser does not tell where the folder of the options is, so Obsidian could not find the note.
-	if (path && !direct) await chrome.tabs.update(tab.id, { url: `obsidian://open?path=${encodeURIComponent(path)}` });
+	if (path) await chrome.tabs.update(tab.id, { url: `obsidian://open?path=${encodeURIComponent(path)}` });
 	await leave();
 });
 
@@ -134,13 +147,10 @@ const first = new URLSearchParams(location.search);
 
 try {
 	if (first.has('saved')) {
-		document.getElementById('note').hidden = document.getElementById('do').hidden = true;
-		say(`Saved ${first.get('saved')} in “${first.get('folder')}”`, 'celebrate');
-		status.className = 'done';
-		document.getElementById('first').hidden = false;
-	} else if (isPlaylist(tab.url)) {
-		// Many notes, so there is nothing to preview. The icon shows how far it is.
-		await chrome.runtime.sendMessage({ playlist: tab });
+		showSaved(first.get('saved'), first.get('folder'), false);
+	} else if (isPlaylist(tab.url) || await unanswered()) {
+		// Many notes, where the icon shows how far it is, or nobody has said yet where the notes go.
+		await chrome.runtime.sendMessage({ clicked: tab });
 		window.close();
 	} else await preview();
 } catch (error) {

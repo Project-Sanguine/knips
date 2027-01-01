@@ -1,6 +1,6 @@
 import { alone, copy, download } from './obsidian.js';
 import { chosen, safeName, undoer } from './folder.js';
-import { DRAFT, IMPORT_TABS, UNDO, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, offerUndo, save, undo, watch, way } from './common.js';
+import { DRAFT, IMPORT_TABS, UNDO, chromium, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, offerUndo, previews, save, unanswered, undo, watch, way } from './common.js';
 
 const RED = '#c00000';
 const INK = '#0e0e0e';
@@ -103,7 +103,7 @@ function showKnown(tab, name) {
 	offer(tab, { again: true }, `Already saved: ${name}`);
 }
 
-/** Opens the small window once, after the first note: a badge alone does not tell a new user where the note is. */
+/** Opens the small window once, after the first note without a preview: a badge alone does not tell a new user where the note is. */
 async function showFirst(tab, { message, path, place }) {
 	if ((await chrome.storage.local.get('seen')).seen) return;
 	await chrome.storage.local.set({ seen: true });
@@ -135,9 +135,6 @@ const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 
 /** The first few names and how many there are. */
 const some = (names) => `${names.length}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ' …' : ''}`;
-
-/** Whether the browser may be able to write into a folder. The version for Firefox has not asked for the access that comes with it. */
-const chromium = () => Boolean(chrome.runtime.getManifest().optional_host_permissions?.length);
 
 async function storePlaylist(tab) {
 	if (alone() && !await chosen()) {
@@ -207,13 +204,6 @@ async function click(tab) {
 	});
 }
 
-/** Whether nobody has said yet who writes the notes. Whoever saved the options has seen the question. */
-async function unanswered() {
-	if (!alone() || !chromium()) return false;
-	const { direct, vault } = await chrome.storage.local.get(['direct', 'vault']);
-	return direct === undefined && vault === undefined;
-}
-
 /** Brings the options to the front, with `?first` the page from after the installation. Two of them would be in each other's way, see options.js. */
 async function showOptions(tab, search = '') {
 	led = Date.now();
@@ -258,13 +248,15 @@ async function comeBack({ id, index, windowId }, search) {
 }
 
 chrome.action.onClicked.addListener(click);
-// A playlist has no preview, so the popup hands it over.
-chrome.runtime.onMessage.addListener(({ playlist, write, reopen }, { url, tab }, answer) => {
-	if (playlist && url === chrome.runtime.getURL('popup.html')) click(playlist);
+// Without a note to preview the popup hands the click over.
+chrome.runtime.onMessage.addListener(({ clicked, write, reopen }, { url, tab }, answer) => {
+	if (clicked && url === chrome.runtime.getURL('popup.html')) click(clicked);
 	if (write && url === chrome.runtime.getURL('popup.html')) {
 		const { tabId, note } = write;
 		save(tabId, note).then(async ({ place, ...saved }) => {
-			show(tabId, '', chrome.runtime.getManifest().action.default_title);
+			const what = `${saved.path.split('/').pop()}${place ? `, in the folder “${place.root.name}”` : ''}`;
+			show(tabId, 'OK', `Saved: ${what}\n${HOW}`);
+			offer({ id: tabId, url: note.url }, {}, `Last saved: ${what}\n${HOW}`);
 			if (place) await offerUndo({ paths: [saved.path], place });
 			answer(saved);
 		}, (error) => {
@@ -278,13 +270,13 @@ chrome.runtime.onMessage.addListener(({ playlist, write, reopen }, { url, tab },
 });
 showInterrupted();
 
-// Preview mode, switched by right-clicking the icon: with a popup set, a click opens it
+// The preview, switched in the menu of the icon and in the settings: with a popup set, a click opens it
 // instead of firing onClicked.
 const MENU = 'preview';
 const IMPORT = 'import';
 
 async function applyMode() {
-	const { preview = false } = await chrome.storage.local.get('preview');
+	const preview = await previews();
 	await chrome.action.setPopup({ popup: preview ? 'popup.html' : '' });
 	// Right after the installation there is no menu yet.
 	await chrome.contextMenus.update(MENU, { checked: preview }).catch(() => {});

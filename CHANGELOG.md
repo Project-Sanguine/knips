@@ -5,6 +5,13 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 
 ## [Unreleased]
 
+## [1.9.4] - 2027-01-01
+
+### Changed
+- A click now opens the preview, and **Save** saves the note. To save with one click as before, untick "Preview before saving" in
+  the menu of the icon or in the settings. Whoever had switched the preview on or off keeps that.
+- After saving in a folder the preview says which note is in which folder, and closes after three seconds.
+
 ## [1.9.3] - 2027-01-01
 
 ### Changed

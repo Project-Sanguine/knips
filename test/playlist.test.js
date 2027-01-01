@@ -125,7 +125,7 @@ test('only a block by YouTube counts as one', async () => {
 
 test('the popup hands a playlist over', async () => {
 	videos = ['new'];
-	const message = { playlist: { id, url: 'https://www.youtube.com/playlist?list=PL1' } };
+	const message = { clicked: { id, url: 'https://www.youtube.com/playlist?list=PL1' } };
 	await chrome.runtime.onMessage.fire(message, { url: 'https://a.com/' });
 	await chrome.runtime.onMessage.fire(message, { url: chrome.runtime.getURL('popup.html') });
 	await new Promise(setImmediate);

@@ -71,7 +71,7 @@ export async function start(folder, rules = 'MAP * ~NOTFOUND', { window = false,
 	({ call, listeners } = await connect(chromium));
 	await attach();
 	// The window after the first note would be in the way of the tests. Its own test takes this back.
-	await run('chrome.storage.local.set({ seen: true })');
+	await run('chrome.storage.local.set({ seen: true, preview: false })');
 	const host = { name: 'knips', description: 'knips', type: 'stdio', path: `${root}/build/knips-host`, allowed_origins: [`chrome-extension://${extension}/`] };
 	fs.writeFileSync(`${dir}/profile/NativeMessagingHosts/knips.json`, JSON.stringify(host));
 }

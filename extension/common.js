@@ -39,6 +39,19 @@ export const IMPORT_TABS = 'import';
 /** And where it keeps the last note that the preview handed to Obsidian, as somebody changed it. */
 export const DRAFT = 'draft';
 
+/** Whether the browser may be able to write into a folder. The version for Firefox has not asked for the access that comes with it. */
+export const chromium = () => Boolean(chrome.runtime.getManifest().optional_host_permissions?.length);
+
+/** Whether nobody has said yet who writes the notes. Whoever saved the options has seen the question. */
+export async function unanswered() {
+	if (!alone() || !chromium()) return false;
+	const { direct, vault } = await chrome.storage.local.get(['direct', 'vault']);
+	return direct === undefined && vault === undefined;
+}
+
+/** Whether a click first shows the note. It does until somebody turns that off. */
+export const previews = async () => (await chrome.storage.local.get({ preview: true })).preview;
+
 /** And the last save, for the menu of the icon: { paths, into, made } as `undo` below takes them. */
 export const UNDO = 'undo';
 

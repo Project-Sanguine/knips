@@ -1,6 +1,6 @@
 # Privacy policy of knips
 
-As of 2027-01-01, for knips 1.9.3.
+As of 2027-01-01, for knips 1.9.4.
 
 knips saves web pages that you choose as notes on your own computer. The project runs no server,
 collects no data and has no analytics, ads or accounts. Its developers receive nothing from your use of knips.

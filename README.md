@@ -6,7 +6,7 @@
 <p align="center"><strong>Web Clipper for Obsidian</strong></p>
 
 Clip a page, a selection or a YouTube transcript straight into your Obsidian vault.
-Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Look for **OK** or **→** on the icon.
+Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. A window shows the note: **Save** keeps it. You can [turn the window off](#preview) and save with one click.
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
@@ -16,7 +16,7 @@ Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Lo
   <a href="CONTRIBUTING.md">Build from source</a>
 </p>
 
-![A click saves “Repotting a fern” as a Markdown note. The badge turns to OK and the file appears in the vault.](docs/images/demo.webp)
+![With the preview off, a click saves “Repotting a fern” as a Markdown note. The badge turns to OK and the file appears in the vault.](docs/images/demo.webp)
 
 *Linux host demo. The browser and cursor are illustrated. The timing, badge and saved note come from a real run.*
 
@@ -27,7 +27,7 @@ If you want to highlight text or use Safari, the Obsidian Web Clipper is the bet
 
 ## What knips saves
 
-- Articles, with their text, headings, links and code. Turn on [preview](#preview) to edit the note first.
+- Articles, with their text, headings, links and code. The [preview](#preview) lets you edit the note first.
 - Selected text, without the rest of the page.
 - The transcript of a YouTube video, when one is available. A [playlist](#playlists-on-youtube) becomes one note per video.
 - The pages of [an exported bookmarks file](#save-many-links) or a pasted list of links. You can keep the folder structure.
@@ -59,7 +59,7 @@ We tested knips and Obsidian Web Clipper 1.8.6 on December 31, 2026, shortly bef
 Each number is the median of 30 runs after five warm-ups in Chromium 159 on one Linux machine (Intel i7-7700, 32 GB RAM, btrfs).
 Pages were served locally. Scripts on saved websites were disabled.
 
-We timed each run from the shortcut or button command until the file appeared. Obsidian was already running with an empty vault.
+We timed each run from the shortcut or button command until the file appeared. knips saved with one click, without the [preview](#preview). Obsidian was already running with an empty vault.
 For Web Clipper we automated the second click as soon as its window was ready. The table excludes human reaction time and does not measure Quick Clip.
 The two Obsidian columns use the same destination. Saving in a folder and the Linux host write the file themselves and skip the handoff to Obsidian.
 The fair comparison for them is Web Clipper saving to a file: 605 ms on the blog post, 681 ms on the news article and 2,282 ms on Wikipedia.
@@ -133,9 +133,10 @@ unpacked folder, download and unpack the release again for that. Your notes and 
 With the extension alone, **→** means knips sent the note to Obsidian. The browser does not tell knips whether Obsidian
 opened. If you cancelled its question, there is no note: click again and allow it. The preview keeps your changes for that.
 A red **!** means something went wrong.
-If it [saves in a folder](#save-in-a-folder), it uses the badges below. After the first note a small window once says where the note is.
+If it [saves in a folder](#save-in-a-folder), it uses the badges below.
 
-Click the red drop or press `Alt+Shift+K`. The badge on the icon tells what happened, and pointing at the
+Click the red drop or press `Alt+Shift+K`. The [preview](#preview) opens, and **Save** saves the note. If you turned the preview
+off, the click saves at once: the badge on the icon tells what happened, and pointing at the
 icon tells more.
 
 | Badge | Meaning | Clicking again while it shows (5 seconds) |
@@ -168,10 +169,12 @@ save selected text.
 
 ### Preview
 
-Right-click the icon and tick **Preview before saving**, or tick it in the settings. A click then first shows the name and the
-text of the note, and you can change both. **Save** (or `Ctrl+Enter`) saves the note and opens it in Obsidian, unless knips
-[saves in a folder](#save-in-a-folder). The first time, the browser asks whether it may open Obsidian. Click outside the
-window and it closes without saving.
+A click first shows the name and the text of the note, and you can change both. **Save** (or `Ctrl+Enter`) saves the note and opens
+it in Obsidian. If knips [saves in a folder](#save-in-a-folder), the window says where the note is and closes after three seconds.
+The first time, the browser asks whether it may open Obsidian. Click outside the window and it closes without saving.
+
+To save with one click and without this window, right-click the icon and untick **Preview before saving**, or untick it in the
+settings.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.png">
@@ -247,7 +250,7 @@ type, and a button restores the default template. [docs/SETTINGS.md](docs/SETTIN
 In Chrome and Edge the settings also let you choose how knips saves notes:
 
 - **In a folder**: knips writes the note into a folder you choose. Obsidian can stay closed.
-- **In Obsidian**: Obsidian opens and saves the note. knips needs no access to a folder. Each click creates a new note in Obsidian, and knips cannot undo that.
+- **In Obsidian**: Obsidian opens and saves the note. knips needs no access to a folder. Each save creates a new note in Obsidian, and knips cannot undo that.
 
 Until 1.9.2 these were called “Save directly” and “Open in Obsidian”. knips asks after the installation which of the two you want. If you close that page without an answer, the first click
 opens it again.

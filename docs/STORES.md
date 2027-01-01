@@ -113,7 +113,7 @@ The pages and folders in them are made up. `node tools/pictures.mjs stores` make
 | Command | What it does |
 |---|---|
 | `gh workflow run stores.yml -f action=status` | Says which version is public and which one waits. Changes nothing. |
-| `gh workflow run stores.yml -f action=submit -f tag=v1.9.3` | Sends the packages of this published release to both stores, for Firefox with the source. `-f store=chrome` or `-f store=firefox` for one. |
+| `gh workflow run stores.yml -f action=submit -f tag=v1.9.4` | Sends the packages of this published release to both stores, for Firefox with the source. `-f store=chrome` or `-f store=firefox` for one. |
 | `gh workflow run stores.yml -f action=listing` | Sends name, summary and `store-firefox.txt` to Firefox, if they changed. |
 | `gh workflow run stores.yml -f action=cancel` | Takes back the version that Chrome is still reviewing. |
 

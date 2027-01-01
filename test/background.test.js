@@ -137,7 +137,8 @@ test('a note of the preview that cannot be saved shows on the icon, because the 
 	assert.match(badge.title, /^Not saved: The disk is full/);
 	fails = undefined;
 	assert.equal((await write()).path, '/x/T.md');
-	assert.equal(badge.text, '');
+	assert.equal(badge.text, 'OK');
+	assert.match(badge.title, /^Saved: T\.md\nTo undo/);
 });
 
 test('what a crashed import page left behind is cleaned up', () => {

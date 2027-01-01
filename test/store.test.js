@@ -39,7 +39,7 @@ test('after the installation one question, and the answer counts', options, asyn
 	const page = await own('options.html?first', true);
 	const PARTS = ['welcome', 'how', 'place', 'start', 'tools'];
 	const seen = () => run(`${JSON.stringify(PARTS)}.filter((id) => document.getElementById(id).checkVisibility()).join() + (document.querySelector('form').hidden ? '' : ',form')`, page);
-	const settings = () => run(`chrome.storage.local.get().then(({ seen, ...all }) => all)`);
+	const settings = () => run(`chrome.storage.local.get().then(({ seen, preview, ...all }) => all)`);
 	const text = (id, where = page) => run(`document.getElementById('${id}').textContent`, where);
 	await until(async () => await seen().catch(() => '') === 'welcome', 'the question');
 	assert.deepEqual(await settings(), {}, 'nothing is decided for the user');
@@ -94,6 +94,7 @@ test('after the installation one question, and the answer counts', options, asyn
 
 	// Whoever closes the page without an answer gets it again from a click, and a second click finds the same page.
 	await run('chrome.storage.local.clear()');
+	await until(async () => /popup\.html$/.test(await run('chrome.action.getPopup({})')), 'the preview, which is on until somebody turns it off');
 	await run('chrome.storage.local.set({ seen: true })');
 	await call('Page.reload', {}, next.sessionId);
 	await until(() => run(`document.getElementById('welcome')?.hidden === false`, next).catch(() => false), 'the question again');
@@ -105,6 +106,14 @@ test('after the installation one question, and the answer counts', options, asyn
 	await click(tab);
 	await until(() => run(`document.visibilityState === 'visible'`, next), 'the open page to come to the front');
 	assert.equal((await asked()).length, 1);
+	// The preview asks the same and does not show a note that has no place to go.
+	await sleep(700);
+	await call('Page.bringToFront', {}, tab.sessionId);
+	const unasked = await openPreview(tab);
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === unasked.targetId), 'the preview to go away');
+	await until(() => run(`document.visibilityState === 'visible'`, next), 'the question in front of the preview');
+	assert.equal(await run('sent.length'), 0);
+	await run('chrome.storage.local.set({ preview: false })');
 	await call('Target.closeTarget', { targetId: next.targetId });
 	await sleep(700);
 	await click(tab);
@@ -402,6 +411,8 @@ test('saves directly into the folder of the options, and takes it back', options
 	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
 	await run(`document.getElementById('name').value = 'Mine'; document.getElementById('text').value = 'My own text'; document.getElementById('save').click()`, popup);
 	assert.equal(await until(async () => (await notes().catch(() => ({})))['Mine.md'], 'the note of the preview'), 'My own text');
+	assert.match(await until(() => run(`document.getElementById('first').hidden ? '' : document.body.innerText`, popup), 'the word about the note'), /^\s*Saved Mine\.md in “Web”\s+Right-click the icon to undo\.\s*$/);
+	assert.match(await badge(second, /^OK$/), /^Saved: Mine\.md, in the folder “Web”\nTo undo/);
 	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === popup.targetId), 'the preview to close');
 	assert.deepEqual(await run('sent.splice(0)'), [], 'Obsidian stays out of it');
 });
@@ -584,6 +595,7 @@ test('the preview can also use another folder, Obsidian, the clipboard or a down
 		return (await (await all.getFileHandle('My way.md')).getFile()).text();
 	}).catch(() => '')`;
 	assert.equal(await until(() => run(saved), 'the note in its folder'), 'Näive text');
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === next.targetId), 'the preview to close');
 });
 
 test('the menu copies and downloads without Obsidian and without saving', options, async () => {

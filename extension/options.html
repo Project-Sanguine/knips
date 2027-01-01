@@ -49,16 +49,17 @@
 	<section id="start" hidden>
 		<h2>Try it</h2>
 		<p>Open any web page. Click the knips icon, the red drop next to the address bar, or press <kbd>Alt+Shift+K</kbd>.</p>
+		<p id="window">A window shows the note. Click Save. To save without this window, right-click the icon and untick “Preview before saving”.</p>
 		<p id="pin">No red drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
 		<p class="obsidian">The first time, your browser asks whether it may open Obsidian. Tick “Always allow”, and it does not ask again.</p>
-		<p class="obsidian">Each click creates a new note in Obsidian. Your notes go to the folder Clippings in the vault you used last. The arrow → on the icon means that knips sent a note to Obsidian.</p>
+		<p class="obsidian">Each save creates a new note in Obsidian. Your notes go to the folder Clippings in the vault you used last.</p>
 		<p><a href="options.html">All settings</a></p>
 	</section>
 
 	<section id="tools">
 		<h2>Tools</h2>
 		<label><input id="preview" type="checkbox" aria-describedby="preview-hint"> Preview before saving</label>
-		<p id="preview-hint" class="quiet">Shows each note first, so you can change its name, text and folder.</p>
+		<p id="preview-hint" class="quiet">Shows each note first, so you can change its name, text and folder. Turn this off to save with one click.</p>
 		<div id="links">
 			<a href="import.html">Save many links</a>
 			<p class="quiet">Turns exported bookmarks or a list of links into notes.</p>
