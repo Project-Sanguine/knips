@@ -11,6 +11,7 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 
 ### Changed
 - Built with Blood 0.0.30.
+- Plainer texts in the preview and on the setup page.
 
 ## [1.9.1] - 2026-12-31
 

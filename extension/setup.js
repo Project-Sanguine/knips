@@ -66,7 +66,6 @@ function show(reply, error) {
 	const missing = error && short(error) === 'Missing';
 	// Before the first installation nothing went wrong yet.
 	at('knips').src = `art/${ready ? 'celebrate' : missing ? 'sleep' : error || ok ? 'mistake' : 'proud'}.png`;
-	at('head').textContent = ready ? 'ready to operate.' : 'Set up knips';
 	at('summary').className = ready ? 'done' : '';
 	at('summary').textContent = ready ? 'knips is ready. Open a web page and click the knips icon.'
 		: error ? 'knips needs its host program first, see step 1.' : ok ? message : 'Almost done, see step 2.';

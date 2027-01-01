@@ -42,7 +42,7 @@ Commit `extension/clip.js` together with a change in `src/`; a test checks that 
 
 [docs/DESIGN.md](docs/DESIGN.md) explains the two ways.
 
-## The rule: exactly the same, or refuse
+## Both ways must give the same note
 
 The host program has to produce the same note as Defuddle. `reader.wasm` is the same code. Where it cannot, it says `Refuse`, and the browser
 does the page. A different result without a refusal is a bug.

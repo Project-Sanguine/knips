@@ -11,7 +11,6 @@ const more = document.getElementById('more');
 const ways = document.getElementById('ways');
 const status = document.getElementById('status');
 const setup = document.getElementById('setup');
-const head = document.getElementById('head');
 const knips = document.getElementById('knips');
 
 /** The folder of the options, if the browser itself writes the note. */
@@ -23,12 +22,9 @@ const values = () => fields.map(({ value }) => value);
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-/** `title` is the short line above the message. A fault has none, its message says it all. */
-function say(message, picture, title = '') {
+function say(message, picture) {
 	status.textContent = message;
 	status.className = picture === 'mistake' ? 'error' : '';
-	head.textContent = title;
-	head.hidden = !title;
 	knips.src = `art/${picture}.png`;
 }
 
@@ -65,7 +61,7 @@ function typed() {
 }
 
 const store = () => act(async () => {
-	say('Saving …', 'cut', 'snip snip …');
+	say('Saving …', 'cut');
 	const note = { title: name.value, text: text.value, url: tab.url };
 	if (alone()) note.folder = typed();
 	else note.into = typed().split('/').map((part) => part.trim()).filter(Boolean);
@@ -73,7 +69,7 @@ const store = () => act(async () => {
 	// This window closes with a click beside it, and half a note would be left in the folder.
 	const { path, error } = direct ? await chrome.runtime.sendMessage({ write: { tabId: tab.id, note } }) : await save(tab.id, note);
 	if (error) throw error;
-	say(path ? 'Saved.' : 'Handed to Obsidian.', 'celebrate', path ? 'patient survived.' : 'patient handed over.');
+	say(path ? 'Saved.' : 'Handed to Obsidian.', 'celebrate');
 	// The browser does not tell where the folder of the options is, so Obsidian could not find the note.
 	if (path && !direct) await chrome.tabs.update(tab.id, { url: `obsidian://open?path=${encodeURIComponent(path)}` });
 	await leave();
@@ -90,11 +86,11 @@ document.getElementById('obsidian').addEventListener('click', () => act(async ()
 }));
 document.getElementById('copy').addEventListener('click', () => act(async () => {
 	await navigator.clipboard.writeText(text.value);
-	say('The note is in the clipboard.', 'celebrate', 'patient survived.');
+	say('The note is in the clipboard.', 'celebrate');
 }, 'Not copied: '));
 document.getElementById('download').addEventListener('click', () => act(async () => {
 	download(`${safeName(name.value)}.md`, text.value);
-	say('Your browser downloads the note.', 'celebrate', 'patient survived.');
+	say('Your browser downloads the note.', 'celebrate');
 }, 'Not downloaded: '));
 setup.addEventListener('click', async () => {
 	await chrome.runtime.openOptionsPage();
@@ -125,9 +121,9 @@ async function preview() {
 	if (back) fields.forEach((field, i) => { field.value = draft.mine[i]; });
 	name.disabled = text.disabled = folder.disabled = button.disabled = more.disabled = false;
 	if (note.broken) say(note.why, 'mistake');
-	else if (note.known) say(note.known.split('/').pop(), 'extract', 'already on file.');
-	else if (back) say('With your changes from before', 'proud', 'back for a check-up.');
-	else say('Ctrl+Enter saves', 'proud', 'ready to operate.');
+	else if (note.known) say(`Already saved: ${note.known.split('/').pop()}`, 'extract');
+	else if (back) say('With your changes from before', 'proud');
+	else say('Ctrl+Enter saves', 'proud');
 	if ('ok' in note) status.title = way(note);
 	button.focus();
 }

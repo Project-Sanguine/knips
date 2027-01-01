@@ -3,14 +3,14 @@
 </p>
 
 <h1 align="center">knips.</h1>
-<p align="center"><strong>Questionable medical practices. Excellent Markdown.</strong></p>
+<p align="center"><strong>Web Clipper for Obsidian</strong></p>
 
 Clip a page, a selection or a YouTube transcript straight into your Obsidian vault.
 Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Look for **OK** or **→** on the icon.
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
-  <a href="#how-fast">Benchmarks</a> ·
+  <a href="#speed">Benchmarks</a> ·
   <a href="#save-many-links">Import bookmarks</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="CONTRIBUTING.md">Build from source</a>
@@ -20,21 +20,25 @@ Click the red drop or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>. Lo
 
 *Linux host demo. The browser and cursor are illustrated. The timing, badge and saved note come from a real run.*
 
-One click and the page is a note in your vault. No second click. knips can only read the page you click on,
-not every website you visit. Only "Save many links" needs more, and the browser asks you first.
+knips can only read the page you click on. Only "Save many links" needs access to all websites, and the browser
+asks you first.
 
 If you want to highlight text or use Safari, the Obsidian Web Clipper is the better choice.
 
-## What can Dr. Knips operate on?
+## What knips saves
 
-- **An article.** Keep the text, headings, links and code. Turn on [preview](#preview) to give it a quick edit first.
-- **A single paragraph.** Select it before you clip. The rest of the page stays behind.
-- **A YouTube video.** Save the transcript when one is available. knips can also [process a playlist](#playlists-on-youtube), one note per video. Requires Chrome, Edge or the Linux host.
-- **The 437 bookmarks you were definitely going to read.** [Import an exported bookmarks file](#save-many-links) or paste a list of links. Keep the folder structure if you like. Requires Chrome, Edge or the Linux host.
+- Articles, with their text, headings, links and code. Turn on [preview](#preview) to edit the note first.
+- Selected text, without the rest of the page.
+- The transcript of a YouTube video, when one is available. A [playlist](#playlists-on-youtube) becomes one note per video.
+- The pages of [an exported bookmarks file](#save-many-links) or a pasted list of links. You can keep the folder structure.
 
-## How fast?
+Playlists and bookmarks need Chrome, Edge or the Linux host.
 
-On a 50 KB news article, **24 ms** from shortcut to Markdown file with [Save directly](#save-directly), and **471 ms** through Obsidian.
+<a id="how-fast"></a>
+
+## Speed
+
+A news article of 50 KB takes 24 ms from the shortcut to the Markdown file with [Save directly](#save-directly), and 471 ms through Obsidian.
 
 | Page | knips, saves directly | knips → Obsidian | Obsidian Web Clipper → Obsidian | knips with the Linux host |
 |---|---:|---:|---:|---:|
@@ -45,8 +49,8 @@ On a 50 KB news article, **24 ms** from shortcut to Markdown file with [Save dir
 | Encyclopedia article · 560 KB | 112 ms | 532 ms | 2,404 ms | 94 ms |
 | Wikipedia · 2 MB | 218 ms | 647 ms | 2,699 ms | 204 ms |
 
-**What survived the cut?** The notes are at least as good as those of the Obsidian Web Clipper: knips follows the same rules and corrects some of
-their mistakes. In a separate 30-page quality test, knips kept every checked passage on 29 pages, Obsidian Web Clipper on 28.
+knips follows the same extraction rules as the Obsidian Web Clipper and corrects some of their mistakes.
+In a separate 30-page quality test, knips kept every checked passage on 29 pages, Obsidian Web Clipper on 28.
 
 <details>
 <summary>How we measured it</summary>
@@ -67,12 +71,12 @@ knips was corrected with the help of these pages. [docs/BENCHMARKS.md](docs/BENC
 
 ## Get started
 
-**Have Obsidian?** Start with the extension. It sends notes to `Clippings` in your last used vault.
+If you have Obsidian, start with the extension. It sends notes to `Clippings` in your last used vault.
 The first time you clip, your browser asks to open Obsidian. You can [change the vault, the folder and what a note looks like](#options-of-the-extension-alone).
 
 In Chrome and Edge knips can also [save directly](#save-directly) into a folder, without opening Obsidian.
 
-**Prefer plain files?** The optional [Linux host](#with-the-program-for-linux) writes Markdown to a folder of your choice, even without Obsidian.
+The optional [Linux host](#with-the-program-for-linux) writes Markdown to a folder of your choice, even without Obsidian.
 It also adds undo for every note, duplicate detection and per-site rules.
 
 ### Install the extension
@@ -200,10 +204,8 @@ counts along. Keep the tab open until it says **OK**.
   they are deleted.
 - Without the Linux host, knips writes the notes into the folder of [Save directly](#save-directly). If you use Obsidian for your
   notes instead, the click opens the page of [Save many links](#save-many-links) with the playlist in it, and you choose a folder there.
-- YouTube blocks who asks too much. In one test that happened after about 250 videos in 80 seconds, and knips
-  now asks more slowly. A list of 158 videos then went through in 85 seconds, but YouTube sent no more video pages a few
-  minutes later. A list of 686 videos stopped after 607, in 207 seconds.
-  A second click more than an hour later got the rest in 39 seconds.
+- YouTube blocks who asks too much. In one test a list of 686 videos stopped after 607, and a second click more than an
+  hour later got the rest. In another, YouTube sent no more video pages a few minutes after a list of 158 videos.
   Where the limit is, is not known. If YouTube blocks, knips stops and says so, and
   YouTube may ask you for a captcha for a while.
 - There is no preview for playlists. A video opened from a playlist is saved alone, like any page.
@@ -259,9 +261,7 @@ Firefox does not let extensions write into a folder. Brave does so only after yo
 
 ## Settings and templates
 
-This is about the version with the program.
-
-The setup page sets the folder, the names, the tags and the template. Rules for single websites are in the text file
+With the Linux host, the setup page sets the folder, the names, the tags and the template. Rules for single websites are in the text file
 `~/.config/knips/config`. [docs/SETTINGS.md](docs/SETTINGS.md) explains it.
 
 ## Limits
@@ -307,6 +307,5 @@ MIT, see [LICENSE](LICENSE). The work of others that is in knips is listed in
 
 <p align="center">
   <img src="extension/art/sleep.png" width="96" alt="Dr. Knips asleep on a pile of books"><br>
-  <strong>No medical license. MIT licensed.</strong><br>
-  <a href="https://github.com/Project-Sanguine">PROJECT SANGUINE</a> · <em>Ars. Technica. Anarchia.</em>
+  <a href="https://github.com/Project-Sanguine">PROJECT SANGUINE</a>
 </p>

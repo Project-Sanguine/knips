@@ -134,7 +134,7 @@ async function ask(message) {
 	try {
 		return await send(message);
 	} catch (error) {
-		// Did it stumble over this page, or does it never run? A simple question tells.
+		// A simple question tells whether it failed on this page or never runs.
 		if (CRASHED.test(error.message)) await send({ status: true }).catch(() => { throw new Error('The host program does not start.'); });
 		throw error;
 	}

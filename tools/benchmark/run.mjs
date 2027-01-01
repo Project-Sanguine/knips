@@ -78,7 +78,7 @@ async function rounds(log, who, pages, { runs, warm, account = true, fewer = () 
 		for (const [it, page] of shuffle(who.flatMap((c) => pages.map((p) => [c, p])), random)) {
 			if (round >= fewer(page)) continue;
 			const key = it.id + page.id;
-			// Who fails three times in a row at the full waiting time will not do better at the tenth.
+			// After three failures in a row at the full waiting time, more tries do not help.
 			if (failed.get(key) >= 3 && it.id !== 'owc-quick') { if (round >= 0) log.add({ who: it.id, page: page.id, round, outcome: 'given up' }); continue; }
 			const result = await sessions.get(it).measure(page, { account, ...more });
 			log.add({ round, warm: round < 0, ...keep(result, seen) });

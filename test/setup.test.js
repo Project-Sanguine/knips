@@ -55,7 +55,6 @@ test('a vault is offered as text, and one click chooses it', async () => {
 	await wait();
 	assert.equal(at('path').textContent, '/v/<b>Notes</b>/Clippings');
 	assert.match(at('summary').textContent, /knips is ready/);
-	assert.equal(at('head').textContent, 'ready to operate.');
 	assert.equal(at('knips').getAttribute('src'), 'art/celebrate.png');
 	assert.equal(document.querySelectorAll('#vaults button').length, 0);
 });

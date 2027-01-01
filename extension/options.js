@@ -82,7 +82,7 @@ const first = location.search === '?first';
 if (first) {
 	document.title = 'Welcome to knips';
 	at('head').textContent = 'Welcome to knips';
-	at('summary').textContent = 'One question before you start: where should your notes go?';
+	at('summary').textContent = 'Where should your notes go?';
 }
 
 /** Whether this is still to be answered. */

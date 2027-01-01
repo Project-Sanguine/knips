@@ -10,7 +10,6 @@ footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 1
 #note[hidden] + footer { padding-top: 0; }
 #state { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 p { margin: 0; }
-#head { font: 600 15px/22px var(--mono); }
 #status:not(.error) { color: var(--quiet); }
 /* One button with a second one at its end for the other ways. */
 #do { display: flex; gap: 1px; }

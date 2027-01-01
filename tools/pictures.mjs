@@ -145,7 +145,7 @@ async function popup() {
 	await call('Page.enable', {}, it.sessionId);
 	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) chrome.tabs.query = async () => [{ id: ${tab.id}, url: ${JSON.stringify(FERN)} }];` }, it.sessionId);
 	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, it.sessionId);
-	await until(() => run(`document.getElementById('head')?.textContent === 'ready to operate.'`, it), 'the preview');
+	await until(() => run(`document.getElementById('status')?.textContent === 'Ctrl+Enter saves'`, it), 'the preview');
 	const height = await run('document.documentElement.getBoundingClientRect().height', it);
 	if (Math.abs(height - POPUP.height) > 1) throw new Error(`The preview is ${height} pixels high now.`);
 	// The ring around the button only shows with the keyboard.
@@ -329,7 +329,7 @@ async function stores() {
 	};
 
 	const page1 = await clip(FERN, web, 'left:760px;top:112px;width:496px;height:664px');
-	write('store/1-click.png', await compose(canvas, `${words('extract', 'One click. The page is a note in your vault.')}
+	write('store/1-click.png', await compose(canvas, `${words('extract', 'Save a page as a note in your vault with one click.')}
 		${browser({ ...window, ...page1, address: FERN.replace('https://', '') })}${page1.note}`, big));
 
 	const video = await clip(VIDEO, tube, 'left:760px;top:420px;width:496px;height:356px', '## Transcript');
@@ -361,10 +361,10 @@ async function stores() {
 
 	write('store/tile.png', await compose(canvas, `<img class="knips" src="${art('extract')}" style="position:absolute;left:-20px;top:24px;width:216px;height:168px">
 		<p class="name" style="position:absolute;left:182px;top:88px;font-size:84px">knips<i>.</i></p>
-		<p style="position:absolute;left:28px;top:216px;font:500 18px/24px 'IBM Plex Mono',monospace">An irresponsibly fast web clipper.</p>`, { width: 440, height: 280 }));
+		<p style="position:absolute;left:28px;top:216px;font:500 18px/24px 'IBM Plex Mono',monospace">Web Clipper for Obsidian</p>`, { width: 440, height: 280 }));
 	write('store/marquee.png', await compose(canvas, `<img class="knips" src="${art('cut')}" style="position:absolute;left:72px;top:84px;width:504px;height:392px">
 		<p class="name" style="position:absolute;left:640px;top:150px;font-size:180px">knips<i>.</i></p>
-		<p style="position:absolute;left:652px;top:356px;font:500 30px/44px 'IBM Plex Mono',monospace">An irresponsibly fast web clipper.<br><span style="color:#ff6275">Written in Blood.</span></p>`, { width: 1400, height: 560 }));
+		<p style="position:absolute;left:652px;top:356px;font:500 30px/44px 'IBM Plex Mono',monospace">Web Clipper for Obsidian</p>`, { width: 1400, height: 560 }));
 	await stop();
 }
 

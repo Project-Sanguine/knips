@@ -120,7 +120,7 @@ const MAX_ADDRESS = 100_000;
 
 /** Sends the tab to Obsidian. Without Obsidian on the computer Firefox shows an error in place of the page. Brings the page back then. */
 async function openInFirefox(tabId, url, address) {
-	// The error loads once. More means that the user followed a link, and that page is none of our business either.
+	// The error loads once. More means that the user followed a link, and that page stays.
 	let loads = 0;
 	const count = (id, { status }) => { if (id === tabId && status === 'loading') loads++; };
 	chrome.tabs.onUpdated.addListener(count);

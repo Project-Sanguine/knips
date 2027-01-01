@@ -1,6 +1,6 @@
 # Store listings
 
-An early 1.9.0 was submitted to both stores on 2026-12-29. These texts are for 1.9.1. Check the rules of each store again before submitting.
+These texts are for 1.9.1. Check the rules of each store again before submitting.
 
 ## Single purpose
 

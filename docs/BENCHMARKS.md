@@ -1,6 +1,5 @@
 # Benchmarks
 
-One click, then a finished Markdown note: how long does that take, what does it cost, and is the note any good?
 knips 1.9.0 against eight other extensions, measured on 2026-12-29 and 2026-12-30 with the programs in
 [tools/benchmark](https://github.com/Project-Sanguine/knips/tree/main/tools/benchmark). The raw numbers are in [benchmarks/2026-12-30](https://github.com/Project-Sanguine/knips/tree/main/benchmarks/2026-12-30).
 
@@ -54,8 +53,8 @@ beforehand. If Obsidian has to start first, both ways through it take longer; th
 
 The time a person needs to read a window and to press the second button is **not** in any number.
 
-Left out: Joplin, SiYuan, Trilium, Memos, Karakeep and Zotero need their own application. Brave is not measured, it was
-locked on this computer. In Firefox knips has no program.
+Left out: Joplin, SiYuan, Trilium, Memos, Karakeep and Zotero need their own application. Brave is not measured.
+In Firefox knips has no program.
 
 **The shortcut of the Obsidian Web Clipper** ("Quick clip") gave an empty note or none in all 180 tries. It waits a fixed
 500 milliseconds and then saves; in the same run its window was never ready before 519. With 2.5 seconds instead of 0.5 in a copy of the extension, all ten notes were complete
@@ -312,7 +311,7 @@ The percentages are means over the pages that have such a thing: headings 20, co
 A heading that is missing counts as a wrong level. "Pages with clutter" have at least one piece of navigation, advertising or recommendations in the note. "Wrong languages" are blocks of code with the name of another
 language. All ways of knips gave the same results.
 
-**knips was corrected with the help of these pages.** The first run found faults that it shared with the Obsidian Web
+knips was corrected with the help of these pages. The first run found faults that it shared with the Obsidian Web
 Clipper, because it follows the same rules. Six of them were corrected, and then all extensions made their notes again.
 So the 100 % say that these faults are gone, not that knips has none on other pages. The first run is in `quality.json`,
 the one in the table in `quality-after.json`. What was corrected:
@@ -324,13 +323,13 @@ the one in the table in `quality-after.json`. What was corrected:
 - A title could lose what followed a dash, although it was not the name of the website.
 - One of four photos in an article of Ars Technica was missing.
 
-**The first run was wrong about one thing.** It said that knips and the Obsidian Web Clipper lose the pictures in a GitHub
-README. The server of the test answered every request for a picture with one of 1 × 1 pixel, and both leave out pictures as
-small as an icon. Now it sends 800 × 500, and both keep all four that were checked.
+In `quality.json` knips and the Obsidian Web Clipper lose the pictures in a GitHub README. For that run the server of the test
+answered every request for a picture with one of 1 × 1 pixel, and both leave out pictures as small as an icon. For
+`quality-after.json` it sent 800 × 500, and both kept all four that were checked.
 
 ### Where others are better
 
-- **A box with two recommended articles** stayed in an article of Spiegel, also with the Obsidian Web Clipper. LLMFeeder and
+- A box with two recommended articles stayed in an article of Spiegel, also with the Obsidian Web Clipper. LLMFeeder and
   MarkSnip removed it, but also lost the picture of the article.
 
 ### Where knips and the Obsidian Web Clipper are better
@@ -339,15 +338,15 @@ small as an icon. Now it sends 800 × 500, and both keep all four that were chec
 - A long GitHub issue: MarkSnip and LLMFeeder kept 18 % of the checked passages.
 - Title, author and date as properties for Obsidian. .MD this page writes them as text at the top instead; LLMFeeder and cpdown write no properties.
 
-## What this does not show
+## Limits
 
-- **Other computers.** Everything ran on one: Intel i7-7700, 32 GB, Linux 7.3 (based on Arch), btrfs. Windows and macOS were not tested.
-- **The network.** All pages came from the same computer. Real pages were stored once and shown without their scripts.
-- **Your browser.** Every extension was alone in a fresh profile. Chromium had a window on a screen of its own; without a window (15 clicks, only knips with the
+- Everything ran on one computer: Intel i7-7700, 32 GB, Linux 7.3 (based on Arch), btrfs. Windows and macOS were not tested.
+- The network was not measured: all pages came from the same computer. Real pages were stored once and shown without their scripts.
+- Every extension was alone in a fresh profile. Chromium had a window on a screen of its own; without a window (15 clicks, only knips with the
   program, .MD this page and the Obsidian Web Clipper) the times were 6 to 12 % shorter for the two others and 26 to 39 % for knips.
   Part of that is not the window: these clicks followed each other within seconds, so no background script had been stopped.
-- **Every page.** 30 pages are not the web. The percentages are for these pages.
-- **An idle computer.** Other programs were open. Each click waited until the processor was at most a quarter busy, for up to 20 seconds.
+- The percentages are only for these 30 pages.
+- Other programs were open. Each click waited until the processor was at most a quarter busy, for up to 20 seconds.
   No outlier was removed.
 
 ## Do it yourself
