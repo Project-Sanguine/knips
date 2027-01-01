@@ -532,5 +532,8 @@ test('without a way to choose a folder, Obsidian can still have the notes again'
 	assert.equal(await run(`document.getElementById('pick').hidden`, page), true);
 	await act(`document.querySelector('[value=obsidian]').click()`, page);
 	await until(() => run(`chrome.storage.local.get('direct').then(({ direct }) => direct === false)`), 'the choice to be saved');
+	// Then there is no choice any more, as in Firefox, but the page still says what happens to the clipboard.
+	await call('Page.reload', {}, page.sessionId);
+	await until(() => run(`document.getElementById('how')?.hidden && /replaces what you copied/.test(document.querySelector('form').innerText)`, page).catch(() => false), 'the hint without the choice');
 	await call('Target.closeTarget', { targetId });
 });

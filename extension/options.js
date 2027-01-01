@@ -162,7 +162,10 @@ if (able() || await isDirect()) {
 	});
 	at('pick').addEventListener('click', () => choose().catch(wrong));
 	at('allow').addEventListener('click', () => allowAgain().catch(wrong));
-} else if (first) {
-	at('summary').textContent = 'Obsidian saves your notes. Here you can change where.';
-	at('start').hidden = false;
+} else {
+	form.prepend(at('obsidian-hint')); // It is true here too, but nobody sees the choice.
+	if (first) {
+		at('summary').textContent = 'Obsidian saves your notes. Here you can change where.';
+		at('start').hidden = false;
+	}
 }
