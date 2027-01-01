@@ -32,7 +32,8 @@ before(async () => {
 	const settings = path.join(os.homedir(), 'Library/Application Support/obsidian');
 	fs.mkdirSync(settings, { recursive: true });
 	fs.writeFileSync(path.join(settings, 'obsidian.json'), JSON.stringify({ updateDisabled: true, vaults: { aaaaaaaaaaaaaaaa: { path: vault, ts: Date.now(), open: true } } }));
-	command('open', '-a', 'Obsidian');
+	// By its path: right after the installation macOS may not know the name yet.
+	command('open', '/Applications/Obsidian.app');
 	await until(() => fs.existsSync(path.join(vault, '.obsidian/workspace.json')), 'Obsidian with the vault', 60_000);
 
 	// The question "Open Obsidian?" belongs to the browser and is answered beforehand. Without a key the browser takes the id from the folder.

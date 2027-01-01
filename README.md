@@ -77,7 +77,9 @@ It also adds undo for every note, duplicate detection and per-site rules.
 
 ### Install the extension
 
-Until the store listings are live, use the Chromium package from [Releases](https://github.com/Project-Sanguine/knips/releases) when available, or [build from source](CONTRIBUTING.md).
+Get knips from the [Chrome Web Store](https://chromewebstore.google.com/detail/knips/jenlopgddhdcofiohndmjpmbjogjpnpn). The version for Firefox is waiting for Mozilla's review.
+
+Without the store, use the Chromium package from [Releases](https://github.com/Project-Sanguine/knips/releases) or [build from source](CONTRIBUTING.md).
 
 1. Unpack `knips-chrome-VERSION.zip` into a folder you want to keep.
 2. Open `chrome://extensions` (or `brave://extensions` in Brave).
@@ -293,7 +295,7 @@ Blood is still in early pre-alpha. Keep a backup of your vault.
 
 ## Build from source
 
-You need Node 24.2 or newer, Blood 0.0.28, clang 16 or newer, `wasm-ld` (part of LLVM) and, for the tests, Chromium.
+You need Node 24.5 or newer, Blood 0.0.30, clang 16 or newer, `wasm-ld` (part of LLVM) and, for the tests, Chromium.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the steps.
 
 ## Licence

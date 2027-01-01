@@ -125,7 +125,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== Blood 0.0.28 (standard library, runtime and the package "html")
+=== Blood 0.0.30 (standard library, runtime and the package "html")
 
 Code: host. The host program is compiled with Blood, so these parts are inside the binary.
 https://github.com/anomalyco/blood

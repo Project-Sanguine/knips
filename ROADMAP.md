@@ -60,6 +60,6 @@ Own AI models or chat, cloud sync, accounts, an own knowledge base or editor, a 
 
 - **Install with one click, like Obsidian Web Clipper**. The store version hands notes to Obsidian through its `obsidian://` address, as the Web Clipper does. Nobody has to install a program.
 - **One extension.** The store packages have the same code and only lack the permission for the host program. With the program, on Linux, there is more: "already saved", rules for single websites, and undo for every note.
-- **Blood stays at version 0.0.28** and is pinned. Updates happen on purpose, with the comparison in `tools/compare.mjs`.
+- **Blood stays at version 0.0.30** and is pinned. Updates happen on purpose, with the comparison in `tools/compare.mjs`.
 - **WebAssembly** reads the pages in the store version, because it was measured to be clearly faster with the same result, see [docs/DESIGN.md](docs/DESIGN.md). With the program for Linux it is not used.
 - **Free and open source under MIT**.

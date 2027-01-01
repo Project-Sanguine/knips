@@ -23,7 +23,7 @@ test('a write that breaks off leaves nothing behind, and the next one works', as
 	const files = new Map();
 	const missing = () => Object.assign(new Error('missing'), { name: 'NotFoundError' });
 	let full = true;
-	const { write } = writer({
+	const root = {
 		async getFileHandle(name, { create } = {}) {
 			if (!files.has(name) && !create) throw missing();
 			if (create) files.set(name, '');
@@ -36,12 +36,15 @@ test('a write that breaks off leaves nothing behind, and the next one works', as
 			};
 		},
 		removeEntry: async (name) => { files.delete(name); },
-	});
+	};
+	const { write } = writer(root);
 	await assert.rejects(write('A', 'text'), /disk is full/);
 	assert.equal(files.size, 0);
 	full = false;
 	assert.deepEqual(await Promise.all([write('A', 'one'), write('A', 'two')]), ['A.md', 'A 1.md']);
 	assert.deepEqual([...files], [['A.md', 'one'], ['A 1.md', 'two']]);
+	// Another page of knips has a writer of its own.
+	assert.deepEqual(await Promise.all([write('B', 'one'), writer(root).write('B', 'two')]), ['B.md', 'B 1.md']);
 });
 
 test('an address keeps the sign at its end', async () => {

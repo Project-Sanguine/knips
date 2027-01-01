@@ -110,14 +110,7 @@ fn trim_code(s: str) -> view str {
 }
 
 /// The length as JavaScript counts it, in UTF-16 units.
-fn js_len(s: str) -> u64 {
-    let n: u64 = 0
-    let b: [u8] = s
-    for c in b {
-        if c & 0xc0 != 0x80 { n += if c >= 0xf0 { 2 } else { 1 } }
-    }
-    n
-}
+fn js_len(s: str) -> u64 { std.text.utf16_count(s) }
 
 /// parseInt(s, 10); None where JavaScript gives NaN.
 fn parse_int(s: str) -> Option<i64> {

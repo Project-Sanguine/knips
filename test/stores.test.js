@@ -103,7 +103,7 @@ test('one store without access does not hide the other, and nothing secret is sa
 	delete process.env.CHROME_TOKEN;
 	answers = { [`GET ${addon}`]: { status: 'nominated', current_version: null, latest_listed_version: { version, file: { status: 'unreviewed' } } } };
 	assert.equal(await run('status'), true);
-	assert.deepEqual(said, ['chrome: no access set up', `firefox: add-on: nominated, public: nothing, newest: ${version} unreviewed`]);
+	assert.deepEqual(said, ['chrome: no access set up', `firefox: add-on: nominated, current: nothing, newest: ${version} unreviewed`]);
 	answers = { [`GET ${addon}`]: 401 };
 	assert.equal(await run('submit', 'chrome', folder), false);
 	assert.equal(await run('status'), false);

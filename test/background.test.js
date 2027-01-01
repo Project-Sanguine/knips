@@ -114,6 +114,19 @@ test('only what the setup page can help with opens it', async () => {
 	assert.equal(chrome.setups.length, 2);
 });
 
+test('a note of the preview that cannot be saved shows on the icon, because the preview may be closed by then', async () => {
+	const write = () => new Promise((answer) => {
+		chrome.runtime.onMessage.fire({ write: { tabId: id, note: { title: 'T', text: 'text', url: 'https://a.com/1' } } }, { url: chrome.runtime.getURL('popup.html') }, answer);
+	});
+	fails = [{ ok: false, message: 'The disk is full' }];
+	assert.match((await write()).error.message, /The disk is full/);
+	assert.equal(badge.text, '!');
+	assert.match(badge.title, /^Not saved: The disk is full/);
+	fails = undefined;
+	assert.equal((await write()).path, '/x/T.md');
+	assert.equal(badge.text, '');
+});
+
 test('what a crashed import page left behind is cleaned up', () => {
 	assert.deepEqual(closed, [5, 6]);
 	assert.equal(access, false);

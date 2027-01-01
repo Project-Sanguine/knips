@@ -2,7 +2,7 @@
 
 ## What you need
 
-Node 24.2 or newer, [Blood](https://github.com/anomalyco/blood) 0.0.28, clang 16 or newer, `wasm-ld` (part of LLVM), and
+Node 24.5 or newer, [Blood](https://github.com/anomalyco/blood) 0.0.30, clang 16 or newer, `wasm-ld` (part of LLVM), and
 Chromium for the tests. Blood is early pre-alpha, so another version may not build knips.
 
 ## Build and test

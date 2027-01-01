@@ -79,7 +79,7 @@ const stores = {
 		async status() {
 			const it = await atFirefox(addon);
 			const show = (one) => (one ? `${one.version} ${one.file.status}` : 'nothing');
-			return `add-on: ${it.status}, public: ${show(it.current_version)}, newest: ${show(it.latest_listed_version)}`;
+			return `add-on: ${it.status}, current: ${show(it.current_version)}, newest: ${show(it.latest_listed_version)}`;
 		},
 		async submit(folder) {
 			const there = await atFirefox(`${addon}versions/${version}/`, { missing: true });

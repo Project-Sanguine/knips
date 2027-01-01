@@ -129,11 +129,11 @@ The repository that runs it needs:
 
 `clip.js` is bundled and minified with esbuild and `reader.wasm` is compiled from `host/`, so Mozilla asks for the source.
 
-1. Node 24.2 or newer and npm.
+1. Node 24.5 or newer and npm.
 2. `npm ci`
 3. `npm run build`, which writes `extension/clip.js`.
 4. `tools/store.sh FOLDER` downloads the one Blood package that is used, compiles `reader.wasm` and writes the content of the
-   store packages into `FOLDER/chrome` and `FOLDER/firefox`. This needs Blood 0.0.28 and `wasm-ld` (part of LLVM).
+   store packages into `FOLDER/chrome` and `FOLDER/firefox`. This needs Blood 0.0.30 and `wasm-ld` (part of LLVM).
 
 `tools/release.sh` does all of it and also builds the host program, which is not part of the add-on.
 

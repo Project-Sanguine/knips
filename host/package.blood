@@ -1,8 +1,12 @@
 Package {
     name: "knips"
     entry: "knips.main"
-    toolchain: "0.0.28"
-    ffi: Ffi { symbols: ["alarm", "answer", "zone", "now", "knips_read", "knips_fill"] }
+    toolchain: "0.0.30"
+    ffi: Ffi {
+        symbols: ["alarm", "answer", "zone", "now", "knips_read", "knips_fill"]
+        // The browser provides the functions that are missing (browser.blood).
+        links: [Link { target: "wasm32-unknown", ld_flags: ["--allow-undefined"] }]
+    }
     caps: [.Fs, .Env, .Stdio, .Clock, .Scheduler]
     deps: [Dep { name: "html", source: .Blood, caps: [] }]
 }

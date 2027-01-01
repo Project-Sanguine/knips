@@ -211,7 +211,15 @@ chrome.action.onClicked.addListener(click);
 chrome.runtime.onMessage.addListener(({ playlist, write, reopen }, { url, tab }, answer) => {
 	if (playlist && url === chrome.runtime.getURL('popup.html')) click(playlist);
 	if (write && url === chrome.runtime.getURL('popup.html')) {
-		save(write.tabId, write.note).then(({ place, ...note }) => answer(note), ({ message, setup }) => answer({ error: { message, setup } }));
+		const { tabId, note } = write;
+		save(tabId, note).then(({ place, ...saved }) => {
+			show(tabId, '', chrome.runtime.getManifest().action.default_title);
+			answer(saved);
+		}, (error) => {
+			// The preview may be closed by now and cannot say it.
+			show(tabId, '!', `Not saved: ${explain(error)}`, RED);
+			answer({ error: { message: error.message, setup: error.setup } });
+		});
 		return true; // The answer comes later.
 	}
 	if (reopen && tab && url.startsWith(chrome.runtime.getURL('options.html'))) comeBack(tab, new URL(url).search).catch(() => {}); // The user closed it.

@@ -3,6 +3,15 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/). The public history starts with 1.9.1;
 the entries before it come from the earlier development. An early 1.9.0 went to the Chrome Web Store on 2026-12-29.
 
+## [Unreleased]
+
+### Fixed
+- If the preview is closed before a note is written and the browser cannot write it, the icon now says so.
+- Two pages of knips that save notes with the same title at the same moment no longer overwrite each other.
+
+### Changed
+- Built with Blood 0.0.30.
+
 ## [1.9.1] - 2026-12-31
 
 ### Added

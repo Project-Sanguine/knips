@@ -66,7 +66,6 @@ export function writer(root) {
 	const made = new Set();
 	/** What list() gave, each with the names of the properties that hold an address. */
 	const lists = new Map();
-	let last = Promise.resolve();
 
 	async function create(title, text, into) {
 		let folder = root;
@@ -106,11 +105,10 @@ export function writer(root) {
 
 	return {
 		root,
-		/** One after the other, so that two notes never get the same name. `url` is the page in the lists. */
+		/** One after the other in all pages of knips, so that two notes never get the same name. `url` is the page in the lists. */
 		write(title, text, into = [], url = undefined) {
-			const mine = last.then(() => create(title, text, into));
+			const mine = navigator.locks.request('write', () => create(title, text, into));
 			const end = mine.catch(() => {});
-			last = end;
 			for (const [list, names] of lists) {
 				const address = url ?? addressIn(text, names);
 				const key = address && pageKey(address);
