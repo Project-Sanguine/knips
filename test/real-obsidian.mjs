@@ -40,6 +40,7 @@ before(async () => {
 	const id = [...createHash('sha256').update(folder).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 	await start(folder, undefined, { window: true, prefs: { protocol_handler: { allowed_origin_protocol_pairs: { [`chrome-extension://${id}`]: { obsidian: true } } } } });
 	assert.equal(extension, id);
+	await run('chrome.storage.local.set({ direct: false })'); // The answer to the question after the installation.
 }, { timeout: 120_000 });
 let count = 0;
 // Shows a question of macOS that nobody answered.
@@ -88,7 +89,7 @@ test('names and folders with other letters', options, async () => {
 	await run(`chrome.storage.local.set({ folder: 'Spa\\u0308ter lesen/漢字' })`);
 	complete(await clip('https://a.test/parts', article('Parts'), 'Später lesen/漢字/Parts.md'), 'Parts', 'https://a.test/parts');
 	assert.deepEqual(fs.readdirSync(vault).filter((name) => /lesen/.test(name)).length, 1);
-	await run('chrome.storage.local.clear()');
+	await run(`chrome.storage.local.remove(['vault', 'folder', 'tags'])`);
 });
 
 test('a click starts Obsidian if it is closed', options, async () => {

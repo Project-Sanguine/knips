@@ -23,7 +23,7 @@ before(async () => {
 	// There is no Obsidian here. Notes what it would get, and whether clip.js had to help.
 	await run(`globalThis.sent = []; globalThis.ran = [];
 		const { update } = chrome.tabs;
-		chrome.tabs.update = async (id, what) => { if (!what.url.startsWith('obsidian:')) return update.call(chrome.tabs, id, what); sent.push(what.url); };
+		chrome.tabs.update = async (id, what) => { if (!what.url?.startsWith('obsidian:')) return update.call(chrome.tabs, id, what); sent.push(what.url); };
 		const { executeScript } = chrome.scripting;
 		chrome.scripting.executeScript = (what) => { ran.push(...what.files ?? []); return executeScript.call(chrome.scripting, what); }; 0`);
 });
@@ -47,14 +47,45 @@ test('after the installation one question, and the answer counts', options, asyn
 	await act(`document.querySelector('[value=direct]').click()`, page);
 	await until(async () => (await seen())[1], 'the folder');
 	assert.deepEqual(await seen(), ['direct', true, false, true, false]);
+	// Whoever forgets the folder is told so, and no note goes to Obsidian instead.
+	assert.deepEqual(await run('chrome.storage.local.get()'), { direct: true });
+	await act(`document.querySelector('form button.main').click()`, page);
+	await until(() => run(`/^Not saved: Choose the folder/.test(document.getElementById('status').textContent)`, page), 'the missing folder');
+	const early = await open('https://a.test/early', () => html(ARTICLE));
+	await click(early);
+	assert.match(await badge(early, /^!$/), /^Not saved: knips does not know the folder/);
+	assert.equal(await run('sent.length'), 0);
+	await call('Target.closeTarget', { targetId: early.targetId });
+	assert.equal((await targets('page')).filter(({ url }) => url.includes('/options.html')).length, 1, 'the page that is open comes to the front');
 	await act(`globalThis.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('First', { create: true }); document.getElementById('pick').click()`, page);
 	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === page.targetId), 'the page to go away');
 	const next = await own('options.html?first', true);
 	await until(() => run(`!document.getElementById('start').hidden && /^Ready/.test(document.getElementById('place-status').textContent)`, next).catch(() => false), 'the folder to be ready');
 	assert.equal(await run(`document.querySelector('p.obsidian').hidden`, next), true);
+	// Whoever closes the page without an answer gets it again from a click, and a second click finds the same page.
+	await run('chrome.storage.local.clear()');
+	const tab = await open('https://a.test/unanswered', () => html(ARTICLE));
+	await sleep(700); // Or it would count as a double click.
+	const asked = () => targets('page').then((all) => all.filter(({ url }) => url.endsWith('options.html?first')));
+	await click(tab);
+	await until(() => run(`document.visibilityState === 'visible'`, next), 'the open page to come to the front');
+	assert.equal((await asked()).length, 1);
 	await call('Target.closeTarget', { targetId: next.targetId });
-	// The other tests begin as if nobody had answered.
-	await run(`chrome.storage.local.clear().then(() => new Promise((done) => { indexedDB.deleteDatabase('knips').onsuccess = done; })).then(() => navigator.storage.getDirectory()).then((all) => all.removeEntry('First', { recursive: true }))`);
+	await sleep(700);
+	await click(tab);
+	const again = await own('options.html?first', true);
+	await until(() => run(`document.getElementById('how')?.hidden === false && !document.querySelector('[name=how]:checked')`, again).catch(() => false), 'the question again');
+	assert.equal(await run('sent.length'), 0, 'nothing goes to Obsidian before the answer');
+	await act(`document.querySelector('[value=obsidian]').click()`, again);
+	await until(() => run(`chrome.storage.local.get('direct').then(({ direct }) => direct === false)`), 'the answer to be saved');
+	await call('Target.closeTarget', { targetId: again.targetId });
+	await sleep(700);
+	await click(tab);
+	await badge(tab, /^→$/);
+	assert.equal((await last()).get('file'), 'Clippings/Hello');
+	await call('Target.closeTarget', { targetId: tab.targetId });
+	// The other tests begin with this answer and without a folder.
+	await run(`ran.length = 0; chrome.storage.local.set({ direct: false }).then(() => new Promise((done) => { indexedDB.deleteDatabase('knips').onsuccess = done; })).then(() => navigator.storage.getDirectory()).then((all) => all.removeEntry('First', { recursive: true }))`);
 });
 
 test('a click hands the note over, read without clip.js', options, async () => {
@@ -252,11 +283,9 @@ test('saves directly into the folder of the options, and takes it back', options
 	await act(`document.querySelector('[value=direct]').click()`, page);
 	await until(async () => await at('place', page, 'hidden') === false, 'the folder');
 	assert.ok(await run(`document.getElementById('vault').closest('section').hidden && !document.getElementById('tags').closest('section').hidden`, page));
-	// Without a folder all stays as it was.
 	const tab = await open('https://a.test/direct', () => html(ARTICLE));
 	await click(tab);
-	assert.match(await badge(tab, /^→$/), /Handed to Obsidian/);
-	await last();
+	assert.match(await badge(tab, /^!$/), /^Not saved: knips does not know the folder/);
 
 	await run(`document.getElementById('tags').value = 'web, typed'; 0`, page); // Not saved yet, but it must not be lost.
 	// The dialog of the browser cannot be answered here. A folder of the browser itself takes the place of a real one.
@@ -535,5 +564,9 @@ test('without a way to choose a folder, Obsidian can still have the notes again'
 	// Then there is no choice any more, as in Firefox, but the page still says what happens to the clipboard.
 	await call('Page.reload', {}, page.sessionId);
 	await until(() => run(`document.getElementById('how')?.hidden && /replaces what you copied/.test(document.querySelector('form').innerText)`, page).catch(() => false), 'the hint without the choice');
+	// Right after the installation nobody is asked there, and no click asks later.
+	await run('chrome.storage.local.clear()');
+	await call('Page.navigate', { url: `chrome-extension://${extension}/options.html?first` }, page.sessionId);
+	await until(() => run(`chrome.storage.local.get('direct').then(({ direct }) => direct === false)`), 'the only answer there is');
 	await call('Target.closeTarget', { targetId });
 });

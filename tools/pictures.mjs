@@ -311,7 +311,7 @@ async function stores() {
 
 	// There is no Obsidian here. This is what it would get.
 	await run(`globalThis.sent = []; const { update } = chrome.tabs;
-		chrome.tabs.update = async (id, what) => { if (!what.url.startsWith('obsidian:')) return update.call(chrome.tabs, id, what); sent.push(what.url); }; 0`);
+		chrome.tabs.update = async (id, what) => { if (!what.url?.startsWith('obsidian:')) return update.call(chrome.tabs, id, what); sent.push(what.url); }; chrome.storage.local.set({ direct: false })`);
 	/** Clicks on the drop. `inside` is a picture of the page, `note` a window with the note, beginning at `from`. */
 	const clip = async (address, answer, place, from = 0) => {
 		const tab = await open(address, answer);

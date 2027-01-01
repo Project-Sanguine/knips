@@ -95,8 +95,10 @@ async function connectHost(o) {
 	fs.writeFileSync(path.join(home, '.config/knips/config'), `folder = ${home}/notes\n`);
 	fs.writeFileSync(path.join(browser.profile, 'NativeMessagingHosts/knips.json'), JSON.stringify({ name: 'knips', description: 'knips', type: 'stdio', path: program, allowed_origins: [`chrome-extension://${browser.id}/`] }));
 }
-/** Closes the page with the question that knips opens after its installation. Versions before it have none. */
+/** Answers the question that knips asks after its installation with Obsidian, and closes its page. Versions before it have none. */
 async function closeQuestion({ browser }) {
+	await browser.run(await browser.wake(), 'chrome.storage.local.set({ direct: false })');
+	await browser.rest();
 	for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) {
 		const page = (await browser.targets('page')).find(({ url }) => url.endsWith('/options.html?first'));
 		if (page) return browser.call('Target.closeTarget', { targetId: page.targetId });

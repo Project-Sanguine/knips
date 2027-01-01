@@ -6,10 +6,12 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 ## [Unreleased]
 
 ### Fixed
+- "Save directly" without a folder no longer hands the notes to Obsidian without a word. knips now asks for the folder.
 - If the preview is closed before a note is written and the browser cannot write it, the icon now says so.
 - Two pages of knips that save notes with the same title at the same moment no longer overwrite each other.
 
 ### Changed
+- Store version in Chrome and Edge: if nobody has chosen yet between "Save directly" and "Open in Obsidian", the first click asks again.
 - Built with Blood 0.0.30.
 - Plainer texts in the preview and on the setup page.
 - The options say when a note for Obsidian replaces what you copied before.

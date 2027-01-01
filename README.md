@@ -245,8 +245,10 @@ type, and a button brings the usual template back. [docs/SETTINGS.md](docs/SETTI
 In Chrome and Edge the options also let you choose what a click does:
 
 - **Save directly** writes the note into a folder you choose. Obsidian does not open and does not have to be installed.
-- **Open in Obsidian** hands the note to Obsidian. This is the setting at the start. Chrome and Edge ask
-  once after the installation which of the two you want.
+- **Open in Obsidian** hands the note to Obsidian.
+
+knips asks after the installation which of the two you want. If you close that page without an answer, the first click
+opens it again.
 
 For **Save directly** you choose the folder once. The browser asks whether knips may edit files there, and then a second
 time. Choose **Allow on every visit** the second time, or the access ends when you close the options. The browser does

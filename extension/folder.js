@@ -205,7 +205,7 @@ export async function chosen() {
 	const { direct } = await chrome.storage.local.get('direct');
 	if (!direct) return undefined;
 	const root = await kept();
-	if (!root) throw setUp('The folder for your notes is not known any more. Choose it again in the options, then click again.');
+	if (!root) throw setUp('knips does not know the folder for your notes. Choose it in the options, then click again.');
 	if (!await allowed(root)) throw setUp(`The browser does not let knips write into the folder “${root.name}” any more. Allow it in the options, then click again.`);
 	if (!await current?.root.isSameEntry(root)) current = writer(root);
 	return current;

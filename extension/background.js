@@ -154,7 +154,7 @@ async function act(tab, failed, work) {
 	close(tab.id);
 	try { await work(); } catch (error) {
 		show(tab.id, '!', `${failed}: ${explain(error)}`, RED);
-		if (needsSetup(error)) chrome.runtime.openOptionsPage();
+		if (needsSetup(error)) await (alone() && chromium() ? showOptions(tab) : chrome.runtime.openOptionsPage());
 	} finally {
 		running.delete(tab.id);
 	}
@@ -168,8 +168,26 @@ async function click(tab) {
 	await act(tab, next?.undo ? 'Not undone' : 'Not saved', async () => {
 		if (next?.undo) await takeBack(tab, next.undo);
 		else if (isPlaylist(tab.url)) await storePlaylist(tab);
+		else if (await unanswered()) await showOptions(tab, '?first');
 		else await store(tab, next?.again);
 	});
+}
+
+/** Whether nobody has said yet who writes the notes. Whoever saved the options has seen the question. */
+async function unanswered() {
+	if (!alone() || !chromium()) return false;
+	const { direct, vault } = await chrome.storage.local.get(['direct', 'vault']);
+	return direct === undefined && vault === undefined;
+}
+
+/** Brings the options to the front, with `?first` the page from after the installation. Two of them would be in each other's way, see options.js. */
+async function showOptions(tab, search = '') {
+	led = Date.now();
+	const url = chrome.runtime.getURL(`options.html${search}`);
+	const there = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find(({ documentUrl }) => documentUrl.startsWith(url));
+	if (!there) return chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
+	await chrome.tabs.update(there.tabId, { active: true });
+	await chrome.windows.update(there.windowId, { focused: true });
 }
 
 /** What the menu can do with a note without saving it: the entry, what happened, and what runs in the page for it. */

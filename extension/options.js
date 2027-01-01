@@ -62,6 +62,10 @@ form.addEventListener('submit', async (event) => {
 	const values = await read();
 	if (!values) return;
 	try {
+		if (await isDirect() && !await kept()) {
+			at('pick').focus();
+			throw new Error('Choose the folder for your notes first.');
+		}
 		await save(values);
 		show(await settings());
 		at('status').className = 'done';
@@ -149,8 +153,8 @@ if (able() || await isDirect()) {
 	if (!at('last').hidden) at('allow').focus();
 	at('how').addEventListener('change', async ({ target }) => {
 		const direct = target.value === 'direct';
-		// Without a folder Obsidian goes on saving the notes.
-		await chrome.storage.local.set({ direct: direct && Boolean(await kept()) });
+		// Also without a folder yet: then a click asks for it and does not go to Obsidian after all.
+		await chrome.storage.local.set({ direct });
 		await showPlace(direct);
 		at('status').textContent = '';
 		at('try').hidden = true;
@@ -165,6 +169,7 @@ if (able() || await isDirect()) {
 } else {
 	form.prepend(at('obsidian-hint')); // It is true here too, but nobody sees the choice.
 	if (first) {
+		await chrome.storage.local.set({ direct: false }); // Nothing to choose, so a click must not ask again.
 		at('summary').textContent = 'Obsidian saves your notes. Here you can change where.';
 		at('start').hidden = false;
 	}
