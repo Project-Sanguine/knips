@@ -47,10 +47,19 @@ export const cleanUp = () => navigator.locks.request('import', { ifAvailable: tr
 	await chrome.permissions.remove(ALL_SITES).catch(() => {});
 });
 
+const injectOnce = (tabId, script) => chrome.scripting.executeScript({ target: { tabId }, ...script });
+
+/** Chromium now and then refuses right after the click that gave the access. Nothing has run then, so this asks once more. */
+const inject = (tabId, script) => injectOnce(tabId, script).catch(async (error) => {
+	if (!/cannot access/i.test(error.message)) throw error;
+	await new Promise((resolve) => { setTimeout(resolve, 200); });
+	return injectOnce(tabId, script);
+});
+
 /** A number that stays the same as long as the tab shows the same document. */
-async function documentOf(tabId) {
+async function documentOf(tabId, start = inject) {
 	const func = () => (globalThis.knipsDocument ??= Math.random());
-	const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, injectImmediately: true, func });
+	const [{ result }] = await start(tabId, { injectImmediately: true, func });
 	return result;
 }
 
@@ -63,7 +72,8 @@ export function watch(tabId, left) {
 	const updated = async (id, { status }) => {
 		if (id !== tabId || status !== 'loading') return;
 		// The same comes when a site like YouTube or X only changes the address.
-		if (await documentOf(tabId).catch(ignore) !== first && !ended) left();
+		// A refusal means another page here, so it is not asked twice.
+		if (await documentOf(tabId, injectOnce).catch(ignore) !== first && !ended) left();
 	};
 	const removed = (id) => { if (id === tabId) left(); };
 	chrome.tabs.onUpdated.addListener(updated);
@@ -81,7 +91,7 @@ export async function inPage(tabId, script) {
 	// A script that waits for something is never answered once its page is gone.
 	const left = new Promise((_, reject) => { end = watch(tabId, () => reject(new Error('You left the page.'))); });
 	try {
-		const [answer] = await Promise.race([chrome.scripting.executeScript({ target: { tabId }, ...script }), left]);
+		const [answer] = await Promise.race([inject(tabId, script), left]);
 		// Firefox answers like this on its own pages.
 		if (!answer) throw new Error('Cannot access this page.');
 		const { result, error } = answer;

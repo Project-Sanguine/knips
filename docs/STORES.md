@@ -1,6 +1,6 @@
 # Store listings
 
-These texts are for 1.9.1. Check the rules of each store again before submitting.
+These texts are for 1.9.2. Check the rules of each store again before submitting.
 
 ## Single purpose
 

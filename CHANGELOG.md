@@ -5,8 +5,11 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 
 ## [Unreleased]
 
+## [1.9.2] - 2027-01-01
+
 ### Fixed
 - "Save directly" without a folder no longer hands the notes to Obsidian without a word. knips now asks for the folder.
+- If the browser refuses the access to a page right after the click, knips tries once more by itself.
 - If the preview is closed before a note is written and the browser cannot write it, the icon now says so.
 - Two pages of knips that save notes with the same title at the same moment no longer overwrite each other.
 

@@ -100,6 +100,29 @@ test('a click hands the note over, read without clip.js', options, async () => {
 	assert.deepEqual(await run('ran.splice(0)'), ['page.js']);
 });
 
+test('a browser that refuses the access at first is asked once more', options, async () => {
+	const tab = await open('https://a.test/refused', () => html(ARTICLE));
+	await run(`globalThis.refused = Infinity; globalThis.inject = chrome.scripting.executeScript;
+		chrome.scripting.executeScript = async (what) => { if (Date.now() < refused) throw new Error('Cannot access contents of the page.'); return inject(what); };
+		chrome.action.onClicked.addListener(globalThis.soon = () => { refused = Date.now() + 100; }); 0`);
+	try {
+		await click(tab);
+		await badge(tab, /^→$/);
+		assert.equal((await last()).get('file'), 'Clippings/Hello');
+		// Also clip.js, which only runs in the page that was there at the click.
+		await sleep(700);
+		await run('globalThis.compile = WebAssembly.instantiate; WebAssembly.instantiate = async () => { throw new Error("no"); }; 0');
+		await click(tab);
+		await badge(tab, /^→$/);
+		assert.equal((await last()).get('file'), 'Clippings/Hello');
+		await run('WebAssembly.instantiate = compile; chrome.action.onClicked.removeListener(soon); refused = Infinity; 0');
+		await sleep(700);
+		await click(tab);
+		assert.match(await badge(tab, /^!$/), /does not allow access to this page/);
+	} finally { await run('chrome.scripting.executeScript = inject; WebAssembly.instantiate = globalThis.compile ?? WebAssembly.instantiate; chrome.action.onClicked.removeListener(soon); ran.length = 0; 0'); }
+	await call('Target.closeTarget', { targetId: tab.targetId });
+});
+
 test('whoever does not let the browser open Obsidian finds the changes in the preview again', options, async () => {
 	const tab = await open('https://a.test/draft', () => html(ARTICLE));
 	await click(tab); // Gives access to the page.
