@@ -38,7 +38,7 @@ Playlists and bookmarks need Chrome, Edge or the Linux host.
 
 ## Speed
 
-A news article of 50 KB takes 24 ms from the shortcut to the Markdown file with [Save directly](#save-directly), and 471 ms through Obsidian.
+A news article of 50 KB takes 24 ms from the shortcut to the Markdown file if knips [saves in a folder](#save-in-a-folder), and 471 ms through Obsidian.
 
 | Page | knips, saves directly | knips → Obsidian | Obsidian Web Clipper → Obsidian | knips with the Linux host |
 |---|---:|---:|---:|---:|
@@ -61,7 +61,7 @@ Pages were served locally. Scripts on saved websites were disabled.
 
 We timed each run from the shortcut or button command until the file appeared. Obsidian was already running with an empty vault.
 For Web Clipper we automated the second click as soon as its window was ready. The table excludes human reaction time and does not measure Quick Clip.
-The two Obsidian columns use the same destination. "Save directly" and the Linux host write the file themselves and skip the handoff to Obsidian.
+The two Obsidian columns use the same destination. Saving in a folder and the Linux host write the file themselves and skip the handoff to Obsidian.
 The fair comparison for them is Web Clipper saving to a file: 605 ms on the blog post, 681 ms on the news article and 2,282 ms on Wikipedia.
 
 The quality test used 16 saved pages and 14 purpose-built examples. Two came from the knips test suite, which may favour both clippers because they share extraction rules.
@@ -72,12 +72,12 @@ knips was corrected with the help of these pages. [docs/BENCHMARKS.md](docs/BENC
 ## Get started
 
 If you have Obsidian, start with the extension. It sends notes to `Clippings` in your last used vault.
-The first time you clip, your browser asks to open Obsidian. You can [change the vault, the folder and what a note looks like](#options-of-the-extension-alone).
+The first time you clip, your browser asks to open Obsidian. You can [change the vault, the folder and what a note looks like](#settings-of-the-extension-alone).
 
-In Chrome and Edge knips can also [save directly](#save-directly) into a folder, without opening Obsidian.
+In Chrome and Edge knips can also [save in a folder](#save-in-a-folder), without opening Obsidian.
 
 The optional [Linux host](#with-the-program-for-linux) writes Markdown to a folder of your choice, even without Obsidian.
-It also adds undo for every note, duplicate detection and per-site rules.
+It also adds duplicate detection and per-site rules, and undo moves notes to the trash.
 
 ### Install the extension
 
@@ -130,33 +130,36 @@ unpacked folder, download and unpack the release again for that. Your notes and 
 
 ## Use
 
-With the extension alone, **→** means knips handed the note to Obsidian. The browser does not tell knips whether Obsidian
+With the extension alone, **→** means knips sent the note to Obsidian. The browser does not tell knips whether Obsidian
 opened. If you cancelled its question, there is no note: click again and allow it. The preview keeps your changes for that.
 A red **!** means something went wrong.
-If it [saves directly](#save-directly), there is also undo, which deletes the note.
-
-The Linux host gives you a few more options.
+If it [saves in a folder](#save-in-a-folder), it uses the badges below. After the first note a small window once says where the note is.
 
 Click the red drop or press `Alt+Shift+K`. The badge on the icon tells what happened, and pointing at the
 icon tells more.
 
 | Badge | Meaning | Clicking again while it shows (5 seconds) |
 |---|---|---|
-| **OK** | The note is saved. | Undo: the note goes to the trash of the desktop. |
+| **OK** | The note is saved. | Says that the note is there already. One more click saves another copy. |
 | **=** | There already is a note of this page, nothing was saved. | Saves another copy. |
 | **↶** | The note was taken back. | Saves the page again. |
 | **…** | knips is still working, or waits until the page has loaded. | |
 | red **!** | Not saved. The tooltip gives the reason. | Tries again. |
-| red **OK** | Saved, but the host program failed on the way, or videos of a playlist are missing. | Undo. |
+| red **OK** | Saved, but the host program failed on the way, or videos of a playlist are missing. | For a page as with **OK**. For a playlist it gets what is missing. |
 | a number | So many videos of a playlist are done. | |
 
 - A second click within 0.6 seconds counts as a double click and does nothing.
 - If text is selected, only that text is saved. This does not count for text in input fields and in embedded
   frames (iframes); there knips saves the whole page.
 - If the name is taken, the new note is called "Title 1", "Title 2" and so on. knips never overwrites a note.
-- The tooltip also says how the note was made: the **fast way** (the host program reads the page) or the
-  **slow way** (the library [Defuddle](https://github.com/kepano/defuddle) reads it in the browser), with the
-  reason. [docs/DESIGN.md](docs/DESIGN.md) explains the two ways.
+- If the host program could not read a page, the library [Defuddle](https://github.com/kepano/defuddle) reads it in the
+  browser. The tooltip then says **slow way** with the reason. [docs/DESIGN.md](docs/DESIGN.md) explains the two ways.
+
+### Undo
+
+Right-click the icon and choose **Undo**. The entry names the last note, or how many notes a playlist made, and stays until
+the next note or until you close the browser. The Linux host moves the notes to the trash of the desktop. Without it they are
+deleted for good, but only if nobody changed them since. Notes that went to Obsidian have no undo here; delete them there.
 
 **Already saved** means that a note in one of the folders from the settings, or in a folder below, has the
 address of the page in its properties. knips ignores differences that do not matter, such as `www.`, `utm_…`
@@ -165,10 +168,10 @@ save selected text.
 
 ### Preview
 
-Right-click the icon and tick **Preview and open in Obsidian**. A click then first shows the name and the
-text of the note, and you can change both. **Save** (or `Ctrl+Enter`) writes the file and opens it in
-Obsidian. The first time, the browser asks whether it may open Obsidian. Click outside the window and it
-closes without saving.
+Right-click the icon and tick **Preview before saving**, or tick it in the settings. A click then first shows the name and the
+text of the note, and you can change both. **Save** (or `Ctrl+Enter`) saves the note and opens it in Obsidian, unless knips
+[saves in a folder](#save-in-a-folder). The first time, the browser asks whether it may open Obsidian. Click outside the
+window and it closes without saving.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/popup-dark.png">
@@ -178,7 +181,7 @@ closes without saving.
 Below the text you can enter another folder for this one note. It is inside your usual one, or with Obsidian in the vault. The arrow next to **Save** has more ways:
 
 - **Copy to clipboard** copies the text, and **Download as file** gives it to your browser as a Markdown file. Neither saves a note.
-- **Open in Obsidian** hands this one note to Obsidian. It is only there if knips [saves directly](#save-directly).
+- **Open in Obsidian** sends this one note to Obsidian. It is only there if knips [saves in a folder](#save-in-a-folder).
 
 ### Copy or download
 
@@ -200,9 +203,8 @@ counts along. Keep the tab open until it says **OK**.
 - Videos you already have a note of are skipped, so a later click only gets what is new or was missing.
 - Videos without a transcript get no note, the tooltip names them. This includes private videos, those with an age limit and
   those for members of a channel.
-- For 25 seconds after the **OK**, a click takes all notes of this run back: the Linux host moves them to the trash, without it
-  they are deleted.
-- Without the Linux host, knips writes the notes into the folder of [Save directly](#save-directly). If you use Obsidian for your
+- [Undo](#undo) takes all notes of the last run back.
+- Without the Linux host, knips writes the notes into [your folder](#save-in-a-folder). If you use Obsidian for your
   notes instead, the click opens the page of [Save many links](#save-many-links) with the playlist in it, and you choose a folder there.
 - YouTube blocks who asks too much. In one test a list of 686 videos stopped after 607, and a second click more than an
   hour later got the rest. In another, YouTube sent no more video pages a few minutes after a list of 158 videos.
@@ -212,7 +214,7 @@ counts along. Keep the tab open until it says **OK**.
 
 ### Save many links
 
-Right-click the icon and choose **Save many links …**. A page opens that takes the bookmarks you exported from
+Right-click the icon and choose **Save many links …**, or open it in the settings. A page opens that takes the bookmarks you exported from
 your browser, a text or Markdown file with links, or pasted text. It shows how many pages it found, in which
 folders, and what it leaves out, such as files and addresses in your own network. Untick what you do not want
 and click **Start** ([picture](docs/images/import.png)).
@@ -225,38 +227,37 @@ and click **Start** ([picture](docs/images/import.png)).
 - Pages you already have a note of are skipped. A link that leads on to another address is loaded once more to see that.
 - After three failures in a row knips leaves a website alone.
 - At the end you see what was not saved and why ([picture](docs/images/import-result.png)). You can try those
-  again, take everything back, or save a report.
+  again, take everything back after a question, or save a report.
 
 Without the program you first choose a folder of your vault, and knips writes the notes there itself. This needs
 Chrome or Edge, does not work in Firefox, and undo deletes the notes instead of moving them to the trash.
 
-## Options of the extension alone
+## Settings of the extension alone
 
-Right-click the icon and open the options. There you choose the vault, the folder, the names, the tags and the template of new notes.
-Without a vault the notes go to the one you used last, without a folder to the top of the vault. A link
+Right-click the icon and choose **Options**. There you choose the vault, the folder, the names, the tags and the template of new notes.
+Without a vault the notes go to the one you used last, without a folder to the root of the vault. A link
 opens the vault, so you can see whether its name is right. "Save many links" takes the names, tags and template from here,
 but not the vault and the folder.
 
 A template says which properties a note has and how its text is laid out. An example below it shows the result while you
-type, and a button brings the usual template back. [docs/SETTINGS.md](docs/SETTINGS.md#templates) lists everything that can stand in it.
+type, and a button restores the default template. [docs/SETTINGS.md](docs/SETTINGS.md#templates) lists everything that can stand in it.
 
-### Save directly
+### Save in a folder
 
-In Chrome and Edge the options also let you choose what a click does:
+In Chrome and Edge the settings also let you choose how knips saves notes:
 
-- **Save directly** writes the note into a folder you choose. Obsidian does not open and does not have to be installed.
-- **Open in Obsidian** hands the note to Obsidian.
+- **In a folder**: knips writes the note into a folder you choose. Obsidian can stay closed.
+- **In Obsidian**: Obsidian opens and saves the note. knips needs no access to a folder. Each click creates a new note in Obsidian, and knips cannot undo that.
 
-knips asks after the installation which of the two you want. If you close that page without an answer, the first click
+Until 1.9.2 these were called “Save directly” and “Open in Obsidian”. knips asks after the installation which of the two you want. If you close that page without an answer, the first click
 opens it again.
 
-For **Save directly** you choose the folder once. The browser asks whether knips may edit files there, and then a second
-time. Choose **Allow on every visit** the second time, or the access ends when you close the options. The browser does
+You choose the folder once. The browser asks whether knips may edit files there, and then a second
+time. Choose **Allow on every visit** the second time, or the access ends when you close the settings. The browser does
 not accept some folders, such as the home folder or Documents itself; a folder inside Documents is fine.
 
 knips never overwrites a file there. If the name is taken, the new note is called "Title 1". If the access or the folder
-is gone, knips says so and opens the options, and the note is not saved. The preview has a button for that. The preview
-is called **Preview before saving** then and does not open the note in Obsidian.
+is gone, knips says so and opens the settings, and the note is not saved. The preview has a button for that.
 
 Firefox does not let extensions write into a folder. Brave does so only after you switch on
 `brave://flags/#file-system-access-api`.

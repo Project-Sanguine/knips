@@ -1,6 +1,6 @@
 import { alone, copy, download } from './obsidian.js';
-import { chosen, safeName } from './folder.js';
-import { DRAFT, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, save, undo, watch, way } from './common.js';
+import { chosen, safeName, undoer } from './folder.js';
+import { DRAFT, IMPORT_TABS, UNDO, cleanUp, clip, clipPlaylist, explain, extract, inPage, isPlaylist, needsSetup, offerUndo, save, undo, watch, way } from './common.js';
 
 const RED = '#c00000';
 const INK = '#0e0e0e';
@@ -12,7 +12,7 @@ const STAY_LONG = 25_000;
 const DOUBLE = 600;
 
 const running = new Set();
-/** For each tab with a badge: what a second click does, { url, since, end, undo or again }. `undo` is { paths, into, made, place }. */
+/** For each tab with a badge: what a second click does, { url, since, end, saved: name of the note that is there, or again: save another copy }. */
 const open = new Map();
 /** When a click last opened a page of knips. The second one of a double click can land there. */
 let led = -Infinity;
@@ -32,7 +32,7 @@ function offer(tab, next, later, stay = STAY) {
 		close(tab.id);
 		show(tab.id, '', `${chrome.runtime.getManifest().action.default_title}${later ? `\n\n${later}` : ''}`);
 	}, stay);
-	// A reload takes the badge away, so a click must not undo any more.
+	// A reload takes the badge away, so a click means the page anew.
 	const unwatch = watch(tab.id, () => close(tab.id));
 	const end = () => {
 		clearTimeout(timer);
@@ -46,7 +46,12 @@ function close(tabId) {
 	open.delete(tabId);
 }
 
-async function takeBack(tab, { paths, into, made, place }) {
+/** Takes the last save back, from the menu of the icon. */
+async function takeBack(tab) {
+	const { [UNDO]: last } = await chrome.storage.session.get(UNDO);
+	if (!last) return;
+	const { paths, into, made } = last;
+	const place = alone() ? await undoer() : undefined;
 	const moved = [];
 	const gone = [];
 	const left = [];
@@ -67,35 +72,63 @@ async function takeBack(tab, { paths, into, made, place }) {
 			break;
 		}
 	}
+	// What is left can be tried again.
+	if (left.length) await chrome.storage.session.set({ [UNDO]: { ...last, paths: left } });
+	else await chrome.storage.session.remove(UNDO);
 	const what = [
 		moved.length && `${alone() ? 'Deleted' : 'Moved to the trash'}: ${paths.length > 1 ? count(moved.length, 'note') : moved[0]}`,
 		gone.length && (paths.length > 1 ? `Not found: ${gone.length}` : gone[0]),
 	].filter(Boolean).join('. ');
-	if (left.length) {
-		show(tab.id, '!', `Not undone: ${count(left.length, 'note')}. ${why}\n${what && `${what}\n`}Click again to try the rest.`, RED);
-		return offer(tab, { undo: { paths: left, into, made, place } }, `Not undone: ${count(left.length, 'note')}`, STAY_LONG);
-	}
+	if (left.length) return show(tab.id, '!', `Not undone: ${count(left.length, 'note')}. ${why}${what && `\n${what}`}`, RED);
 	if (!moved.length) return show(tab.id, '!', `Not undone: ${what}`, RED);
 	show(tab.id, '↶', what);
 	offer(tab, {}, what);
 }
 
+/** Names the last save in the menu of the icon, or hides the entry. */
+async function showUndo() {
+	const { [UNDO]: last } = await chrome.storage.session.get(UNDO);
+	const name = last?.paths.length > 1 ? count(last.paths.length, 'note') : last?.paths[0].split('/').pop();
+	// The menu shows a single & as a line below the next letter.
+	const short = name?.length > 45 ? `${name.slice(0, 45)}…` : name;
+	const title = (alone() ? `Undo: delete ${short}` : `Undo: move ${short} to the trash`).replaceAll('&', '&&');
+	await chrome.contextMenus.update(UNDO, last ? { visible: true, title } : { visible: false }).catch(() => {});
+}
+
+/** How to take a save back, for the tooltip. */
+const HOW = 'To undo, right-click the icon.';
+
+function showKnown(tab, name) {
+	show(tab.id, '=', `Already saved: ${name}\nClick again to save another copy.`);
+	offer(tab, { again: true }, `Already saved: ${name}`);
+}
+
+/** Opens the small window once, after the first note: a badge alone does not tell a new user where the note is. */
+async function showFirst(tab, { message, path, place }) {
+	if ((await chrome.storage.local.get('seen')).seen) return;
+	await chrome.storage.local.set({ seen: true });
+	const folder = place?.root.name ?? path.slice(0, path.lastIndexOf('/'));
+	await chrome.action.setPopup({ popup: `popup.html?${new URLSearchParams({ saved: message, folder })}` });
+	// Chrome 126 has no such window, and another one may be in front by now. The tooltip says the same.
+	await chrome.action.openPopup?.({ windowId: tab.windowId }).catch(() => {});
+	await applyMode();
+}
+
 async function store(tab, again) {
 	show(tab.id, '…', 'knips is saving … This takes a moment if the page is still loading or very long.');
 	const note = await clip(tab.id, again);
-	if (note.known) {
-		show(tab.id, '=', `Already saved: ${note.message}\nClick again to save another copy.`);
-		return offer(tab, { again: true }, `Already saved: ${note.message}`);
-	}
+	if (note.known) return showKnown(tab, note.message);
 	if (!note.path) {
 		// The browser does not tell whether the user let it open Obsidian, so this is no OK.
-		show(tab.id, '→', `Handed to Obsidian: ${note.message}\nNo note there? Click again and allow the browser to open Obsidian.`);
-		return offer(tab, {}, `Last handed to Obsidian: ${note.message}`);
+		show(tab.id, '→', `Sent to Obsidian: ${note.message}\nNo note there? Click again and allow the browser to open Obsidian.`);
+		return offer(tab, {}, `Last sent to Obsidian: ${note.message}`);
 	}
-	const what = alone() ? note.message : `${note.message}\n${way(note)}`;
+	const what = `${note.message}${note.place ? `, in the folder “${note.place.root.name}”` : ''}${note.broken ? `\n${way(note)}` : ''}`;
 	// Red also with an OK: the note is fine, but the host needs a look.
-	show(tab.id, 'OK', `Saved: ${what}\nClick again to undo.`, note.broken ? RED : INK);
-	offer(tab, { undo: { paths: [note.path], place: note.place } }, `Last saved: ${what}`);
+	show(tab.id, 'OK', `Saved: ${what}\n${HOW}`, note.broken ? RED : INK);
+	offer(tab, { saved: note.message }, `Last saved: ${what}\n${HOW}`);
+	await offerUndo({ paths: [note.path], place: note.place });
+	showFirst(tab, note).catch(() => {}); // Nothing waits for a window.
 }
 
 const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
@@ -108,7 +141,7 @@ const chromium = () => Boolean(chrome.runtime.getManifest().optional_host_permis
 
 async function storePlaylist(tab) {
 	if (alone() && !await chosen()) {
-		if (!chromium()) throw new Error('This browser cannot save a playlist at once. Open one of its videos and click again.');
+		if (!chromium()) throw new Error('knips cannot save a whole playlist in this browser. Open one of its videos and click again.');
 		// Obsidian takes one note at a time and shows each. The import writes them into a folder, and asks for one.
 		led = Date.now();
 		await chrome.tabs.create({ url: `import.html?${new URLSearchParams({ link: tab.url })}`, index: tab.index + 1, openerTabId: tab.id });
@@ -131,14 +164,15 @@ async function storePlaylist(tab) {
 		stopped && `Stopped early: ${stopped}`,
 	].filter(Boolean).join('\n');
 	const bad = failed.length || stopped || !complete;
-	if (saved.length) show(tab.id, 'OK', `Saved: ${what}\nClick again to undo.`, bad ? RED : INK);
+	if (saved.length) show(tab.id, 'OK', `Saved: ${what}\n${HOW}`, bad ? RED : INK);
 	else show(tab.id, bad || !known ? '!' : '=', `Nothing new saved: ${what}`, bad || !known ? RED : INK);
-	offer(tab, saved.length ? { undo: { paths: saved, into: [title], made, place } } : {}, `Last saved: ${what}`, STAY_LONG);
+	offer(tab, {}, `Last saved: ${what}`, STAY_LONG);
+	if (saved.length) await offerUndo({ paths: saved, into: [title], made, place });
 }
 
 /** Playlists that ended because the browser stopped this script. Nothing else would ever change their badge. */
 async function showInterrupted() {
-	const { [IMPORT_TABS]: _, [DRAFT]: __, ...runs } = await chrome.storage.session.get();
+	const { [IMPORT_TABS]: _, [DRAFT]: __, [UNDO]: ___, ...runs } = await chrome.storage.session.get();
 	await chrome.storage.session.remove(Object.keys(runs));
 	for (const [key, { done, total }] of Object.entries(runs)) {
 		const tabId = Number(key);
@@ -165,8 +199,8 @@ async function click(tab) {
 	if (running.has(tab.id) || Date.now() - Math.max(led, last?.since ?? led) < DOUBLE) return; // A double click must not count twice.
 	// On another page the click means that page.
 	const next = last?.url === tab.url ? last : undefined;
-	await act(tab, next?.undo ? 'Not undone' : 'Not saved', async () => {
-		if (next?.undo) await takeBack(tab, next.undo);
+	await act(tab, 'Not saved', async () => {
+		if (next?.saved) showKnown(tab, next.saved);
 		else if (isPlaylist(tab.url)) await storePlaylist(tab);
 		else if (await unanswered()) await showOptions(tab, '?first');
 		else await store(tab, next?.again);
@@ -193,20 +227,19 @@ async function showOptions(tab, search = '') {
 /** What the menu can do with a note without saving it: the entry, what happened, and what runs in the page for it. */
 const WAYS = {
 	copy: { entry: 'Copy to clipboard', done: 'Copied', failed: 'Not copied', script: ({ text }) => ({ func: copy, args: [text] }) },
-	download: { entry: 'Download as file', done: 'Handed to the downloads of the browser', failed: 'Not downloaded', script: ({ title = '', text }) => ({ func: download, args: [`${safeName(title)}.md`, text] }) },
+	download: { entry: 'Download as file', done: 'Sent to the downloads of your browser', failed: 'Not downloaded', script: ({ title = '', text }) => ({ func: download, args: [`${safeName(title)}.md`, text] }) },
 };
 
 async function handOut(tab, { done, failed, script }, { frameId, selectionText }) {
 	// Pages of the browser have no tab here, or one without a number.
 	if (!(tab?.id >= 0) || running.has(tab.id)) return;
-	// Before anything is touched: the run of a playlist can be taken back for a while.
-	if (isPlaylist(tab.url)) return show(tab.id, '!', `${failed}: This page is a playlist. Open one of its videos.${open.get(tab.id)?.undo ? '\nClick to undo what was saved.' : ''}`, RED);
+	if (isPlaylist(tab.url)) return show(tab.id, '!', `${failed}: This page is a playlist. Open one of its videos and try again.`, RED);
 	await act(tab, failed, async () => {
 		show(tab.id, '…', 'knips is reading the page …');
 		// Without this it would be the whole page, although the menu was opened on some text.
-		if (selectionText?.trim() && (frameId || await inPage(tab.id, { func: () => getSelection()?.isCollapsed ?? true }))) throw new Error('knips cannot read text that is selected in a field or in an embedded page.');
+		if (selectionText?.trim() && (frameId || await inPage(tab.id, { func: () => getSelection()?.isCollapsed ?? true }))) throw new Error('knips cannot read text that is selected in an input field or an embedded page. Copy it as usual.');
 		const note = await extract(tab.id);
-		if (!await inPage(tab.id, script(note))) throw new Error('This page or the browser does not allow it. In the preview of knips it works.');
+		if (!await inPage(tab.id, script(note))) throw new Error('This page does not allow it. Right-click the icon, tick “Preview before saving” and use the arrow next to Save.');
 		show(tab.id, 'OK', `${done}: ${note.title || 'Untitled'}`, note.broken ? RED : INK);
 		offer(tab, {}, '');
 	});
@@ -230,8 +263,9 @@ chrome.runtime.onMessage.addListener(({ playlist, write, reopen }, { url, tab },
 	if (playlist && url === chrome.runtime.getURL('popup.html')) click(playlist);
 	if (write && url === chrome.runtime.getURL('popup.html')) {
 		const { tabId, note } = write;
-		save(tabId, note).then(({ place, ...saved }) => {
+		save(tabId, note).then(async ({ place, ...saved }) => {
 			show(tabId, '', chrome.runtime.getManifest().action.default_title);
+			if (place) await offerUndo({ paths: [saved.path], place });
 			answer(saved);
 		}, (error) => {
 			// The preview may be closed by now and cannot say it.
@@ -248,22 +282,28 @@ showInterrupted();
 // instead of firing onClicked.
 const MENU = 'preview';
 const IMPORT = 'import';
-const PREVIEW = 'Preview and open in Obsidian';
 
 async function applyMode() {
-	const { preview = false, direct = false } = await chrome.storage.local.get(['preview', 'direct']);
+	const { preview = false } = await chrome.storage.local.get('preview');
 	await chrome.action.setPopup({ popup: preview ? 'popup.html' : '' });
 	// Right after the installation there is no menu yet.
-	await chrome.contextMenus.update(MENU, { checked: preview, title: direct ? 'Preview before saving' : PREVIEW }).catch(() => {});
+	await chrome.contextMenus.update(MENU, { checked: preview }).catch(() => {});
 }
-chrome.storage.onChanged.addListener(({ direct }) => { if (direct) applyMode(); });
+chrome.storage.onChanged.addListener(({ preview, direct, [UNDO]: last }) => {
+	if (preview) applyMode();
+	// knips cannot take back what Obsidian saves, so the menu must not offer it for an older note.
+	if (direct?.newValue === false) chrome.storage.session.remove(UNDO);
+	if (last) showUndo();
+});
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
+	if (reason !== 'install') chrome.storage.local.set({ seen: true }); // Whoever had knips before needs no first window.
 	if (reason === 'install' && !alone()) chrome.runtime.openOptionsPage();
-	else if (reason === 'install' && chromium()) chrome.tabs.create({ url: 'options.html?first' });
+	else if (reason === 'install') chrome.tabs.create({ url: 'options.html?first' });
 	chrome.contextMenus.removeAll(() => {
-		chrome.contextMenus.create({ id: MENU, type: 'checkbox', title: PREVIEW, contexts: ['action'] }, applyMode);
+		chrome.contextMenus.create({ id: MENU, type: 'checkbox', title: 'Preview before saving', contexts: ['action'] }, applyMode);
 		if (chromium()) chrome.contextMenus.create({ id: IMPORT, title: 'Save many links …', contexts: ['action'] });
+		if (!alone() || chromium()) chrome.contextMenus.create({ id: UNDO, title: 'Undo', contexts: ['action'], visible: false }, showUndo);
 		for (const [id, { entry }] of Object.entries(WAYS)) chrome.contextMenus.create({ id, title: entry, contexts: ['action', 'page', 'selection'] });
 	});
 });
@@ -271,11 +311,12 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 // there so that the browser runs this script at its start.
 chrome.runtime.onStartup.addListener(() => {});
 applyMode();
+showUndo();
 cleanUp();
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 	const { menuItemId, checked } = info;
 	if (WAYS[menuItemId]) return handOut(tab, WAYS[menuItemId], info);
+	if (menuItemId === UNDO) return tab && !running.has(tab.id) ? act(tab, 'Not undone', () => takeBack(tab)) : undefined;
 	if (menuItemId === IMPORT) return chrome.tabs.create({ url: 'import.html' });
-	await chrome.storage.local.set({ preview: checked });
-	await applyMode();
+	await chrome.storage.local.set({ preview: checked }); // The listener above does the rest.
 });

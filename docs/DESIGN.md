@@ -81,7 +81,9 @@ come from one walk:
 
 ## Save directly
 
-In browsers based on Chromium the version from a store can write the note itself. The user picks a folder in the options,
+The settings call this “In a folder”.
+
+In browsers based on Chromium the version from a store can write the note itself. The user picks a folder in the settings,
 and the browser gives knips a handle for it, which is kept in IndexedDB, the only storage that can hold one.
 
 - A lasting access exists only with the answer "Allow on every visit". Chromium offers it when a folder from storage is
@@ -89,9 +91,12 @@ and the browser gives knips a handle for it, which is kept in IndexedDB, the onl
   folder. A back button that could lead to the page counts as open. So after the choice `background.js` replaces the
   tab with a new one, without reading the folder. This was tried with Chromium 159.
 - Without access or folder knips does not fall back to Obsidian. Who saves directly may not have it, and the browser would
-  not tell. The badge shows the reason and the options open.
+  not tell. The badge shows the reason and the settings open.
 - The background script writes. A page for that (an offscreen document) is not needed.
 - Undo deletes, because a browser has no trash. It only does so if size and time of the file are still the same.
+  The browser stops the background script after 30 idle seconds, so these, and the handle of the folder, are kept in
+  IndexedDB for the last save. Undo is an entry in the menu of the icon and no second click, because nobody expects a
+  click on the button that saves to delete.
 - Chromium refuses more names than Obsidian: format characters, a `~` at the start or end, names that Windows reserves.
   `safeName` was tried with 37,000 names against Chromium.
 - For a moment there is a second file with the ending `.crswap` beside the note. Chromium writes there first.

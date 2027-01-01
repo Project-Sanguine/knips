@@ -14,7 +14,8 @@ export async function pick() {
 		return await showDirectoryPicker({ id: 'knips', ...WRITE });
 	} catch (error) {
 		if (error.name === 'AbortError') return undefined;
-		throw new Error(`This folder cannot be used: ${error.message}`);
+		console.warn(error);
+		throw new Error('Your browser does not allow this folder. Choose another one, for example a new folder inside Documents.');
 	}
 }
 
@@ -58,12 +59,10 @@ export function safeName(title) {
 /**
  * Writes notes into this folder and never touches a file of others.
  * write(title, text, into) gives the path in the folder. list() gives the notes that are there. undo(path) deletes such a note and gives { why it is still
- * there } or { missing: true }. Both throw what the browser says.
+ * there } or { missing: true }. Both throw what the browser says. `written` has size and time of each note written here, `made` the
+ * paths of the folders made here. Another writer with these two can take the same notes back.
  */
-export function writer(root) {
-	const written = new Map();
-	/** The folders made here, as paths. */
-	const made = new Set();
+export function writer(root, written = new Map(), made = new Set()) {
 	/** What list() gave, each with the names of the properties that hold an address. */
 	const lists = new Map();
 
@@ -71,7 +70,7 @@ export function writer(root) {
 		let folder = root;
 		for (const [i, name] of into.entries()) {
 			folder = await folder.getDirectoryHandle(name).catch((error) => {
-				if (error.name === 'TypeMismatchError') throw new TypeError(`There is a file with the name of this folder: ${name}`);
+				if (error.name === 'TypeMismatchError') throw new TypeError(`There is a file named “${name}” where this folder should be. Rename the file or use another folder name.`);
 				if (error.name !== 'NotFoundError') throw error;
 				made.add(into.slice(0, i + 1).join('/'));
 				return folder.getDirectoryHandle(name, { create: true });
@@ -105,6 +104,8 @@ export function writer(root) {
 
 	return {
 		root,
+		written,
+		made,
 		/** One after the other in all pages of knips, so that two notes never get the same name. `url` is the page in the lists. */
 		write(title, text, into = [], url = undefined) {
 			const mine = navigator.locks.request('write', () => create(title, text, into));
@@ -134,7 +135,7 @@ export function writer(root) {
 				for (const folder of names) folders.push(await folders.at(-1).getDirectoryHandle(folder));
 				const { size, lastModified } = await (await folders.at(-1).getFileHandle(name)).getFile();
 				const was = written.get(path);
-				if (was?.size !== size || was.lastModified !== lastModified) return { why: `The note was changed since: ${path}` };
+				if (was?.size !== size || was.lastModified !== lastModified) return { why: `The note has changed since knips saved it, so it was kept: ${path}` };
 				await folders.at(-1).removeEntry(name);
 			} catch (error) {
 				if (error.name !== 'NotFoundError') throw error;
@@ -205,13 +206,13 @@ export async function chosen() {
 	const { direct } = await chrome.storage.local.get('direct');
 	if (!direct) return undefined;
 	const root = await kept();
-	if (!root) throw setUp('knips does not know the folder for your notes. Choose it in the options, then click again.');
-	if (!await allowed(root)) throw setUp(`The browser does not let knips write into the folder “${root.name}” any more. Allow it in the options, then click again.`);
+	if (!root) throw setUp('No folder is chosen for your notes. Choose one in the settings, then click again.');
+	if (!await allowed(root)) throw setUp(`knips may no longer save in the folder “${root.name}”. Allow it in the settings, then click again.`);
 	if (!await current?.root.isSameEntry(root)) current = writer(root);
 	return current;
 }
 
-const gone = (root) => setUp(`The folder “${root.name}” is no longer there. Choose another one in the options, then click again.`);
+const gone = (root) => setUp(`knips can’t access the folder “${root.name}”. Choose another one in the settings, then click again.`);
 
 /** The folder if the browser saves the notes, or nothing. Fails if it could not save there. For the preview, before anybody changes the text. */
 export async function ready() {
@@ -228,7 +229,10 @@ export async function saveIn(place, { title, text, folder = '', url }) {
 		return { message: path, path, place };
 	} catch (error) {
 		if (error.name === 'NotFoundError') throw gone(root);
-		throw new Error(`Could not save in the folder “${root.name}”: ${error.message}`);
+		if (error.name === 'QuotaExceededError') throw new Error('The disk is full. Free some space, then click again.');
+		if (error instanceof TypeError) throw error; // Only a name can be the fault, and the message names it.
+		console.warn(error);
+		throw new Error(`The browser could not write into the folder “${root.name}”. Check that the folder is not read-only, or choose another one in the settings.`);
 	}
 }
 
@@ -251,7 +255,17 @@ export async function shelf() {
 	};
 }
 
-/** Deletes a note that this script saved in this place a moment ago: { ok, message }, as the host answers. */
+/** Keeps what it takes to delete these notes again. The browser stops the background script after 30 idle seconds, and the options can have another folder by then. */
+export const keepUndo = ({ root, written, made }, paths) => database('readwrite', (store) => store.put({ root, made, written: new Map(paths.map((path) => [path, written.get(path)])) }, 'undo'));
+
+/** The place for takeBack, from what keepUndo kept. */
+export async function undoer() {
+	const { root, written, made } = await database('readonly', (store) => store.get('undo'));
+	if (!await allowed(root)) throw setUp(`knips may no longer change the folder “${root.name}”. Allow it in the settings, then choose Undo again.`);
+	return writer(root, written, made);
+}
+
+/** Deletes a note that knips saved in this place: { ok, message }, as the host answers. */
 export async function takeBack(path, place) {
 	const { why, missing } = await place.undo(path);
 	return { ok: !why && !missing, message: missing ? `The note is no longer there: ${path}` : why ?? path };

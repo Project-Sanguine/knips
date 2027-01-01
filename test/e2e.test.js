@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ARTICLE, attach, badge, call, click, dir, extension, files, go, html, look, open, openPreview, options, pause, root, run, sleep, start, stop, targets, until, worker, youtube } from './chromium.js';
+import { ARTICLE, attach, badge, call, choose, click, dir, extension, files, go, html, look, open, openPreview, options, pause, root, run, sleep, start, stop, targets, until, worker, youtube } from './chromium.js';
 
 const LIST = 'https://www.youtube.com/playlist?list=PL1';
 
@@ -17,12 +17,15 @@ test('after the installation the setup page opens', options, async () => {
 test('save and undo; after a reload a click saves again', options, async () => {
 	const tab = await open('https://a.test/one', () => html(ARTICLE));
 	await click(tab);
-	assert.match(await badge(tab, /^OK$/), /Saved: Hello\.md\nFast way/);
+	assert.match(await badge(tab, /^OK$/), /^Saved: Hello\.md\nTo undo, right-click the icon\.$/);
 	assert.deepEqual(files('notes'), ['Hello.md']);
 	await pause();
 	// Only another address of the same page, as on X.
 	await run(`history.replaceState(0, '', '#x'); history.replaceState(0, '', '/one')`, tab);
 	await click(tab);
+	assert.match(await badge(tab, /^=$/), /^Already saved: Hello\.md/);
+	assert.deepEqual(files('notes'), ['Hello.md'], 'a second click deletes nothing');
+	await choose('undo', tab);
 	assert.match(await badge(tab, /^↶$/), /Moved to the trash: Hello\.md/);
 	assert.deepEqual([files('notes'), files('data/Trash/files')], [[], ['Hello.md']]);
 	await pause();
@@ -46,11 +49,9 @@ async function preview(tab) {
 
 test('the preview saves the name and the text as they were changed', options, async () => {
 	const tab = await open('https://a.test/preview', () => html(ARTICLE));
-	// A click gives access to the page, a second one takes the note back.
-	await click(tab);
+	await click(tab); // Gives access to the page.
 	await badge(tab, /^OK$/);
-	await pause();
-	await click(tab);
+	await choose('undo', tab);
 	await badge(tab, /^↶$/);
 	const earlier = files('notes');
 	const popup = await preview(tab);

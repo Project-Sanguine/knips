@@ -37,18 +37,19 @@ await import('../extension/background.js');
 const { badge } = chrome;
 let id = 0;
 beforeEach(() => { [videos, sent, loaded, saveFails, complete, undoFails, old] = [[], [], [], false, true, {}, false]; id++; });
+const undo = () => chrome.contextMenus.onClicked.fire({ menuItemId: 'undo' }, { id, url: 'https://www.youtube.com/playlist?list=PL1' });
 const click = () => chrome.action.onClicked.fire({ id, url: 'https://www.youtube.com/playlist?list=PL1' });
 
 test('each new video becomes a note in the folder of the playlist, the others are named', async () => {
 	videos = ['new', 'known', 'silent', 'new', 'new'];
 	await click();
 	assert.equal(badge.text, 'OK');
-	assert.match(badge.title, /Saved: 3 notes from "My list", 5 videos\nAlready saved: 1\nNo transcript: 1: Quiet one\nClick again to undo/);
+	assert.match(badge.title, /Saved: 3 notes from "My list", 5 videos\nAlready saved: 1\nNo transcript: 1: Quiet one\nTo undo, right-click/);
 	assert.ok(sent.every((m) => m.into.join() === 'My list'));
 	assert.ok(!loaded.includes(urlOf(1)), 'a video with a note is not loaded');
 	mock.timers.tick(1000);
 	sent = [];
-	await click();
+	await undo();
 	assert.deepEqual(sent.map((m) => [m.undo, m.into]), [1, 2, 3].map((n) => [`/x/My list/${n}.md`, ['My list']]));
 	assert.ok(sent.every((m) => m.made.join() === '/x/My list'));
 	assert.match(badge.title, /Moved to the trash: 3 notes/);
@@ -137,14 +138,14 @@ test('a note that is gone does not stop the undo of the others, a failure can be
 	mock.timers.tick(1000);
 	undoFails = { '/x/My list/2.md': 'The note is no longer there: 2.md', '/x/My list/3.md': 'The trash is full' };
 	sent = [];
-	await click();
+	await undo();
 	assert.equal(sent.length, 4);
 	assert.equal(badge.text, '!');
-	assert.match(badge.title, /Not undone: 1 note\. The trash is full\nMoved to the trash: 2 notes\. Not found: 1\nClick again/);
+	assert.match(badge.title, /Not undone: 1 note\. The trash is full\nMoved to the trash: 2 notes\. Not found: 1$/);
 	mock.timers.tick(1000);
 	undoFails = {};
 	sent = [];
-	await click();
+	await undo();
 	assert.deepEqual(sent.map((m) => m.undo), ['/x/My list/3.md']);
 	assert.equal(badge.text, '↶');
 });
@@ -167,8 +168,8 @@ test('what is done so far is on record only while it runs', async () => {
 	chrome.storage.session.set = (more) => { seen.push(more[id]); return set(more); };
 	await click();
 	chrome.storage.session.set = set;
-	assert.deepEqual(seen, [{ done: 0, total: 0 }, { done: 1, total: 2 }, { done: 2, total: 2 }]);
-	assert.deepEqual(chrome.session, {});
+	assert.deepEqual(seen.filter(Boolean), [{ done: 0, total: 0 }, { done: 1, total: 2 }, { done: 2, total: 2 }]);
+	assert.deepEqual(Object.keys(chrome.session), ['undo']);
 });
 
 test('a list that breaks off keeps the videos known by then', async (t) => {

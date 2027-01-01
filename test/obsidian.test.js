@@ -82,7 +82,7 @@ afterEach(() => { delete globalThis.chrome; });
 test('a click hands the note to Obsidian and leaves the clipboard alone where it can', async () => {
 	const seen = store('linux');
 	assert.equal(alone(), true);
-	assert.deepEqual(await clip(1), { message: 'A b c --- d' });
+	assert.deepEqual(await clip(1), { message: 'Clippings/A b c --- d' });
 	assert.equal(seen.url.searchParams.get('file'), 'Clippings/A b c --- d');
 	assert.equal(seen.url.searchParams.get('content'), (await toNote(FIELDS)).text);
 	assert.equal(seen.clipboard, null);
@@ -98,7 +98,7 @@ test('long notes and other systems go through the clipboard', async () => {
 		assert.equal(seen.url.searchParams.get('file'), 'Clippings/Untitled');
 	}
 	store('win', false);
-	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /did not let knips copy/);
+	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /browser blocked that/);
 });
 
 test('the note goes to the vault and folder of the settings, with their tags', async () => {
@@ -133,7 +133,7 @@ test('Firefox without Obsidian: the page comes back and the reason is named', as
 	await handOver(1, { title: 'x', text: 'x' });
 	assert.equal(urls.length, 1);
 	chrome.scripting.executeScript = async () => { throw new Error('Missing host permission for the tab'); };
-	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /Is Obsidian installed/);
+	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /Obsidian did not open/);
 	assert.equal(urls[2], 'https://a.test/x');
 	assert.equal(seen.clipboard, null);
 });
@@ -150,7 +150,7 @@ test('Firefox: whoever follows a link right after the click stays there', async 
 	await handOver(1, { title: 'x', text: 'x' });
 	assert.equal(urls.length, 1);
 	loads = [1, 2];
-	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /Is Obsidian installed/);
+	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /Obsidian did not open/);
 	urls.length = 0;
 	chrome.tabs.get = async () => ({ status: 'complete' });
 	await handOver(1, { title: 'x', text: 'x' });

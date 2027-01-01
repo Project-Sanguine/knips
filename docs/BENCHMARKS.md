@@ -115,6 +115,8 @@ An interval that contains 1.0 means: no difference shown.
 
 ## Save directly
 
+The settings call this "In a folder" since 1.9.3.
+
 In Chrome and Edge the version for the stores can write the note into a folder itself. These two runs are newer than the
 table above, with later builds of 1.9.0, so compare only inside one table.
 

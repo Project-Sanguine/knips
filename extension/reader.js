@@ -36,7 +36,7 @@ async function call(name, value, long, module) {
 	const put = (string) => {
 		const bytes = new TextEncoder().encode(string);
 		const at = exports.blood_alloc(bytes.length, 16) >>> 0;
-		if (!at) throw new Error('The page is too large.');
+		if (!at) throw new Error('This page is too long for knips.');
 		new Uint8Array(memory.buffer, at, bytes.length).set(bytes);
 		return [at, bytes.length];
 	};
@@ -67,7 +67,7 @@ export async function inTime(work, what, module) {
 	let timer;
 	try {
 		return await new Promise((resolve, reject) => {
-			timer = setTimeout(() => reject(new Error('The reader took too long.')), LIMIT);
+			timer = setTimeout(() => reject(new Error('This took too long.')), LIMIT);
 			worker.onmessage = ({ data }) => resolve(data);
 			worker.onerror = ({ message }) => reject(new Error(message || 'The reader did not start.'));
 			worker.postMessage({ work: work.name, what, module });

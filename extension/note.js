@@ -25,7 +25,7 @@ export const names = (text, separator) => text.split(separator).map((name) => na
 function tagsOf(text) {
 	const tags = [...new Set(names(text, ',').map((tag) => tag.replace(/^#/, '')))];
 	const bad = tags.find((tag) => NO_TAG.test(tag) || /^\d*$/.test(tag));
-	if (bad !== undefined) throw new Error(`Obsidian does not take the tag “${bad}”. A tag has letters, numbers, _, - and /, no blanks, and not only numbers.`);
+	if (bad !== undefined) throw new Error(`Obsidian does not accept the tag “${bad}”. Use letters, numbers, _, - and /, without spaces. Numbers alone are not enough.`);
 	return tags;
 }
 

@@ -144,7 +144,7 @@ async function checkPage(tabId, address, movedOn) {
 		await wait();
 		if ((await chrome.tabs.get(tabId)).status === 'complete') break;
 	}
-	throw new Error('No program on this computer opens notes for Obsidian. Is Obsidian installed?');
+	throw new Error('Obsidian did not open. Install it or start it once, then click again.');
 }
 
 /** Lets Obsidian save a note, { title, text } or a promise of it, in the vault of the settings and their folder or its own `folder`. */
@@ -160,11 +160,11 @@ export async function handOver(tabId, note) {
 	if (whole && whole.length < MAX_ADDRESS) url = whole;
 	else {
 		const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: copy, args: [text] });
-		if (!result) throw new Error('The browser did not let knips copy the note.');
+		if (!result) throw new Error('This note can only go to Obsidian through the clipboard, and the page or the browser blocked that. Right-click the knips icon and choose “Download as file”.');
 		// Obsidian takes the clipboard instead of this text. If that is empty, version 1.16 makes an empty note.
 		url = `${url}${encodeURIComponent('Obsidian could not read the clipboard. The note is still there: paste it here.')}&clipboard`;
 	}
 	if (chrome.runtime.getURL('').startsWith('moz-')) await openInFirefox(tabId, url, (await chrome.tabs.get(tabId)).url);
 	else await chrome.tabs.update(tabId, { url });
-	return { message: url.endsWith('&clipboard') ? `${name}\nIf the note is empty, paste it there.` : name };
+	return { message: url.endsWith('&clipboard') ? `${file}\nIf the note is empty, paste it there.` : file };
 }

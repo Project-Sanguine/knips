@@ -1,6 +1,6 @@
 # Privacy policy of knips
 
-As of 2027-01-01, for knips 1.9.2.
+As of 2027-01-01, for knips 1.9.3.
 
 knips saves web pages that you choose as notes on your own computer. The project runs no server,
 collects no data and has no analytics, ads or accounts. Its developers receive nothing from your use of knips.
@@ -12,7 +12,7 @@ collects no data and has no analytics, ads or accounts. Its developers receive n
   text and other content, and facts about how the browser shows it. For selected text, only the selection is
   saved. The version from a store hands the note to Obsidian on your computer: in the address that opens
   Obsidian, or, if the note is long or the system is not Linux, through the clipboard, which then holds the note.
-  If you choose "Save directly" in its options, the browser writes the note into your folder instead, and neither
+  If you choose to save notes in a folder in its settings, the browser writes the note into your folder instead, and neither
   Obsidian nor the clipboard gets it, unless you choose "Open in Obsidian" or "Copy to clipboard" for a note.
   "Copy to clipboard" and "Download as file" give the note only to the clipboard or to the downloads of your browser.
   The version with the host program, a small program for Linux that you install yourself, hands the page to
@@ -25,13 +25,14 @@ collects no data and has no analytics, ads or accounts. Its developers receive n
 - **Your notes folders**: to see whether you already have a note of a page, the host program reads the
   beginning of the `.md` files in the folders of your settings and below. In the version from a store only "Save many
   links" and a click on a YouTube playlist do this, in the folder that you chose for them. They also write the notes there. Any other
-  click with "Save directly" reads no notes: it only looks whether the name of the new note is taken.
+  click that saves in a folder reads no notes: it only looks whether the name of the new note is taken.
 - **Your settings**: `~/.config/knips`. The setup page shows the folders of the vaults that Obsidian lists in
   its own settings file, so you can pick one.
 - **Obsidian's Templater settings** of the vault you save to, to know whether text of a page has to be made
   harmless.
 - **In the browser**: whether the preview is switched on, in the version from a store also the vault, folder, name,
-  tags and template of its options, whether it saves directly, and the folder for that. While a playlist or "Save many links" runs, how many videos are done and which tabs are open. If the
+  tags and template of its settings, whether it saves in a folder, and that folder. For Undo, the names of the notes you saved last,
+  until the next ones. While a playlist or "Save many links" runs, how many videos are done and which tabs are open. If the
   preview hands a note to Obsidian, that note until you close the browser, in case Obsidian did not open.
 
 The host program has no access to the network.

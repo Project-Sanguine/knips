@@ -17,8 +17,15 @@ export function browser({ run, host, session = {} }) {
 	const entries = [];
 	const area = (data) => ({
 		get: async () => ({ ...data }),
-		set: async (more) => void Object.assign(data, more),
-		remove: async (keys) => [keys].flat().forEach((key) => delete data[key]),
+		set: async (more) => {
+			Object.assign(data, more);
+			await chrome.storage.onChanged.fire(Object.fromEntries(Object.entries(more).map(([key, newValue]) => [key, { newValue }])));
+		},
+		remove: async (keys) => {
+			const gone = [keys].flat().filter((key) => key in data);
+			for (const key of gone) delete data[key];
+			await chrome.storage.onChanged.fire(Object.fromEntries(gone.map((key) => [key, {}])));
+		},
 	});
 	const set = (name) => async ({ [name]: value }) => { badge[name] = value; };
 	const chrome = {
@@ -34,7 +41,7 @@ export function browser({ run, host, session = {} }) {
 		permissions: { remove: async () => true },
 		tabs: { onUpdated: event(), onRemoved: event() },
 		action: { onClicked: event(), setBadgeText: set('text'), getBadgeText: async () => badge.text ?? '', setTitle: set('title'), setBadgeTextColor: set('ink'), setBadgeBackgroundColor: set('color'), setPopup: set('popup') },
-		contextMenus: { onClicked: event(), update: async () => {}, removeAll: (done) => { entries.length = 0; done(); }, create: (entry, done) => { entries.push(entry); done?.(); } },
+		contextMenus: { onClicked: event(), update: async (id, more) => void Object.assign(entries.find((entry) => entry.id === id) ?? {}, more), removeAll: (done) => { entries.length = 0; done(); }, create: (entry, done) => { entries.push(entry); done?.(); } },
 		storage: { local: area(local), session: area(session), onChanged: event() },
 		runtime: {
 			onMessage: event(),

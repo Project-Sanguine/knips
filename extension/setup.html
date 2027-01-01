@@ -55,40 +55,39 @@
 		<p id="pin">You do not see the drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
 		<p>A badge on the icon tells what happened:</p>
 		<dl>
-			<dt>OK</dt><dd>Saved. Click again while the badge shows to undo. The note goes to the trash.</dd>
+			<dt>OK</dt><dd>Saved. To undo, right-click the icon. The note goes to the trash.</dd>
 			<dt>=</dt><dd>You already have a note of this page. Click again to save another copy.</dd>
 			<dt>↶</dt><dd>The note was taken back.</dd>
 			<dt class="bad">!</dt><dd>Not saved. Point at the icon to read why.</dd>
 		</dl>
-		<p>To see and change a note before it is saved, right-click the icon and tick “Preview and open in Obsidian”.</p>
+		<p>Right-click the icon for more: preview a note before saving, save many links, copy or download the page.</p>
 	</section>
 
 	<form id="look" novalidate hidden>
-		<h2>What your notes look like</h2>
+		<h2>Note format</h2>
 		<section id="note">
-			<label for="name">Name of the note</label>
+			<label for="name">File name</label>
 			<input id="name" spellcheck="false" autocomplete="off" placeholder="{{title}}" aria-describedby="name-problem name-hint">
 			<p id="name-problem" class="error" role="alert"></p>
-			<p id="name-hint" class="quiet">{{title}} stands for the title of the page. {{date}} {{title}} puts the day before it.</p>
+			<p id="name-hint" class="quiet">{{title}} is the title of the page. For the date in front of it, write {{date}} {{title}}.</p>
 			<label for="tags">Tags</label>
 			<input id="tags" spellcheck="false" autocomplete="off" placeholder="No tags" aria-describedby="tags-problem tags-hint">
 			<p id="tags-problem" class="error" role="alert"></p>
-			<p id="tags-hint" class="quiet">Every new note gets them. Put commas between several tags.</p>
+			<p id="tags-hint" class="quiet">Separate tags with commas.</p>
 			<details>
-				<summary>Template and example</summary>
-				<label for="template">Template</label>
-				<textarea id="template" rows="12" spellcheck="false" autocomplete="off" aria-describedby="template-problem template-hint"></textarea>
+				<summary>Template</summary>
+				<textarea id="template" aria-label="Template" rows="12" spellcheck="false" autocomplete="off" aria-describedby="template-problem template-hint"></textarea>
 				<p id="template-problem" class="error" role="alert"></p>
-				<p id="template-hint" class="quiet">What a new note looks like. The lines between --- are its properties: add, remove or rename them as you like. knips fills in what stands in {{ }}.</p>
-				<p><button id="usual" type="button">Back to the usual template</button></p>
+				<p id="template-hint" class="quiet">The lines between --- are the properties of the note. knips replaces each {{variable}} with what it finds on the page.</p>
+				<p><button id="usual" type="button">Restore default template</button></p>
 				<details>
-					<summary>What can stand in {{ }}</summary>
+					<summary>Available variables</summary>
 					<dl class="places">
 						<dt>title, description, content</dt><dd>of the page</dd>
-						<dt>url, domain, site</dt><dd>its address, the short form of it, and the name of the website</dd>
+						<dt>url, domain, site</dt><dd>address, domain and name of the website</dd>
 						<dt>author, tags</dt><dd>one or several</dd>
-						<dt>published</dt><dd>the day it was published</dd>
-						<dt>date, time</dt><dd>now</dd>
+						<dt>published</dt><dd>date of publication</dd>
+						<dt>date, time</dt><dd>when you save it</dd>
 						<dt>image, language, words</dt><dd>address of the main picture, language, number of words</dd>
 					</dl>
 					<p>Filters change them: {{date|date:"DD.MM.YYYY"}}, {{title|lower}}, {{author|wikilink}}. <a href="https://github.com/Project-Sanguine/knips/blob/main/docs/SETTINGS.md#templates" target="_blank" rel="noopener">All filters</a></p>

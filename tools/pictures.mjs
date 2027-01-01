@@ -357,7 +357,7 @@ async function stores() {
 	await shoot(options, view);
 	await run(`document.activeElement.blur(); document.querySelector('form').scrollIntoView(); scrollBy(0, 8)`, options);
 	write('store/5-options.png', await compose(canvas, `${words('proud', 'Choose where your notes go and what they look like.')}
-		${browser({ ...window, address: 'Options of knips', inside: uri(await shoot(options, view)) })}`, big));
+		${browser({ ...window, address: 'knips settings', inside: uri(await shoot(options, view)) })}`, big));
 
 	write('store/tile.png', await compose(canvas, `<img class="knips" src="${art('extract')}" style="position:absolute;left:-20px;top:24px;width:216px;height:168px">
 		<p class="name" style="position:absolute;left:182px;top:88px;font-size:84px">knips<i>.</i></p>

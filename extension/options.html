@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Options of knips</title>
+<title>knips settings</title>
 <link rel="icon" href="icon32.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="setup.css">
@@ -10,74 +10,98 @@
 	<div id="top">
 		<img class="knips" src="art/cut.png" alt="">
 		<div>
-			<h1 id="head">Options of knips</h1>
-			<p id="summary">Where your notes go, and what they look like.</p>
+			<h1 id="head">Settings</h1>
+			<p id="summary" hidden></p>
 		</div>
 	</div>
 
+	<section id="welcome" hidden>
+		<h2>Where should knips save your notes?</h2>
+		<h3>In a folder</h3>
+		<p>Save notes directly to a folder, including one in your Obsidian vault. Obsidian can stay closed.</p>
+		<button id="use-folder" type="button" class="main">Choose a folder</button>
+		<p id="welcome-problem" role="alert"></p>
+		<h3>In Obsidian</h3>
+		<p>Open Obsidian to save each note. No folder access required. On Windows and Mac, and for long notes on Linux, this replaces what you copied before.</p>
+		<button id="use-obsidian" type="button" class="main">Use Obsidian</button>
+		<p class="quiet">You can change this later in the settings.</p>
+	</section>
+
 	<section id="how" hidden>
 		<fieldset>
-			<legend>When you click</legend>
-			<label><input type="radio" name="how" value="direct" aria-describedby="direct-hint"> Save directly</label>
-			<p id="direct-hint" class="quiet">The fastest way. Writes the note into a folder you choose, for example in your vault. Obsidian does not open.</p>
+			<legend>Save notes</legend>
+			<label><input type="radio" name="how" value="direct" aria-describedby="direct-hint"> In a folder</label>
+			<p id="direct-hint" class="quiet">Save notes directly to a folder, including one in your Obsidian vault. Obsidian can stay closed.</p>
 			<div id="place" hidden>
-				<p><button id="pick" type="button">Choose the folder</button> <span id="picked"></span></p>
+				<p><button id="pick" type="button">Choose a folder</button> <span id="picked"></span></p>
 				<div id="last" hidden>
-					<p id="last-hint">One last step: your browser asks once more. Choose “Allow on every visit”, so that the access stays.</p>
+					<p id="last-hint">One last step: click Allow, then choose “Allow on every visit”. Otherwise knips loses access to the folder.</p>
 					<button id="allow" type="button" class="main" aria-describedby="last-hint">Allow</button>
 				</div>
 				<p id="place-status" class="done" role="status"></p>
 				<p id="place-problem" class="error" role="alert"></p>
 			</div>
-			<label><input type="radio" name="how" value="obsidian" aria-describedby="obsidian-hint"> Open in Obsidian</label>
-			<p id="obsidian-hint" class="quiet">Hands the note to Obsidian, which saves it. On Windows and Mac, and for long notes on Linux, this replaces what you copied before.</p>
+			<label><input type="radio" name="how" value="obsidian" aria-describedby="obsidian-hint"> In Obsidian</label>
+			<p id="obsidian-hint" class="quiet"><span>Open Obsidian to save each note. No folder access required.</span> On Windows and Mac, and for long notes on Linux, this replaces what you copied before.</p>
 		</fieldset>
 	</section>
 
 	<section id="start" hidden>
 		<h2>Try it</h2>
 		<p>Open any web page. Click the knips icon, the red drop next to the address bar, or press <kbd>Alt+Shift+K</kbd>.</p>
-		<p>You do not see the drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
+		<p id="pin">No red drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
 		<p class="obsidian">The first time, your browser asks whether it may open Obsidian. Tick “Always allow”, and it does not ask again.</p>
+		<p class="obsidian">Each click creates a new note in Obsidian. Your notes go to the folder Clippings in the vault you used last. The arrow → on the icon means that knips sent a note to Obsidian.</p>
+		<p><a href="options.html">All settings</a></p>
+	</section>
+
+	<section id="tools">
+		<h2>Tools</h2>
+		<label><input id="preview" type="checkbox" aria-describedby="preview-hint"> Preview before saving</label>
+		<p id="preview-hint" class="quiet">Shows each note first, so you can change its name, text and folder.</p>
+		<div id="links">
+			<a href="import.html">Save many links</a>
+			<p class="quiet">Turns exported bookmarks or a list of links into notes.</p>
+		</div>
+		<p class="quiet">Right-click the knips icon to copy a page to the clipboard or download it as a file.</p>
 	</section>
 
 	<form novalidate>
 		<section class="obsidian">
+			<h2>Obsidian</h2>
 			<label for="vault">Vault</label>
-			<input id="vault" spellcheck="false" autocomplete="off" placeholder="The vault you used last" aria-describedby="vault-problem vault-hint">
+			<input id="vault" spellcheck="false" autocomplete="off" placeholder="Last used vault" aria-describedby="vault-problem vault-hint">
 			<p id="vault-problem" class="error" role="alert"></p>
-			<p id="vault-hint" class="quiet">The name, exactly as in Obsidian’s list of vaults. If this is empty, the notes go to the vault you used last.</p>
-		</section>
-		<section class="obsidian">
+			<p id="vault-hint" class="quiet">The name exactly as Obsidian shows it. Leave this empty for the vault you used last.</p>
 			<label for="folder">Folder in the vault</label>
-			<input id="folder" spellcheck="false" autocomplete="off" placeholder="The top of the vault" aria-describedby="folder-problem folder-hint">
+			<input id="folder" spellcheck="false" autocomplete="off" placeholder="Vault root" aria-describedby="folder-problem folder-hint">
 			<p id="folder-problem" class="error" role="alert"></p>
-			<p id="folder-hint" class="quiet">For a folder in a folder write Clippings/Web. If this is empty, the notes go to the top of the vault.</p>
+			<p id="folder-hint" class="quiet">For a subfolder, write Clippings/Web.</p>
 		</section>
+		<h2 id="format">Note format</h2>
 		<section id="note">
-			<label for="name">Name of the note</label>
+			<label for="name">File name</label>
 			<input id="name" spellcheck="false" autocomplete="off" placeholder="{{title}}" aria-describedby="name-problem name-hint">
 			<p id="name-problem" class="error" role="alert"></p>
-			<p id="name-hint" class="quiet">{{title}} stands for the title of the page. {{date}} {{title}} puts the day before it.</p>
+			<p id="name-hint" class="quiet">{{title}} is the title of the page. For the date in front of it, write {{date}} {{title}}.</p>
 			<label for="tags">Tags</label>
 			<input id="tags" spellcheck="false" autocomplete="off" placeholder="No tags" aria-describedby="tags-problem tags-hint">
 			<p id="tags-problem" class="error" role="alert"></p>
-			<p id="tags-hint" class="quiet">Every new note gets them. Put commas between several tags.</p>
+			<p id="tags-hint" class="quiet">Separate tags with commas.</p>
 			<details>
-				<summary>Template and example</summary>
-				<label for="template">Template</label>
-				<textarea id="template" rows="12" spellcheck="false" autocomplete="off" aria-describedby="template-problem template-hint"></textarea>
+				<summary>Template</summary>
+				<textarea id="template" aria-label="Template" rows="12" spellcheck="false" autocomplete="off" aria-describedby="template-problem template-hint"></textarea>
 				<p id="template-problem" class="error" role="alert"></p>
-				<p id="template-hint" class="quiet">What a new note looks like. The lines between --- are its properties: add, remove or rename them as you like. knips fills in what stands in {{ }}.</p>
-				<p><button id="usual" type="button">Back to the usual template</button></p>
+				<p id="template-hint" class="quiet">The lines between --- are the properties of the note. knips replaces each {{variable}} with what it finds on the page.</p>
+				<p><button id="usual" type="button">Restore default template</button></p>
 				<details>
-					<summary>What can stand in {{ }}</summary>
+					<summary>Available variables</summary>
 					<dl class="places">
 						<dt>title, description, content</dt><dd>of the page</dd>
-						<dt>url, domain, site</dt><dd>its address, the short form of it, and the name of the website</dd>
+						<dt>url, domain, site</dt><dd>address, domain and name of the website</dd>
 						<dt>author, tags</dt><dd>one or several</dd>
-						<dt>published</dt><dd>the day it was published</dd>
-						<dt>date, time</dt><dd>now</dd>
+						<dt>published</dt><dd>date of publication</dd>
+						<dt>date, time</dt><dd>when you save it</dd>
 						<dt>image, language, words</dt><dd>address of the main picture, language, number of words</dd>
 					</dl>
 					<p>Filters change them: {{date|date:"DD.MM.YYYY"}}, {{title|lower}}, {{author|wikilink}}. <a href="https://github.com/Project-Sanguine/knips/blob/main/docs/SETTINGS.md#templates" target="_blank" rel="noopener">All filters</a></p>
@@ -88,7 +112,7 @@
 		</section>
 		<button class="main">Save</button>
 		<p id="status" role="status"></p>
-		<p id="try" hidden><a>Open this vault</a> to see whether the name is right. If Obsidian says “Vault not found”, no note would be saved.</p>
+		<p id="try" hidden><a>Open this vault</a> to check the name. If Obsidian says “Vault not found”, knips cannot save notes there.</p>
 	</form>
 </main>
 <script type="module" src="options.js"></script>

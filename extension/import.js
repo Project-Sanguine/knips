@@ -79,7 +79,9 @@ async function intoFolder(root) {
 	const notes = await place.list(() => stopped);
 	const write = (title, text, into, url) => place.write(title, text, into, url).catch((error) => {
 		// Only a name can be the fault of one page.
-		throw error instanceof TypeError ? error : new Fatal(`Could not save in the folder: ${error.message}`);
+		if (error instanceof TypeError) throw error;
+		console.warn(error);
+		throw new Fatal(error.name === 'QuotaExceededError' ? 'The disk is full.' : `The browser could not write into the folder “${root.name}”. Check that it is still there and not read-only.`);
 	});
 
 	/** Saves what clip.js found at this address, unless there is a note of it by now. */
@@ -217,7 +219,7 @@ async function one(link, run) {
 		const store = () => run.place.store(id, page.url, into);
 		const note = there ? { known: there } : await store().catch(async (error) => {
 			// A page with a long menu looks loaded, but its text can still be on the way.
-			if (!/^No content was found/.test(error.message) || stopped) throw error;
+			if (!/^knips found no text/.test(error.message) || stopped) throw error;
 			await sleep(GROWING);
 			return store();
 		});
@@ -449,14 +451,14 @@ async function go(links, run) {
 	setBusy(true);
 	try {
 		// First of all, the browser only asks right after a click.
-		if (!await chrome.permissions.request(ALL_SITES)) throw new Error('Without this access knips cannot load the pages.');
+		if (!await chrome.permissions.request(ALL_SITES)) throw new Error('knips needs this access to open your links. Click Start again and allow it. knips gives it back when it is done.');
 		// The access is the same for all pages like this one, so only one of them may run.
 		await navigator.locks.request('import', { ifAvailable: true }, async (lock) => {
-			if (!lock) throw new Error('Another page of knips is saving links already. Wait until it is done.');
+			if (!lock) throw new Error('Another knips tab is saving links already. Wait until it is done.');
 			running = true;
 			try {
 				// Another page of knips may have given it back a moment ago.
-				if (!await chrome.permissions.contains(ALL_SITES)) throw new Error('The access to the websites is gone again. Please click once more.');
+				if (!await chrome.permissions.contains(ALL_SITES)) throw new Error('The access to the websites is gone again. Click Start once more.');
 				stopped = false;
 				if (!run.place) {
 					at('looking').hidden = !alone();
@@ -506,8 +508,10 @@ async function go(links, run) {
 }
 
 async function takeBack(run) {
-	setBusy(true);
 	const notes = [...run.saved, ...run.contents].reverse();
+	const edited = notes.length === 1 ? 'If you’ve edited it, it will be kept.' : 'Notes you’ve edited will be kept.';
+	if (!confirm(alone() ? `Delete ${count(notes.length, 'note')} from this import? ${edited} This can’t be undone.` : `Move ${count(notes.length, 'note')} from this import to the trash?`)) return;
+	setBusy(true);
 	const left = new Set(notes);
 	let missing = 0;
 	let why = '';
@@ -599,7 +603,7 @@ addEventListener('pagehide', () => {
 
 if (alone()) {
 	at('place').hidden = false;
-	at('undo').textContent = 'Undo: delete all notes of this import';
+	at('undo').textContent = 'Undo: delete the notes of this import';
 	at('unable').hidden = able();
 	at('input').hidden = !able();
 }

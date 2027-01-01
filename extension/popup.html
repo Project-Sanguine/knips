@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="popup.css">
 <div id="note">
-	<label for="name">Name</label>
+	<label for="name">File name</label>
 	<input id="name" spellcheck="false" disabled>
 	<label for="text">Note</label>
 	<textarea id="text" spellcheck="false" disabled></textarea>
@@ -16,8 +16,12 @@
 	<img id="knips" class="knips" src="art/cut.png" alt="">
 	<div id="state" role="status">
 		<p id="status">Reading the page …</p>
+		<div id="first" hidden>
+			<p>Next time, look for OK on the knips icon.</p>
+			<p class="quiet">Right-click the icon to undo.</p>
+		</div>
 	</div>
-	<button id="setup" class="main" hidden>Set up knips</button>
+	<button id="setup" class="main" hidden>Open settings</button>
 	<div id="do">
 		<button id="save" class="main" disabled>Save</button>
 		<button id="more" class="main" popovertarget="ways" aria-label="More" title="More" disabled></button>

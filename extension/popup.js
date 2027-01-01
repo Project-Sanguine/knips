@@ -1,7 +1,7 @@
 // The preview: shows the note before saving, then opens it in Obsidian. It can also copy or download the note.
 import { alone, download, handOver, settings } from './obsidian.js';
 import { ready, safeName } from './folder.js';
-import { DRAFT, explain, extract, isPlaylist, needsSetup, save, way } from './common.js';
+import { DRAFT, explain, extract, isPlaylist, needsSetup, offerUndo, save, way } from './common.js';
 
 const name = document.getElementById('name');
 const text = document.getElementById('text');
@@ -56,7 +56,7 @@ const remember = () => chrome.storage.session.set({ [DRAFT]: { fresh, mine: valu
 
 /** The folder as it was typed. Names that no folder can have would become others without a word. */
 function typed() {
-	if (/^\s*[/~]|(?:^|\/)\s*\.+\s*(?:\/|$)/.test(folder.value)) throw new Error('A folder cannot start with / or ~, and . or .. is no name for one.');
+	if (/^\s*[/~]|(?:^|\/)\s*\.+\s*(?:\/|$)/.test(folder.value)) throw new Error('A subfolder cannot start with / or ~, and cannot be called . or ..');
 	return folder.value;
 }
 
@@ -67,9 +67,10 @@ const store = () => act(async () => {
 	else note.into = typed().split('/').map((part) => part.trim()).filter(Boolean);
 	if (alone() && !direct) await remember();
 	// This window closes with a click beside it, and half a note would be left in the folder.
-	const { path, error } = direct ? await chrome.runtime.sendMessage({ write: { tabId: tab.id, note } }) : await save(tab.id, note);
+	const { path, made, error } = direct ? await chrome.runtime.sendMessage({ write: { tabId: tab.id, note } }) : await save(tab.id, note);
 	if (error) throw error;
-	say(path ? 'Saved.' : 'Handed to Obsidian.', 'celebrate');
+	if (path && !direct) await offerUndo({ paths: [path], into: note.into, made });
+	say(!path ? 'Sent to Obsidian.' : direct ? `Saved in the folder “${direct.name}”.` : 'Saved.', 'celebrate');
 	// The browser does not tell where the folder of the options is, so Obsidian could not find the note.
 	if (path && !direct) await chrome.tabs.update(tab.id, { url: `obsidian://open?path=${encodeURIComponent(path)}` });
 	await leave();
@@ -86,7 +87,7 @@ document.getElementById('obsidian').addEventListener('click', () => act(async ()
 }));
 document.getElementById('copy').addEventListener('click', () => act(async () => {
 	await navigator.clipboard.writeText(text.value);
-	say('The note is in the clipboard.', 'celebrate');
+	say('Copied to the clipboard.', 'celebrate');
 }, 'Not copied: '));
 document.getElementById('download').addEventListener('click', () => act(async () => {
 	download(`${safeName(name.value)}.md`, text.value);
@@ -108,9 +109,9 @@ async function preview() {
 	text.value = note.text;
 	if (alone() && !direct) {
 		folder.value = (await settings()).folder;
-		folder.placeholder = 'The top of the vault';
+		folder.placeholder = 'Vault root';
 	} else {
-		document.getElementById('where').textContent = direct ? `Folder inside “${direct.name}”` : 'Folder inside your usual one';
+		document.getElementById('where').textContent = direct ? `Subfolder in “${direct.name}”` : 'Subfolder';
 		folder.placeholder = 'None';
 	}
 	document.getElementById('obsidian').hidden = !direct;
@@ -122,14 +123,22 @@ async function preview() {
 	name.disabled = text.disabled = folder.disabled = button.disabled = more.disabled = false;
 	if (note.broken) say(note.why, 'mistake');
 	else if (note.known) say(`Already saved: ${note.known.split('/').pop()}`, 'extract');
-	else if (back) say('With your changes from before', 'proud');
+	else if (back) say('Your earlier changes are back.', 'proud');
 	else say('Ctrl+Enter saves', 'proud');
-	if ('ok' in note) status.title = way(note);
+	if (note.broken) status.title = way(note);
 	button.focus();
 }
 
+/** After the first note background.js opens this window with the place of the note. */
+const first = new URLSearchParams(location.search);
+
 try {
-	if (isPlaylist(tab.url)) {
+	if (first.has('saved')) {
+		document.getElementById('note').hidden = document.getElementById('do').hidden = true;
+		say(`Saved ${first.get('saved')} in “${first.get('folder')}”`, 'celebrate');
+		status.className = 'done';
+		document.getElementById('first').hidden = false;
+	} else if (isPlaylist(tab.url)) {
 		// Many notes, so there is nothing to preview. The icon shows how far it is.
 		await chrome.runtime.sendMessage({ playlist: tab });
 		window.close();

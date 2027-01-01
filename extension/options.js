@@ -1,4 +1,4 @@
-// The options of the version from the stores. With the host program its settings file has them.
+// The settings page of the version from the stores. With the host program its settings file has them.
 import { able, allow, allowed, exists, keep, kept, pick } from './folder.js';
 import { EXAMPLE, names, noteForm, problem } from './note.js';
 import { NAME, TEMPLATE, fillIn, oneForm, safeFolder, settings } from './obsidian.js';
@@ -86,7 +86,8 @@ const first = location.search === '?first';
 if (first) {
 	document.title = 'Welcome to knips';
 	at('head').textContent = 'Welcome to knips';
-	at('summary').textContent = 'Where should your notes go?';
+	at('summary').hidden = false;
+	at('tools').hidden = form.hidden = true; // All of that is on the page without ?first.
 }
 
 /** Whether this is still to be answered. */
@@ -101,15 +102,18 @@ async function showPlace(direct) {
 	const there = !ready || await exists(root);
 	for (const input of document.querySelectorAll('[name=how]')) input.checked = input.value === (direct ? 'direct' : 'obsidian') && direct !== undefined;
 	for (const part of document.querySelectorAll('.obsidian')) part.hidden = direct !== false;
-	form.hidden = direct === undefined;
-	at('start').hidden = !first || !(direct === false || (ready && there));
+	const done = direct === false || (ready && there);
+	at('welcome').hidden = direct !== undefined;
+	at('how').hidden = direct === undefined;
+	at('start').hidden = !first || !done;
+	at('summary').textContent = direct === undefined ? 'Save articles, selected text and YouTube transcripts as notes.' : done ? 'knips is ready.' : 'Almost done.';
 	at('place').hidden = !direct;
 	at('pick').hidden = !able();
-	at('pick').textContent = root ? 'Choose another folder' : 'Choose the folder';
-	at('picked').textContent = root?.name ?? '';
+	at('pick').textContent = root ? 'Choose another folder' : 'Choose a folder';
+	at('picked').textContent = root?.name ?? 'No folder selected.';
 	at('last').hidden = !root || ready;
-	at('place-status').textContent = ready && there ? 'Ready. A click saves into this folder.' : '';
-	at('place-problem').textContent = there ? '' : 'This folder is no longer there.';
+	at('place-status').textContent = ready && there ? 'Ready. knips saves your notes in this folder.' : '';
+	at('place-problem').textContent = there ? '' : 'knips can’t access this folder. Choose another one.';
 }
 
 /** Lets background.js replace this page with a new one, which shows whether the access stays. */
@@ -118,10 +122,10 @@ const comeBack = () => chrome.runtime.sendMessage({ reopen: true });
 /** The browser would not end the first access while another page of knips is open, see comeBack in background.js. */
 async function alonePage() {
 	const pages = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
-	if (pages.length > 1) throw new Error('Please close the other pages of knips first.');
+	if (pages.length > 1) throw new Error('Close the other knips tabs, then try again.');
 }
 
-const wrong = ({ message }) => { at('place-problem').textContent = message; };
+const wrong = ({ message }) => { at(at('welcome').hidden ? 'place-problem' : 'welcome-problem').textContent = message; };
 
 async function choose() {
 	at('place-problem').textContent = '';
@@ -129,8 +133,11 @@ async function choose() {
 	if (!values) return;
 	await alonePage();
 	const root = await pick();
-	if (!root) return;
-	if (!await allowed(root)) throw new Error('Without this access knips cannot save there.');
+	if (!root) {
+		at('welcome-problem').textContent = 'No folder selected. Click “Choose a folder” to try again.';
+		return;
+	}
+	if (!await allowed(root)) throw new Error('knips needs access to this folder to save your notes. Choose it again and allow changes.');
 	await keep(root);
 	await save({ ...values, direct: true });
 	await comeBack();
@@ -141,7 +148,7 @@ async function allowAgain() {
 	const values = await read();
 	if (!values) return;
 	await alonePage();
-	if (!await allow(await kept())) throw new Error('Without this access knips cannot save there.');
+	if (!await allow(await kept())) throw new Error('knips needs access to this folder to save your notes. Click Allow once more, and allow it in your browser too.');
 	await save(values);
 	await comeBack();
 }
@@ -149,28 +156,41 @@ async function allowAgain() {
 // Also without a way to choose a folder, if one is in use: Brave has a switch for that, and it can be turned off again.
 if (able() || await isDirect()) {
 	await showPlace(await unanswered() ? undefined : await isDirect());
-	at('how').hidden = false;
 	if (!at('last').hidden) at('allow').focus();
-	at('how').addEventListener('change', async ({ target }) => {
-		const direct = target.value === 'direct';
+	const answer = async (direct) => {
 		// Also without a folder yet: then a click asks for it and does not go to Obsidian after all.
 		await chrome.storage.local.set({ direct });
 		await showPlace(direct);
 		at('status').textContent = '';
 		at('try').hidden = true;
-	});
+	};
+	at('how').addEventListener('change', ({ target }) => answer(target.value === 'direct'));
+	at('use-obsidian').addEventListener('click', () => answer(false));
+	at('use-folder').addEventListener('click', () => choose().catch(wrong));
 	// A click that failed brings this page to the front as it was left.
 	document.addEventListener('visibilitychange', async () => {
 		if (document.hidden || await unanswered()) return;
-		await showPlace(await isDirect() || (at('picked').textContent === '' && !at('place').hidden));
+		await showPlace(await isDirect());
 	});
 	at('pick').addEventListener('click', () => choose().catch(wrong));
 	at('allow').addEventListener('click', () => allowAgain().catch(wrong));
 } else {
-	form.prepend(at('obsidian-hint')); // It is true here too, but nobody sees the choice.
+	at('obsidian-hint').firstElementChild.textContent = 'Obsidian opens and saves the note.';
+	if (first) at('start').lastElementChild.before(at('obsidian-hint'));
+	else form.querySelector('h2').after(at('obsidian-hint')); // It is true here too, but nobody sees the choice.
 	if (first) {
 		await chrome.storage.local.set({ direct: false }); // Nothing to choose, so a click must not ask again.
-		at('summary').textContent = 'Obsidian saves your notes. Here you can change where.';
+		at('summary').textContent = 'Click the red drop, and Obsidian saves the page as a note.';
 		at('start').hidden = false;
 	}
 }
+
+// ---------------------------------------------------------------------------------------------
+// The tools. The preview is also in the menu of the icon, and saved at once there too.
+
+const showPreview = async () => { at('preview').checked = Boolean((await chrome.storage.local.get('preview')).preview); };
+await showPreview();
+chrome.storage.onChanged.addListener(({ preview }) => { if (preview) showPreview(); });
+at('preview').addEventListener('change', () => chrome.storage.local.set({ preview: at('preview').checked }));
+at('links').hidden = !able(); // That page writes into a folder.
+if (chrome.runtime.getURL('').startsWith('moz-')) at('pin').textContent = 'No red drop? Click the puzzle icon in the toolbar, then the button next to knips and “Pin to Toolbar”.';

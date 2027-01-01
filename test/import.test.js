@@ -198,6 +198,11 @@ describe('with the host program', () => {
 		await click('start');
 		await done();
 		assert.deepEqual(await numbers(), [5, 0, 0]);
+		await run('globalThis.confirm = (text) => { globalThis.question = text; return false; }; 0', page);
+		await click('undo');
+		assert.equal(await run('question', page), 'Move 6 notes from this import to the trash?');
+		assert.equal(Object.keys(files('notes')).length, 7, 'nothing goes without a yes');
+		await run('globalThis.confirm = () => true; 0', page);
 		await click('undo');
 		assert.equal(await until(async () => /^Moved/.test(await text('undone')) && text('undone'), 'undo'), 'Moved to the trash: 6 notes.');
 		assert.deepEqual(fs.readdirSync(`${dir}/notes`, { recursive: true }).sort(), ['Bar', 'Bar/Mine.md']);
@@ -318,7 +323,7 @@ describe('with the host program', () => {
 		assert.equal(await run(`navigator.locks.query().then(({ held }) => held.length)`, page), 1);
 		await paste('http://a.test/one');
 		await click('start');
-		await until(async () => /Another page of knips/.test(await text('problem')), 'a refusal');
+		await until(async () => /Another knips tab/.test(await text('problem')), 'a refusal');
 		await call('Target.closeTarget', { targetId: first.targetId });
 		await until(async () => !(await webTabs()).length, 'the tab to close', 4000);
 		await until(() => open.length === 0, 'the end of the request', 4000);
@@ -348,6 +353,7 @@ describe('with the host program', () => {
 		assert.deepEqual(list(), ['Videos/My list/Title video000000.md', 'Videos/My list/Title video000001.md']);
 		assert.deepEqual(await numbers(), [2, 0, 0]);
 		assert.deepEqual(await items('silent'), [`${LIST}: Title video000002`]);
+		await run('globalThis.confirm = () => true; 0', page);
 		await click('undo');
 		await until(async () => /^Moved to the trash: 2 notes/.test(await text('undone')), 'undo');
 		assert.deepEqual(fs.readdirSync(`${dir}/notes`), []);
@@ -496,6 +502,7 @@ describe('with the host program', () => {
 		assert.deepEqual(await numbers(), [2, 0, 1]);
 		assert.match((await items('failures'))[0], /Permission denied/);
 		fs.renameSync(`${dir}/notes/Page b one.md`, `${dir}/notes/Other.md`);
+		await run('globalThis.confirm = () => true; 0', page);
 		await click('undo');
 		assert.equal(await until(async () => /^Moved/.test(await text('undone')) && text('undone'), 'undo'), 'Moved to the trash: 1 note. Not found: 1.');
 	});
@@ -564,9 +571,13 @@ describe('as in the store', () => {
 
 		// What the user changed since stays.
 		await put('Page d one 1.md', 'changed');
+		await run('globalThis.confirm = (text) => { globalThis.question = text; return true; }; 0', page);
 		await click('undo');
-		assert.match(await until(async () => /^Deleted/.test(await text('undone')) && text('undone'), 'undo'), /^Deleted: 4 notes\. Still there: 1 note\. The note was changed since: Page d one 1\.md$/);
-		assert.deepEqual(Object.keys(await notes()).sort(), ['C#? &amp; (old).md', 'No note.md', 'Page d one 1.md', 'Page d one.md']);
+		assert.equal(await run('question', page), 'Delete 5 notes from this import? Notes you’ve edited will be kept. This can’t be undone.');
+		assert.match(await until(async () => /^Deleted/.test(await text('undone')) && text('undone'), 'undo'), /^Deleted: 4 notes\. Still there: 1 note\. The note has changed since knips saved it, so it was kept: Page d one 1\.md$/);
+		assert.deepEqual(Object.keys(await notes()).sort(), ['C#? &amp; (old).md', 'No note.md', 'Page d one 1.md', 'Page d one.md']);		await click('undo');
+		assert.equal(await until(async () => /1 note /.test(await run('question', page)) && run('question', page), 'the question about one note'), 'Delete 1 note from this import? If you’ve edited it, it will be kept. This can’t be undone.');
+		assert.equal((await notes())['Page d one 1.md'], 'changed');
 	});
 
 	test('a redirect to this computer is not saved, and names stay safe', options, async () => {
@@ -588,8 +599,9 @@ describe('as in the store', () => {
 		await pick();
 		await click('start');
 		await done();
-		assert.deepEqual(await items('failures'), ['http://a.test/7: There is a file with the name of this folder: Clash']);
+		assert.deepEqual(await items('failures'), ['http://a.test/7: There is a file named “Clash” where this folder should be. Rename the file or use another folder name.']);
 		assert.ok('Mine/New/Page b 7.md' in await notes());
+		await run('globalThis.confirm = () => true; 0', page);
 		await click('undo');
 		await until(async () => /^Deleted: 1 note/.test(await text('undone')), 'undo');
 		const left = Object.keys(await notes());

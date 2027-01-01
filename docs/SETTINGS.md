@@ -1,7 +1,7 @@
 # Settings and templates
 
 This page is about the version with the program. The version from a store has the same [templates](#templates), and all
-its settings are in its options.
+its settings are on its settings page (right-click the icon, **Options**).
 
 The setup page sets the folder, the name of new notes, their tags and the template for all websites. Everything is in
 `~/.config/knips/config` and can also be changed there. A change counts from the next click. The setup page only changes
@@ -37,7 +37,7 @@ comments. If something is wrong, the click saves nothing and the tooltip names t
 A template is a text file with places that knips fills in. `~/.config/knips/templates/default.md` holds the
 usual format, the same as the default of the Obsidian Web Clipper. Change it on the setup page or in the file, or put more
 files next to it for single websites. If you delete it, knips uses the built-in one. In the version from a store the template is in
-the options, and there is one for all websites.
+the settings, and there is one for all websites.
 
 ```
 ---

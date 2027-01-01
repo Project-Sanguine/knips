@@ -24,7 +24,7 @@ chrome.tabs.remove = async (tab) => void closed.push(tab);
 chrome.permissions.remove = async () => { access = false; };
 mock.timers.enable({ apis: ['setTimeout', 'Date'] });
 chrome.badge.text = '2';
-await chrome.storage.local.set({ preview: true });
+await chrome.storage.local.set({ preview: true, seen: true });
 await import('../extension/background.js');
 await new Promise(setImmediate);
 
@@ -33,8 +33,9 @@ const atStart = { ...badge };
 let id = 0;
 beforeEach(() => { known = false; sent = []; fails = undefined; id++; });
 const click = (url = 'https://a.com/1') => chrome.action.onClicked.fire({ id, url });
+const undo = () => chrome.contextMenus.onClicked.fire({ menuItemId: 'undo' }, { id, url: 'https://a.com/1' });
 
-test('a second click takes the note back, a double click does not', async () => {
+test('a second click takes nothing back, only the menu does', async () => {
 	await Promise.all([click(), click()]);
 	assert.equal(badge.text, 'OK');
 	mock.timers.tick(300);
@@ -42,11 +43,23 @@ test('a second click takes the note back, a double click does not', async () => 
 	assert.deepEqual(sent, ['save']);
 	mock.timers.tick(1000);
 	await click();
-	assert.deepEqual(sent, ['save', 'undo']);
-	assert.match(badge.title, /Moved to the trash: T\.md/);
+	assert.deepEqual(sent, ['save']);
+	assert.equal(badge.text, '=');
+	assert.match(badge.title, /^Already saved: T\.md\nClick again to save another copy/);
 	mock.timers.tick(1000);
 	await click();
-	assert.deepEqual(sent, ['save', 'undo', 'save']);
+	assert.deepEqual(sent, ['save', 'again']);
+	// Long after the badge is gone.
+	mock.timers.tick(60_000);
+	await undo();
+	assert.deepEqual(sent, ['save', 'again', 'undo']);
+	assert.equal(badge.text, '↶');
+	assert.match(badge.title, /Moved to the trash: T\.md/);
+	await undo();
+	assert.equal(sent.length, 3, 'only once');
+	mock.timers.tick(1000);
+	await click();
+	assert.deepEqual(sent, ['save', 'again', 'undo', 'save']);
 });
 
 test('once the badge is gone, a click saves again', async () => {
@@ -81,17 +94,17 @@ test('at its start the script turns preview mode on again and marks a playlist i
 	assert.equal(atStart.text, '!');
 	assert.match(atStart.title, /Interrupted after 2 of 9 videos\. Click again/);
 	// The note of the preview is not a playlist.
-	assert.deepEqual(chrome.session, { draft: { fresh: '', mine: [] } });
+	assert.deepEqual([chrome.session.draft, chrome.session[77]], [{ fresh: '', mine: [] }, undefined]);
 });
 
-test('after a reload a click does not undo, after a new address of the same page it does', async () => {
+test('after a reload a click saves again, after a new address of the same page it says what is there', async () => {
 	for (const reload of [true, false]) {
 		sent = [];
 		await click();
 		mock.timers.tick(1000);
 		await chrome.change(id, reload);
 		await click();
-		assert.deepEqual(sent, ['save', reload ? 'save' : 'undo']);
+		assert.deepEqual(sent, reload ? ['save', 'save'] : ['save']);
 		id++;
 	}
 });
@@ -147,7 +160,7 @@ test('the menu opens the import page and leaves the preview as it is', async () 
 test('the entries are in the menus of the icon and of the page', async () => {
 	await chrome.runtime.onInstalled.fire({ reason: 'update' });
 	const where = Object.fromEntries(chrome.entries.map((it) => [it.id, it.contexts.join()]));
-	assert.deepEqual(where, { preview: 'action', copy: 'action,page,selection', download: 'action,page,selection' });
+	assert.deepEqual(where, { preview: 'action', undo: 'action', copy: 'action,page,selection', download: 'action,page,selection' });
 });
 
 test('the menu copies and downloads without saving, also what is saved already', async () => {
@@ -158,18 +171,17 @@ test('the menu copies and downloads without saving, also what is saved already',
 	assert.equal(badge.text, 'OK');
 	assert.equal(badge.title, 'Copied: T: 1');
 	await menu('download', tab);
-	assert.match(badge.title, /downloads of the browser: T: 1/);
+	assert.match(badge.title, /downloads of your browser: T: 1/);
 	assert.deepEqual(given.splice(0), [['the text'], ['T 1.md', 'the text']]);
 	mock.timers.tick(1000);
 	await click();
 	assert.deepEqual(sent, ['save', 'save'], 'the click after it takes nothing back');
-	const last = badge.title;
 	await menu('copy', { id, url: 'https://www.youtube.com/playlist?list=x' });
-	assert.match(badge.title, /^Not copied: This page is a playlist.*\nClick to undo/);
-	assert.match(last, /Click again to undo/);
-	mock.timers.tick(1000);
-	await click();
+	assert.match(badge.title, /^Not copied: This page is a playlist/);
+	assert.match(chrome.entries.find((entry) => entry.id === 'undo').title, /^Undo: move T\.md to the trash$/);
+	await undo();
 	assert.equal(sent.at(-1), 'undo', 'the offer is still there');
+	assert.equal(chrome.entries.find((entry) => entry.id === 'undo').visible, false);
 	await chrome.contextMenus.onClicked.fire({ menuItemId: 'copy', selectionText: 'some', frameId: 3 }, tab);
 	assert.match(badge.title, /^Not copied: knips cannot read text/);
 	untitled = true;

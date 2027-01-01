@@ -94,10 +94,12 @@ async function connectHost(o) {
 	fs.mkdirSync(path.join(home, 'notes'), { recursive: true });
 	fs.writeFileSync(path.join(home, '.config/knips/config'), `folder = ${home}/notes\n`);
 	fs.writeFileSync(path.join(browser.profile, 'NativeMessagingHosts/knips.json'), JSON.stringify({ name: 'knips', description: 'knips', type: 'stdio', path: program, allowed_origins: [`chrome-extension://${browser.id}/`] }));
+	await browser.run(await browser.wake(), 'chrome.storage.local.set({ seen: true })'); // No window after the first note.
+	await browser.rest();
 }
 /** Answers the question that knips asks after its installation with Obsidian, and closes its page. Versions before it have none. */
 async function closeQuestion({ browser }) {
-	await browser.run(await browser.wake(), 'chrome.storage.local.set({ direct: false })');
+	await browser.run(await browser.wake(), 'chrome.storage.local.set({ direct: false, seen: true })');
 	await browser.rest();
 	for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) {
 		const page = (await browser.targets('page')).find(({ url }) => url.endsWith('/options.html?first'));

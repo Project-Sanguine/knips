@@ -70,6 +70,8 @@ export async function start(folder, rules = 'MAP * ~NOTFOUND', { window = false,
 	], { env: { ...process.env, HOME: window ? process.env.HOME : dir, XDG_DATA_HOME: `${dir}/data`, XDG_CONFIG_HOME: `${dir}/.config` }, stdio: ['ignore', 'ignore', 'pipe'] });
 	({ call, listeners } = await connect(chromium));
 	await attach();
+	// The window after the first note would be in the way of the tests. Its own test takes this back.
+	await run('chrome.storage.local.set({ seen: true })');
 	const host = { name: 'knips', description: 'knips', type: 'stdio', path: `${root}/build/knips-host`, allowed_origins: [`chrome-extension://${extension}/`] };
 	fs.writeFileSync(`${dir}/profile/NativeMessagingHosts/knips.json`, JSON.stringify(host));
 }
@@ -169,6 +171,9 @@ export const badge = (tab, pattern) => until(async () => {
 	const [text, title] = await look(tab);
 	return pattern.test(text) && title;
 }, `badge ${pattern}`, 15_000).catch(async (error) => { throw new Error(`${error.message}, it is ${JSON.stringify(await look(tab))}`); });
+
+/** Chooses an entry in the menu of the icon, which nobody can open here. */
+export const choose = (menuItemId, tab) => run(`chrome.tabs.get(${tab.id}).then((tab) => { chrome.contextMenus.onClicked.dispatch({ menuItemId: '${menuItemId}' }, tab); })`);
 
 export const files = (folder) => (fs.existsSync(path.join(dir, folder)) ? fs.readdirSync(path.join(dir, folder), { recursive: true }).filter((name) => name.endsWith('.md')).sort() : []);
 export const pause = () => sleep(700); // Sooner it would be a double click.

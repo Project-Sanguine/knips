@@ -17,8 +17,15 @@ code { margin-right: 8px; }
 #vaults { display: grid; gap: 8px; justify-items: start; }
 #vaults button { text-align: left; font-weight: 400; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-legend { padding: 0; font-weight: 600; }
-fieldset > .quiet, #place { margin: 0 0 12px 24px; }
+legend { padding: 0; font-size: 18px; font-weight: 600; }
+fieldset > :is(.quiet, #place), #preview-hint { margin: 0 0 12px 24px; }
+/* So that the words begin where the hints below them begin. */
+:is(fieldset, #tools) input { margin-right: 4px; }
+#picked { margin-left: 8px; }
+#tools label { margin-top: 12px; }
+#links .quiet { margin-top: 4px; }
+#format { padding-top: 20px; border-top: 1px solid var(--line); }
+#format + section { padding-top: 12px; border: 0; }
 legend { margin-bottom: 8px; }
 form { margin-top: 16px; }
 section + form { margin: 0; }
@@ -33,7 +40,9 @@ dd { margin: 0; }
 h3 { margin: 24px 0 8px; font-size: 16px; font-weight: 600; }
 #look { margin: 0; padding-top: 20px; border-top: 1px solid var(--line); }
 #look > #note { padding: 8px 0 0; border: 0; }
-#note label:not(:first-child) { margin-top: 20px; }
+form h2 + label { margin-top: 12px; }
+#note label:not(:first-child), section.obsidian label ~ label { margin-top: 20px; }
+#template { margin-top: 12px; }
 textarea, pre { font: 13px/20px var(--mono); }
 pre { max-height: 420px; margin: 0; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); white-space: pre-wrap; }
 details details { margin: 16px 0; }

@@ -53,7 +53,7 @@ async function clip(address, page, name) {
 	assert.ok(!fs.existsSync(file));
 	const tab = await open(address, () => html(page));
 	await click(tab);
-	assert.match(await badge(tab, /^→$/), /^Handed to Obsidian: /);
+	assert.match(await badge(tab, /^→$/), /^Sent to Obsidian: /);
 	// Obsidian makes the file first and then fills it, so its size has to stay the same for a moment.
 	let size = 0;
 	return until(async () => {

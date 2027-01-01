@@ -5,6 +5,23 @@ the entries before it come from the earlier development. An early 1.9.0 went to 
 
 ## [Unreleased]
 
+## [1.9.3] - 2027-01-01
+
+### Changed
+- A second click no longer takes a note back. It says that the note is already saved, and one more click saves another
+  copy. Undo is now an entry in the menu of the icon. It names the note and works until the next save or the end of the browser.
+  Notes that were edited since are kept.
+- "Save many links" asks before it takes the notes of an import back.
+- Right after the installation there are two buttons, "Choose a folder" and "Use Obsidian". The first one opens the dialog for the
+  folder at once. Firefox now also shows how to start.
+- The settings show the preview and "Save many links", which were only in the menu of the icon. "Save directly" and
+  "Open in Obsidian" are now called "In a folder" and "In Obsidian".
+- The entry for the preview is always called "Preview before saving".
+- Plainer texts in the settings and in the preview. Messages about faults say what to do next, without the words of the browser.
+
+### Added
+- After the first note in a folder a small window once shows where it is.
+
 ## [1.9.2] - 2027-01-01
 
 ### Fixed

@@ -241,9 +241,12 @@ export async function clip() {
 		const online = !selected && readable === document && LOADS_MORE.test(location.hostname);
 		const page = await readPage(new Defuddle(readable, options), online);
 		const markdown = selected || createMarkdownContent(page.content, url).trim();
-		if (!markdown) return { error: 'No content was found on this page.' };
+		if (!markdown) return { error: 'knips found no text on this page. Select the text you want, then click again.' };
 		return { ...fieldsOf(page, url, markdown), selected: Boolean(selected) };
 	} catch (error) {
-		return { error: String(error) };
+		// The others are faults in the code, which tell a user nothing.
+		if (/^YouTube/.test(error.message)) return { error: error.message };
+		console.warn(error);
+		return { error: 'knips could not read this page. Select the text you want, then click again.' };
 	} finally { takeBack(); }
 }

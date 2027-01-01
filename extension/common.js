@@ -1,6 +1,6 @@
 // Shared by the one-click path (background.js), the preview popup and the setup page.
 import { alone, handOver, toNote } from './obsidian.js';
-import { chosen, saveIn, shelf, takeBack } from './folder.js';
+import { chosen, keepUndo, saveIn, shelf, takeBack } from './folder.js';
 import { inTime, load, read } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
@@ -19,11 +19,12 @@ const HINTS = [
 	[MISSING, 'The host program is missing. Open the setup page to install it.'],
 	[FORBIDDEN, 'The host program does not accept this extension. Open the setup page to install it again.'],
 	[NO_START, 'The host program does not start on this computer. Open the setup page to install it again.'],
+	[/^The host program did not answer/, 'The host program did not answer. Click again. If that happens on every page, open the setup page to install it again.'],
 	[CRASHED, 'The host program crashed. If that happens on every page, open the setup page to install it again.'],
-	[/exceeded maximum allowed size|write too big/i, 'The note is too large, the browser takes no more than 64 MB.'],
-	[LEFT, 'You left the page before knips was done.'],
+	[/exceeded maximum allowed size|write too big/i, 'The note is too large, the browser takes no more than 64 MB. Select the part you want, then click again.'],
+	[LEFT, 'You left the page before knips was done. Open it and click again.'],
 	// Chromium also refuses while a new page is still blank; only another click can help then.
-	[/cannot access|cannot be scripted|error page|missing host permission/i, 'The browser does not allow access to this page. If it is still loading, just click again.'],
+	[/cannot access|cannot be scripted|error page|missing host permission/i, 'Your browser does not let knips read this page. Its own pages and the extension stores are always closed to extensions. On any other page, wait until it has loaded and click again.'],
 ];
 
 export const explain = (error) => HINTS.find(([pattern]) => pattern.test(error.message))?.[1] ?? error.message;
@@ -37,6 +38,17 @@ export const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] };
 export const IMPORT_TABS = 'import';
 /** And where it keeps the last note that the preview handed to Obsidian, as somebody changed it. */
 export const DRAFT = 'draft';
+
+/** And the last save, for the menu of the icon: { paths, into, made } as `undo` below takes them. */
+export const UNDO = 'undo';
+
+/** Lets the menu of the icon take these notes back. `place` is what came with a note if the browser wrote it. */
+export async function offerUndo({ paths, into, made, place }) {
+	try {
+		if (place) await keepUndo(place, paths);
+		await chrome.storage.session.set({ [UNDO]: { paths, into, made } });
+	} catch (error) { console.warn(error); } // The notes are saved all the same.
+}
 
 /** Ends what a crashed import page left behind: its tabs and the access. While one is saving, it has the lock. */
 export const cleanUp = () => navigator.locks.request('import', { ifAvailable: true }, async (lock) => {
@@ -264,7 +276,7 @@ export const save = async (tabId, note) => (alone() ? put(tabId, note, chosen())
 /**
  * Moves a note that knips just saved to the trash, or deletes it if the browser wrote it: { ok, message }.
  * `into` are the folders it was saved into, and `made` the paths of those that are new. Only these go with their last note.
- * `place` is what came with the note if the browser wrote it: by now the options can have another folder.
+ * `place` is that of undoer() if the browser wrote it: by now the options can have another folder.
  * Fails only if the host cannot be asked.
  */
 export const undo = (path, into, made, place) => (alone() ? takeBack(path, place) : ask({ undo: path, into, made }));
