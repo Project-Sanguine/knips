@@ -32,7 +32,10 @@ const { badge } = chrome;
 const atStart = { ...badge };
 let id = 0;
 beforeEach(() => { known = false; sent = []; fails = undefined; id++; });
-const click = (url = 'https://a.com/1') => chrome.action.onClicked.fire({ id, url });
+/** The address the tab has by now. */
+let at = 'https://a.com/1';
+chrome.tabs.get = async (tabId) => ({ id: tabId, url: at });
+const click = (url = 'https://a.com/1') => { at = url; return chrome.action.onClicked.fire({ id, url }); };
 const undo = () => chrome.contextMenus.onClicked.fire({ menuItemId: 'undo' }, { id, url: 'https://a.com/1' });
 
 test('a second click takes nothing back, only the menu does', async () => {
@@ -139,6 +142,65 @@ test('a note of the preview that cannot be saved shows on the icon, because the 
 	assert.equal((await write()).path, '/x/T.md');
 	assert.equal(badge.text, 'OK');
 	assert.match(badge.title, /^Saved: T\.md\nTo undo/);
+	// Pictures can take a while, and a second try would make a second note.
+	const first = write();
+	assert.equal(badge.text, '…');
+	assert.match((await write()).error.message, /still saving/);
+	assert.equal((await first).path, '/x/T.md');
+	assert.equal(badge.text, 'OK');
+});
+
+test('a save that ends on another page shows no OK there, and a click on that page comes next', async () => {
+	const first = click('https://a.com/1');
+	at = 'https://a.com/2';
+	await first;
+	assert.equal(badge.text, '');
+	assert.match(badge.title, /\n\nLast saved: T\.md/);
+
+	id++;
+	sent = [];
+	const clicks = [click('https://a.com/1'), click('https://a.com/1?utm_source=x#part'), click('https://a.com/2')];
+	assert.match(badge.title, /This one comes next/);
+	await Promise.all(clicks);
+	assert.deepEqual(sent, ['save', 'save']);
+	assert.equal(badge.text, 'OK');
+
+	// If the first one fails the user sees that, and not an OK for the second.
+	id++;
+	sent = [];
+	fails = [{ ok: false, message: 'The disk is full' }];
+	await Promise.all([click('https://a.com/1'), click('https://a.com/2')]);
+	assert.equal(sent.length, 1);
+	assert.match(badge.title, /^Not saved: The disk is full/);
+	fails = undefined;
+	// And nobody waits for a page that was left.
+	id++;
+	sent = [];
+	const both = [click('https://a.com/1'), click('https://a.com/2')];
+	at = 'https://a.com/3';
+	await Promise.all(both);
+	assert.deepEqual(sent, ['save']);
+});
+
+test('a click on the next page right after a save is no double click', async () => {
+	await click('https://a.com/1');
+	mock.timers.tick(200);
+	await click('https://a.com/1');
+	assert.deepEqual(sent, ['save']);
+	await click('https://a.com/2');
+	assert.deepEqual(sent, ['save', 'save']);
+});
+
+test('a click on a page of the browser, which has no address here, gets an answer', async () => {
+	at = undefined;
+	await chrome.action.onClicked.fire({ id });
+	assert.notEqual(badge.text ?? '', '');
+});
+
+test('whoever takes the access away in the browser turns the pictures off', async () => {
+	await chrome.storage.local.set({ pictures: true });
+	await chrome.permissions.onRemoved.fire({});
+	assert.equal((await chrome.storage.local.get()).pictures, undefined);
 });
 
 test('what a crashed import page left behind is cleaned up', () => {
@@ -161,7 +223,16 @@ test('the menu opens the import page and leaves the preview as it is', async () 
 test('the entries are in the menus of the icon and of the page', async () => {
 	await chrome.runtime.onInstalled.fire({ reason: 'update' });
 	const where = Object.fromEntries(chrome.entries.map((it) => [it.id, it.contexts.join()]));
-	assert.deepEqual(where, { preview: 'action', undo: 'action', copy: 'action,page,selection', download: 'action,page,selection' });
+	const both = 'action,page,selection';
+	assert.deepEqual(where, { preview: 'action', undo: 'action', daily: both, collect: both, copy: both, download: both });
+	const entry = chrome.entries.find(({ id }) => id === 'collect');
+	assert.equal(entry.visible, false);
+	await chrome.storage.local.set({ collect: 'Lists/Cats & dogs' });
+	await new Promise(setImmediate);
+	assert.deepEqual([entry.visible, entry.title], [true, 'Add to “Cats && dogs”']);
+	await chrome.storage.local.set({ collect: '' });
+	await new Promise(setImmediate);
+	assert.equal(entry.visible, false);
 });
 
 test('the menu copies and downloads without saving, also what is saved already', async () => {

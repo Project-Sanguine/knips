@@ -22,7 +22,7 @@ export const EXAMPLE = {
 /** The names in a text, without blanks around them and without empty ones. */
 export const names = (text, separator) => text.split(separator).map((name) => name.trim()).filter(Boolean);
 
-function tagsOf(text) {
+export function tagsOf(text) {
 	const tags = [...new Set(names(text, ',').map((tag) => tag.replace(/^#/, '')))];
 	const bad = tags.find((tag) => NO_TAG.test(tag) || /^\d*$/.test(tag));
 	if (bad !== undefined) throw new Error(`Obsidian does not accept the tag “${bad}”. Use letters, numbers, _, - and /, without spaces. Numbers alone are not enough.`);

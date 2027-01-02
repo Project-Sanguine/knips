@@ -38,8 +38,8 @@ export function browser({ run, host, session = {} }) {
 		/** The document in the tab. Only the watch over the page asks for it, with a function without arguments. */
 		document: 1,
 		scripting: { executeScript: async ({ files, args }) => [files || args ? { result: await run(files?.[0], args) } : { result: chrome.document }] },
-		permissions: { remove: async () => true },
-		tabs: { onUpdated: event(), onRemoved: event() },
+		permissions: { remove: async () => true, contains: async () => false, onRemoved: event() },
+		tabs: { get: async (id) => ({ id, url: 'https://a.com/1' }), onUpdated: event(), onRemoved: event() },
 		action: { onClicked: event(), setBadgeText: set('text'), getBadgeText: async () => badge.text ?? '', setTitle: set('title'), setBadgeTextColor: set('ink'), setBadgeBackgroundColor: set('color'), setPopup: set('popup') },
 		contextMenus: { onClicked: event(), update: async (id, more) => void Object.assign(entries.find((entry) => entry.id === id) ?? {}, more), removeAll: (done) => { entries.length = 0; done(); }, create: (entry, done) => { entries.push(entry); done?.(); } },
 		storage: { local: area(local), session: area(session), onChanged: event() },
@@ -47,7 +47,7 @@ export function browser({ run, host, session = {} }) {
 			onMessage: event(),
 			onInstalled: event(),
 			onStartup: event(),
-			getManifest: () => ({ action: { default_title: 'Save page to Obsidian' } }),
+			getManifest: () => ({ action: { default_title: 'Save page as a note' } }),
 			getURL: (path) => `chrome-extension://knips/${path}`,
 			openOptionsPage: () => setups.push(1),
 			connectNative: () => {

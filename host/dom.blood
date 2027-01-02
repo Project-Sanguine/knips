@@ -20,6 +20,8 @@ pub enum Kind {
 @derive(Copy)
 pub struct Node {
     pub kind: Kind
+    /// It may stand elsewhere than its number says: numbers go up in document order as long as nothing moves.
+    pub moved: bool
     pub tag: u16
     /// Text of a text or comment node.
     pub from: u32
@@ -39,6 +41,8 @@ pub struct Node {
 @derive(Copy)
 pub struct Attr {
     pub name: u16
+    /// What is in the value, see letters().
+    pub letters: u64 = 0
     pub from: u32
     pub to: u32
     pub next: u32
@@ -61,15 +65,29 @@ pub struct Dom {
     pub quirks: bool
     pub root: u32
     pub cut: Cut
-    pub seen: Seen
+    pub index: Index
 }
 
-/// What any element of the page ever had, so that a search for something else can end at once.
-pub struct Seen {
-    pub tags: Names
-    pub attrs: Names
-    /// One bit of 4096 for each class and id.
-    pub words: Vec<u64>
+/// For each thing that selectors ask for the elements that have it, or had it once: a search looks only at those, and
+/// ends at once if there are none. There is a list for each tag, for each attribute name and for each of the 4096 kinds
+/// of classes and ids.
+pub struct Index {
+    pub lists: Vec<List>
+    pub entries: Vec<Entry>
+}
+
+/// Where a list begins and ends in Index.entries.
+@derive(Copy)
+pub struct List {
+    pub first: u32
+    pub last: u32
+    pub len: u32
+}
+
+@derive(Copy)
+pub struct Entry {
+    pub node: u32
+    pub next: u32
 }
 
 /// Text of the body that did not come along but counts in the search for the main content.
@@ -88,7 +106,7 @@ pub struct Refuse {
 }
 
 const NO_NODE: Node = Node {
-    kind: .Element, tag: 0, from: 0, to: 0, attr: NONE, parent: NONE, first: NONE, last: NONE, prev: NONE, next: NONE, sig: 0, has: 0
+    kind: .Element, moved: false, tag: 0, from: 0, to: 0, attr: NONE, parent: NONE, first: NONE, last: NONE, prev: NONE, next: NONE, sig: 0, has: 0
 }
 
 const VOID: Names = names("area base br col embed hr img input link meta param source track wbr frame")
@@ -101,12 +119,31 @@ fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' || 
 @inline
 fn sig_bit(word: [u8]) -> u64 { 1u64 << (hash_fold(word) & 63) }
 
-/// The bit of a class or id in Seen.words, from its hash_fold.
-fn word_key(hash: u64) -> u16 { ((hash >> 6) & 4095).to_u16() }
+/// One bit for each kind of byte in it, the same for both cases of a letter: what holds a text has all of its bits.
+/// Of a long text it does not say which, so it has all.
+fn letters(s: [u8]) -> u64 {
+    if s.len() > 200 { return std.u64.MAX }
+    let v: u64 = 0
+    for c in s { v |= 1u64 << ((c & 31) | (c & 64) >> 1).to_u64() }
+    v
+}
 
-fn Seen.word(s: Seen, key: u16) -> bool { (s.words[(key >> 6).to_u64()] >> (key & 63).to_u64()) & 1 == 1 }
+/// The lists of Index: tags come first, then attributes from here on, then classes and ids.
+const LIST_ATTRS: u16 = 512
 
-fn Seen.tag(mut s: Seen, tag: u16) { if tag < 512 { s.tags.add(tag) } }
+/// The list of a class or id, from its hash_fold.
+fn word_list(hash: u64) -> u16 { 1024 + ((hash >> 6) & 4095).to_u16() }
+
+priv fn Index.add(mut x: Index, list: u16, node: u32) {
+    let i = list.to_u64()
+    let l = x.lists[i]
+    let id = x.entries.len().to_u32()
+    x.entries.push(Entry { node, next: NONE })
+    if l.len == 0 { l.first = id } else { x.entries[l.last.to_u64()].next = id }
+    l.last = id
+    l.len += 1
+    x.lists[i] = l
+}
 
 fn name_bit(name: u16) -> u64 { 1u64 << (name.to_u64() & 63) }
 
@@ -160,7 +197,7 @@ fn parse(src: str) -> Dom fails { Refuse } {
     let end = src.len()
     if end > 200_000_000 { fail Refuse { why: "page too big" } }
     let d = Dom {
-        text: std.text.with_capacity(end), nodes: Vec.with_capacity(end / 40 + 16), attrs: Vec.with_capacity(end / 40 + 16), names: NAMES.clone(), ids: Map.new(), templates: [], quirks: false, root: 0, cut: Cut {}, seen: Seen { tags: only(0), attrs: only(0), words: Vec.filled(64, 0) }
+        text: std.text.with_capacity(end), nodes: Vec.with_capacity(end / 40 + 16), attrs: Vec.with_capacity(end / 40 + 16), names: NAMES.clone(), ids: Map.new(), templates: [], quirks: false, root: 0, cut: Cut {}, index: Index { lists: Vec.filled(5120, List { first: NONE, last: NONE, len: 0 }), entries: Vec.with_capacity(end / 20 + 16) }
     }
     let top = d.read(src)?
     let kid = d.nodes[top.to_u64()].first
@@ -213,7 +250,7 @@ fn Dom.read(mut d: Dom, src: str) -> u32 fails { Refuse } {
                 let body: view str = src[at + 4..stop]
                 d.text.push(body)
                 let id = d.add(Node { kind: .Comment, from: start, to: d.text.len().to_u32(), ..NO_NODE })
-                d.append(open, id)
+                d.link(open, NONE, id)
                 at = stop + 3
             } else {
                 at = std.bytes.find_byte(b, at, end, '>') + 1
@@ -246,8 +283,8 @@ fn Dom.read(mut d: Dom, src: str) -> u32 fails { Refuse } {
         }
         if at >= end { fail Refuse { why: "cut off" } }
         at += 1
-        d.sign(id)
-        d.append(open, id)
+        d.sign(id, EACH)
+        d.link(open, NONE, id)
         if VOID.has(tag) { continue }
         if RAW.has(tag) {
             let close = at
@@ -282,46 +319,51 @@ fn Dom.read(mut d: Dom, src: str) -> u32 fails { Refuse } {
 }
 
 fn Dom.add(mut d: Dom, n: Node) -> u32 {
-    d.seen.tag(n.tag)
     let id = d.nodes.len().to_u32()
+    if n.tag > 0 && n.tag < LIST_ATTRS { d.index.add(n.tag, id) }
     d.nodes.push(n)
     id
 }
 
 priv fn Dom.add_text(mut d: Dom, parent: u32, from: u32, to: u32) {
     let id = d.add(Node { kind: .Text, from, to, ..NO_NODE })
-    d.append(parent, id)
+    d.link(parent, NONE, id)
 }
 
-/// Brings the quick filters of an element in line with its attributes.
-priv fn Dom.sign(mut d: Dom, n: u32) {
+/// For sign: all attributes are new.
+const EACH: u16 = 0xffff
+
+/// Brings the quick filters of an element in line with its attributes, and the index with the one that is new.
+fn Dom.sign(mut d: Dom, n: u32, fresh: u16) {
     let has: u64 = 0
     let sig: u64 = 0
-    let words = std.mem.take(mut d.seen.words)
     let i = d.nodes[n.to_u64()].attr
     while i != NONE {
         let a = d.attrs[i.to_u64()]
+        let add = fresh == EACH || fresh == a.name
         has |= name_bit(a.name)
-        if a.name < 512 { d.seen.attrs.add(a.name) }
-        if a.name == A_CLASS || a.name == A_ID {
+        if add && a.name < 512 {
+            d.index.add(LIST_ATTRS + a.name, n)
             let text: [u8] = d.text
-            let v = text[a.from.to_u64()..a.to.to_u64()]
-            let at: u64 = 0
-            while at < v.len() {
-                while at < v.len() && is_space(v[at]) { at += 1 }
+            d.attrs[i.to_u64()].letters = letters(text[a.from.to_u64()..a.to.to_u64()])
+        }
+        if a.name == A_CLASS || a.name == A_ID {
+            let to = a.to.to_u64()
+            let at = a.from.to_u64()
+            while at < to {
+                while at < to && is_space(d.text.byte(at)) { at += 1 }
                 let from = at
-                while at < v.len() && !is_space(v[at]) { at += 1 }
+                while at < to && !is_space(d.text.byte(at)) { at += 1 }
                 if at > from {
-                    let hash = hash_fold(v[from..at])
+                    let text: [u8] = d.text
+                    let hash = hash_fold(text[from..at])
                     sig |= 1u64 << (hash & 63)
-                    let key = word_key(hash)
-                    words[(key >> 6).to_u64()] |= 1u64 << (key & 63).to_u64()
+                    if add { d.index.add(word_list(hash), n) }
                 }
             }
         }
         i = a.next
     }
-    d.seen.words = words
     d.nodes[n.to_u64()].has = has
     d.nodes[n.to_u64()].sig = sig
 }
@@ -473,7 +515,7 @@ fn Dom.data(d: Dom, n: u32) -> view str {
     d.text[x.from.to_u64()..x.to.to_u64()]
 }
 
-priv fn Dom.find_attr(d: Dom, n: u32, name: u16) -> u32 {
+fn Dom.find_attr(d: Dom, n: u32, name: u16) -> u32 {
     let x = d.nodes[n.to_u64()]
     if x.has & name_bit(name) == 0 { return NONE }
     let i = x.attr
@@ -597,6 +639,12 @@ fn Dom.insert(mut d: Dom, parent: u32, ref: u32, n: u32) {
     }
     if ref == n { return }
     d.remove(n)
+    d.nodes[n.to_u64()].moved = true
+    d.link(parent, ref, n)
+}
+
+/// The same for a node that is in no tree and whose number fits the new place.
+priv fn Dom.link(mut d: Dom, parent: u32, ref: u32, n: u32) {
     let before = if ref == NONE { d.last(parent) } else { d.prev(ref) }
     let i = n.to_u64()
     d.nodes[i].parent = parent
@@ -622,7 +670,13 @@ fn Dom.move_kids(mut d: Dom, from: u32, to: u32) {
 fn Dom.unwrap(mut d: Dom, n: u32) {
     let p = d.parent(n)
     if p == NONE { return }
-    for k in d.kids(n) { d.insert(p, n, k) }
+    let moved = d.at(n).moved
+    for k in d.kids(n) {
+        let was = d.at(k).moved
+        d.insert(p, n, k)
+        // The content stays between the same neighbours.
+        d.nodes[k.to_u64()].moved = was || moved
+    }
     d.remove(n)
 }
 
@@ -672,7 +726,7 @@ fn Dom.set_attr(mut d: Dom, n: u32, name: u16, value: str) {
             d.attrs[k.to_u64()].next = fresh
         }
     }
-    d.sign(n)
+    d.sign(n, name)
 }
 
 fn Dom.remove_attr(mut d: Dom, n: u32, name: u16) {
@@ -684,7 +738,7 @@ fn Dom.remove_attr(mut d: Dom, n: u32, name: u16) {
         while d.attrs[k.to_u64()].next != i { k = d.attrs[k.to_u64()].next }
         d.attrs[k.to_u64()].next = next
     }
-    d.sign(n)
+    d.sign(n, 0)
 }
 
 fn Dom.duplicate(mut d: Dom, n: u32, deep: bool) -> u32 {
@@ -700,6 +754,7 @@ fn Dom.duplicate(mut d: Dom, n: u32, deep: bool) -> u32 {
         tail = fresh
         i = a.next
     }
+    d.sign(id, EACH)
     if deep {
         for k in d.kids(n) {
             let c = d.duplicate(k, true)
@@ -713,10 +768,10 @@ fn Dom.duplicate(mut d: Dom, n: u32, deep: bool) -> u32 {
 /// moving the content over.
 fn Dom.retag(mut d: Dom, n: u32, tag: u16, keep_attrs: bool) {
     d.nodes[n.to_u64()].tag = tag
-    d.seen.tag(tag)
+    if tag < LIST_ATTRS { d.index.add(tag, n) }
     if !keep_attrs {
         d.nodes[n.to_u64()].attr = NONE
-        d.sign(n)
+        d.sign(n, 0)
     }
 }
 

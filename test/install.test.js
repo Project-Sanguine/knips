@@ -49,6 +49,15 @@ test('installs for the browsers that are there, updates, and removes all but the
 		assert.equal(fs.readFileSync(path.join(home, '.config/knips/config'), 'utf8'), 'folder = ~/Notes\n');
 		assert.equal(run(['--remove']).status, 0);
 		assert.match(run([], { HOME: temp }).stderr, /Found no browser/);
+		// Opera alone: it looks only in the folder of Chrome.
+		fs.copyFileSync(path.join(root, 'build/knips-host'), path.join(box, 'knips-host'));
+		const other = path.join(temp, 'opera');
+		const host = path.join(other, '.config/google-chrome/NativeMessagingHosts/knips.json');
+		fs.mkdirSync(path.join(other, '.config/opera'), { recursive: true });
+		assert.equal(run([], { HOME: other }).status, 0);
+		assert.ok(fs.existsSync(host));
+		assert.equal(run(['--remove'], { HOME: other }).status, 0);
+		assert.ok(!fs.existsSync(host));
 		fs.rmSync(path.join(home, '.config'), { recursive: true });
 		fs.copyFileSync(path.join(root, 'build/knips-host'), path.join(box, 'knips-host'));
 		const { status, stdout } = run();

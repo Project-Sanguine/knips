@@ -23,7 +23,8 @@ the same way; after a change run the command again and press the reload button o
 `tools/release.sh` builds the release packages into `dist/` (it also needs `zip` and `objdump`).
 
 `node tools/pictures.mjs` makes the pictures in `docs/images` again after a change to the looks. It needs ImageMagick and
-the IBM Plex fonts.
+the IBM Plex fonts, and for the pictures of the stores also `npm run store`, Firefox, Obsidian and Xvfb.
+`node tools/pictures.mjs stores` makes only those.
 
 Commit `extension/clip.js` together with a change in `src/`; a test checks that they match.
 
@@ -33,6 +34,7 @@ Commit `extension/clip.js` together with a change in `src/`; a test checks that 
   `reader.js` runs the page reader of the host program inside the browser, for the version in the stores.
   `import.js` is the page for many links, `links.js` finds the links in a file, `options.js` belongs to the version in
   the stores and `setup.js` to the one with the program. Both use `note.js` for name, tags and template.
+  `pictures.js` puts the pictures of a note next to it.
 - `src/`: the source of `clip.js`.
 - `host/`: the host program in Blood. `knips.blood` answers the browser, `config.blood` reads the settings,
   `template.blood` fills templates, `vault.blood` finds earlier notes and takes notes back, `page.blood`

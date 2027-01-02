@@ -124,12 +124,12 @@ async function chooseFolder({ browser, screen, home }) {
 	await sleep(300);
 	await screen.click(1178, 879); // Open
 	await sleep(1200);
-	await screen.click(807, 195); // Allow
+	await screen.click(807, 206); // Allow. The name of a build can take one line or two.
 	await sleep(1500);
 	const second = await page(false);
 	await second.run(`document.getElementById('allow').click()`);
 	await sleep(1500);
-	await screen.click(281, 324); // Allow on every visit
+	await screen.click(281, 334); // Allow on every visit
 	await sleep(1500);
 	const last = await page(false);
 	const state = await last.run(`document.getElementById('picked').textContent + ': ' + document.getElementById('place-status').textContent`);
@@ -137,20 +137,25 @@ async function chooseFolder({ browser, screen, home }) {
 	await browser.call('Target.closeTarget', { targetId: last.targetId });
 }
 const preview = async (o) => { await o.browser.run(await o.browser.wake(), `chrome.storage.local.set({ preview: true }).then(() => chrome.action.setPopup({ popup: 'popup.html' }))`); await o.browser.rest(); };
-const knipsWindow = async (o) => {
-	const it = await openWindow(o, 'popup.html', `document.getElementById('save').disabled === false && document.getElementById('text').value`);
-	return { ...it, end: it.ready, text: await o.browser.run(it.sessionId, `document.getElementById('text').value`), finish: it.close };
+/** Only the window. `ready`: its button can be used and text is there. The end: all of the text is there and drawn, which knips does after the start of a long note. */
+const onlyWindow = (ready, field) => async (o) => {
+	const it = await openWindow(o, 'popup.html', ready);
+	const end = await o.browser.run(it.sessionId, `new Promise((done) => { const frame = (next) => requestAnimationFrame(() => setTimeout(next)); frame(() => frame(() => done(Date.now()))); })`);
+	return { ...it, end, text: await o.browser.run(it.sessionId, `document.getElementById('${field}').value`), finish: it.close };
 };
 const CLIPPER_READY = `document.getElementById('note-content-field')?.value && document.getElementById('clip-btn')?.textContent.trim()`;
-/** The Web Clipper with a robot that presses its button in the moment it can be used: no person is that fast. */
-const clipperButton = (folder) => async (o) => {
-	const it = await openWindow(o, 'popup.html', CLIPPER_READY);
+const KNIPS_READY = `document.getElementById('save').disabled === false && document.getElementById('text').value`;
+/** A window with a robot that presses its button in the moment it can be used: no person is that fast. */
+const pressButton = (folder, ready, button) => async (o) => {
+	const it = await openWindow(o, 'popup.html', ready);
 	const wait = expectFile(folder(o));
 	try {
-		await o.browser.call('Runtime.evaluate', { expression: `document.getElementById('clip-btn').click()`, userGesture: true }, it.sessionId);
+		await o.browser.call('Runtime.evaluate', { expression: `document.getElementById('${button}').click()`, userGesture: true }, it.sessionId);
 		return { ...it, ...file(await wait.done, it.start), finish: it.close };
 	} finally { wait.cancel(); }
 };
+const knipsWindow = onlyWindow(KNIPS_READY, 'text');
+const clipperButton = (folder) => pressButton(folder, CLIPPER_READY, 'clip-btn');
 const store = (area, value) => async ({ browser }) => { await browser.run(await browser.wake(), `chrome.storage.${area}.set(${JSON.stringify(value)})`); await browser.rest(); };
 const wasm = (dist) => path.join(dist, 'chrome');
 const linux = (dist) => path.join(dist, 'knips-linux-x86_64/extension');
@@ -167,9 +172,12 @@ export const clippers = [
 	{ id: 'knips-store-direct', name: 'knips from the store, saves directly', group: 'knips', folder: wasm, key: 'alt+shift+k', end: 'file', actions: 1, setup: chooseFolder, click: toFile(({ home }) => [path.join(home, 'documents/Clippings')]) },
 	{ id: 'knips-store-defuddle', name: 'knips from the store, read by Defuddle', group: 'knips', folder: (dist, _, home) => onlyDefuddle(wasm(dist), home), key: 'alt+shift+k', end: 'file', obsidian: true, actions: 1, setup: closeQuestion, click: toFile(vault) },
 	{ id: 'knips-program-preview', name: 'knips with the program, preview', group: 'knips', folder: linux, key: 'alt+shift+k', end: 'window', actions: 2, setup: async (o) => { await connectHost(o); await preview(o); }, click: knipsWindow },
-	{ id: 'knips-store-preview', name: 'knips from the store, preview', group: 'knips', folder: wasm, key: 'alt+shift+k', end: 'window', actions: 2, setup: preview, click: knipsWindow },
+	{ id: 'knips-store-preview', name: 'knips from the store, preview', group: 'knips', folder: wasm, key: 'alt+shift+k', end: 'window', actions: 2, setup: async (o) => { await closeQuestion(o); await preview(o); }, click: knipsWindow },
+	{ id: 'knips-store-button', name: 'knips from the store, preview and Obsidian', group: 'knips', folder: wasm, key: 'alt+shift+k', end: 'file', obsidian: true, actions: 2, setup: async (o) => { await closeQuestion(o); await preview(o); }, click: pressButton(vault, KNIPS_READY, 'save') },
+	{ id: 'knips-store-direct-button', name: 'knips from the store, preview, saves directly', group: 'knips', folder: wasm, key: 'alt+shift+k', end: 'file', actions: 2, setup: async (o) => { await chooseFolder(o); await preview(o); }, click: pressButton(({ home }) => [path.join(home, 'documents/Clippings')], KNIPS_READY, 'save') },
 	{ id: 'owc-file', name: 'Obsidian Web Clipper, saves a file', group: 'rival', rival: 'owc', end: 'file', actions: 2, setup: store('sync', { general_settings: { saveBehavior: 'saveFile' } }), click: clipperButton(downloads) },
 	{ id: 'owc-obsidian', name: 'Obsidian Web Clipper, button', group: 'rival', rival: 'owc', end: 'file', obsidian: true, actions: 2, click: clipperButton(vault) },
+	{ id: 'owc-window', name: 'Obsidian Web Clipper, window', group: 'rival', rival: 'owc', end: 'window', actions: 2, click: onlyWindow(CLIPPER_READY, 'note-content-field') },
 	{ id: 'owc-quick', name: 'Obsidian Web Clipper, shortcut', group: 'rival', rival: 'owc', key: 'alt+shift+o', end: 'file', obsidian: true, actions: 1, click: async (o) => {
 		const wait = expectFile(vault(o), /\.md$/, 5000);
 		const popup = o.browser.next(({ type, url }) => type === 'page' && url.endsWith('/popup.html')).catch(() => {});

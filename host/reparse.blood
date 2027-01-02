@@ -286,7 +286,8 @@ priv fn Reparse.spot(r: Reparse, d: Dom, target: u32) -> (u32, u32) {
 priv fn Reparse.put(mut r: Reparse, mut d: Dom, src: u32, tag: u16, space: u32) -> u32 fails { Refuse } {
     let like = if src == NONE { NO_NODE } else { d.at(src) }
     if src != NONE { d.check_names(like, space)? }
-    let id = d.add(Node { tag, attr: like.attr, sig: like.sig, has: like.has, from: space, ..NO_NODE })
+    let id = d.add(Node { tag, attr: like.attr, from: space, ..NO_NODE })
+    d.sign(id, EACH)
     let (parent, ref) = r.spot(d, r.top())
     d.insert(parent, ref, id)
     r.open.push(id)

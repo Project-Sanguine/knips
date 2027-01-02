@@ -1,7 +1,7 @@
 // The settings page of the version from the stores. With the host program its settings file has them.
 import { able, allow, allowed, exists, keep, kept, pick } from './folder.js';
-import { previews } from './common.js';
-import { EXAMPLE, names, noteForm, problem } from './note.js';
+import { ALL_SITES, cleanUp, previews } from './common.js';
+import { EXAMPLE, names, noteForm, problem, tagsOf } from './note.js';
 import { NAME, TEMPLATE, fillIn, oneForm, safeFolder, settings } from './obsidian.js';
 
 const at = (id) => document.getElementById(id);
@@ -9,23 +9,91 @@ const at = (id) => document.getElementById(id);
 const form = document.querySelector('form');
 const note = noteForm((look) => fillIn(EXAMPLE, look));
 
+/** The path of a folder or note as it is saved. Throws what is wrong with it. */
+function folderOf(text, outside) {
+	if (/^\s*[/~]/.test(text)) throw new Error(outside);
+	const folder = names(oneForm(text), '/').join('/');
+	if (folder !== safeFolder(folder)) throw new Error('The name of a folder or note cannot start or end with a dot, be very long or contain \\ : * ? " < > | # ^ [ ]');
+	return folder;
+}
+
 /** For each field: what is saved of its text. Throws what is wrong with it. */
 const FIELDS = {
 	vault(text) {
 		if (/[\\/]/.test(text)) throw new Error('Enter only the name of the vault, not its path.');
 		return text.trim();
 	},
-	folder(text) {
-		if (/^\s*[/~]/.test(text)) throw new Error('Enter a folder inside the vault. It cannot start with / or ~.');
-		const folder = names(oneForm(text), '/').join('/');
-		if (folder !== safeFolder(folder)) throw new Error('The name of a folder cannot start or end with a dot, be very long or contain \\ : * ? " < > | # ^ [ ]');
-		return folder;
-	},
+	folder: (text) => folderOf(text, 'Enter a folder inside the vault. It cannot start with / or ~.'),
+	collect: (text) => folderOf(text.replace(/\.md\s*$/i, ''), 'Enter a note inside the vault. It cannot start with / or ~.'),
 };
+
+/** The same for the fields of a rule. */
+const RULE = {
+	sites(text) {
+		// Whoever copies an address from the browser gets its website.
+		const sites = names(text, ',').map((site) => site.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, ''));
+		if (!sites.length) throw new Error('Enter a website, for example youtube.com.');
+		const bad = sites.find((site) => !/^[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+(?:\/\S*)?$/u.test(site) || !URL.canParse(`https://${site}`));
+		if (bad !== undefined) throw new Error(`“${bad}” is not a website. Write it like youtube.com, and separate several with commas.`);
+		return [...new Set(sites)];
+	},
+	into: (text) => folderOf(text, 'This folder cannot start with / or ~.'),
+	extra: tagsOf,
+};
+
+/** The name of the folder for the notes if the browser writes them. Nothing if Obsidian does. */
+let rootName;
+let rules = 0;
+
+function nameFolders() {
+	for (const label of document.querySelectorAll('.where')) {
+		label.textContent = rootName === undefined ? 'Folder in the vault' : rootName ? `Subfolder in “${rootName}”` : 'Subfolder';
+		label.control.placeholder = rootName === undefined ? 'As set above' : 'None';
+	}
+}
+
+function addRule({ sites, folder, tags } = { sites: [], folder: '', tags: [] }) {
+	const box = at('rule').content.cloneNode(true).firstElementChild;
+	const n = ++rules;
+	for (const it of box.querySelectorAll('*')) for (const name of ['id', 'for', 'aria-describedby']) {
+		if (it.hasAttribute(name)) it.setAttribute(name, it.getAttribute(name).replace(/^\w+/, `$&${n}`));
+	}
+	at('rules').append(box);
+	box.dataset.n = n;
+	for (const [id, text] of Object.entries({ sites: sites.join(', '), into: folder, extra: tags.join(', ') })) at(id + n).value = text;
+	box.querySelector('button').addEventListener('click', () => {
+		box.remove();
+		changed();
+		at('add').focus();
+	});
+	nameFolders();
+	return at(`sites${n}`);
+}
+
+/** The rules that are typed, without empty ones. Adds the fields with a mistake to `wrong`. */
+function readRules(wrong) {
+	const all = [];
+	for (const { dataset: { n } } of at('rules').children) {
+		const rule = {};
+		const empty = Object.keys(RULE).every((id) => !at(id + n).value.trim());
+		for (const [id, check] of Object.entries(RULE)) {
+			problem(id + n);
+			if (empty) continue;
+			try { rule[id] = check(at(id + n).value); } catch ({ message }) {
+				problem(id + n, message);
+				wrong.push(id + n);
+			}
+		}
+		if (!empty) all.push({ sites: rule.sites, folder: rule.into, tags: rule.extra });
+	}
+	return all;
+}
 
 function show(values) {
 	for (const id of Object.keys(FIELDS)) at(id).value = values[id];
 	note.show(values);
+	at('rules').replaceChildren();
+	for (const rule of values.rules) addRule(rule);
 }
 
 /** What is typed, or nothing if something is wrong with it. */
@@ -33,7 +101,7 @@ async function read() {
 	const values = await note.read();
 	const wrong = [];
 	for (const [id, check] of Object.entries(FIELDS)) {
-		if (at(id).closest('section').hidden) continue;
+		if (at(id).closest('[hidden]')) continue;
 		problem(id);
 		try {
 			const value = check(at(id).value);
@@ -43,6 +111,8 @@ async function read() {
 			wrong.push(id);
 		}
 	}
+	const all = readRules(wrong);
+	if (values) values.rules = all;
 	if (!wrong.length) return values;
 	at(wrong[0]).focus();
 	return undefined;
@@ -55,8 +125,17 @@ async function save({ name, template, ...values }) {
 	await chrome.storage.local.remove(own.filter(([, [is, usual]]) => is === usual).map(([key]) => key));
 }
 
+function changed() {
+	at('status').textContent = '';
+	at('try').hidden = true;
+}
+
 show(await settings());
-form.addEventListener('input', () => { at('status').textContent = ''; at('try').hidden = true; });
+form.addEventListener('input', changed);
+at('add').addEventListener('click', () => {
+	changed();
+	addRule().focus();
+});
 form.addEventListener('submit', async (event) => {
 	event.preventDefault();
 	at('status').textContent = '';
@@ -98,9 +177,11 @@ const isDirect = async () => (await chrome.storage.local.get('direct')).direct =
 
 /** Shows the choice and how far the folder is. `direct` can be chosen before there is a folder, and is undefined without a choice. */
 async function showPlace(direct) {
-	const root = direct && await kept();
-	const ready = root && await allowed(root);
-	const there = !ready || await exists(root);
+	const folder = direct && await kept();
+	const ready = folder && await allowed(folder);
+	const there = !ready || await exists(folder);
+	rootName = direct ? folder?.name ?? '' : undefined;
+	nameFolders();
 	for (const input of document.querySelectorAll('[name=how]')) input.checked = input.value === (direct ? 'direct' : 'obsidian') && direct !== undefined;
 	for (const part of document.querySelectorAll('.obsidian')) part.hidden = direct !== false;
 	const done = direct === false || (ready && there);
@@ -110,11 +191,36 @@ async function showPlace(direct) {
 	at('summary').textContent = direct === undefined ? 'Save articles, selected text and YouTube transcripts as notes.' : done ? 'knips is ready.' : 'Almost done.';
 	at('place').hidden = !direct;
 	at('pick').hidden = !able();
-	at('pick').textContent = root ? 'Choose another folder' : 'Choose a folder';
-	at('picked').textContent = root?.name ?? 'No folder selected.';
-	at('last').hidden = !root || ready;
+	at('pick').textContent = folder ? 'Choose another folder' : 'Choose a folder';
+	at('picked').textContent = folder?.name ?? 'No folder selected.';
+	at('last').hidden = !folder || ready;
 	at('place-status').textContent = ready && there ? 'Ready. knips saves your notes in this folder.' : '';
 	at('place-problem').textContent = there ? '' : 'knips can’t access this folder. Choose another one.';
+	const pictures = (await chrome.storage.local.get('pictures')).pictures && await chrome.permissions.contains(ALL_SITES);
+	at('pictures').checked = pictures;
+	at('with-pictures').hidden = first || !(pictures || (ready && there)); // It can be turned off without the folder too.
+}
+
+let answered = Promise.resolve();
+
+/** Saves pictures from now on, or no longer, one click after the other. Only right after a click, because the browser asks for the access then. */
+function setPictures(on) {
+	const mine = answered.then(async () => {
+		at('pictures').checked = false; // Until there is an answer, or if there is none.
+		// With the lock nobody gives the access back before the option is stored.
+		const given = on && await navigator.locks.request('access', async () => {
+			if (!await chrome.permissions.request(ALL_SITES)) return false;
+			await chrome.storage.local.set({ pictures: true });
+			return true;
+		});
+		if (given) at('pictures').checked = true;
+		else {
+			await chrome.storage.local.remove('pictures');
+			await cleanUp(); // Gives the access back, but not while “Save many links” needs it.
+		}
+	});
+	answered = mine.catch(() => {});
+	return mine;
 }
 
 /** Lets background.js replace this page with a new one, which shows whether the access stays. */
@@ -135,8 +241,7 @@ async function choose() {
 	await alonePage();
 	const root = await pick();
 	if (!root) {
-		at('welcome-problem').textContent = 'No folder selected. Click “Choose a folder” to try again.';
-		return;
+		return wrong({ message: 'No folder selected.' });
 	}
 	if (!await allowed(root)) throw new Error('knips needs access to this folder to save your notes. Choose it again and allow changes.');
 	await keep(root);
@@ -161,11 +266,11 @@ if (able() || await isDirect()) {
 	const answer = async (direct) => {
 		// Also without a folder yet: then a click asks for it and does not go to Obsidian after all.
 		await chrome.storage.local.set({ direct });
+		if (!direct) await setPictures(false); // Obsidian only takes text, so nothing needs the access.
 		await showPlace(direct);
-		at('status').textContent = '';
-		at('try').hidden = true;
+		changed();
 	};
-	at('how').addEventListener('change', ({ target }) => answer(target.value === 'direct'));
+	for (const input of document.querySelectorAll('[name=how]')) input.addEventListener('change', () => answer(input.value === 'direct'));
 	at('use-obsidian').addEventListener('click', () => answer(false));
 	at('use-folder').addEventListener('click', () => choose().catch(wrong));
 	// A click that failed brings this page to the front as it was left.
@@ -175,6 +280,7 @@ if (able() || await isDirect()) {
 	});
 	at('pick').addEventListener('click', () => choose().catch(wrong));
 	at('allow').addEventListener('click', () => allowAgain().catch(wrong));
+	at('pictures').addEventListener('change', () => setPictures(at('pictures').checked).catch(wrong));
 } else {
 	at('obsidian-hint').firstElementChild.textContent = 'Obsidian opens and saves the note.';
 	if (first) at('start').lastElementChild.before(at('obsidian-hint'));

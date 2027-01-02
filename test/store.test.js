@@ -45,7 +45,7 @@ test('after the installation one question, and the answer counts', options, asyn
 	assert.deepEqual(await settings(), {}, 'nothing is decided for the user');
 	// Whoever closes the dialog for the folder is still at the question.
 	await act(`globalThis.showDirectoryPicker = async () => { throw new DOMException('The user aborted a request.', 'AbortError'); }; document.getElementById('use-folder').click()`, page);
-	await until(async () => await text('welcome-problem') === 'No folder selected. Click “Choose a folder” to try again.', 'the word about the dialog');
+	await until(async () => await text('welcome-problem') === 'No folder selected.', 'the word about the dialog');
 	assert.equal(await seen(), 'welcome');
 	assert.deepEqual(await settings(), {});
 	await act(`globalThis.showDirectoryPicker = async () => { throw new DOMException('Not allowed.', 'SecurityError'); }; document.getElementById('use-folder').click()`, page);
@@ -192,6 +192,30 @@ test('whoever does not let the browser open Obsidian finds the changes in the pr
 	assert.equal(other.fields[2], 'Clippings');
 	assert.match(other.fields[1], /Hello$/);
 	await call('Target.closeTarget', { targetId: other.popup.targetId });
+	await run('ran.splice(0); 0');
+});
+
+test('a long note is saved whole, also before all of it is in the preview', options, async () => {
+	const tab = await open('https://a.test/long-note', () => html(`<title>Long</title><article><h1>Long</h1>${'<p>Some words here, and more of them in each line.</p>'.repeat(800)}<p>The end.</p></article>`));
+	await click(tab); // Gives access to the page.
+	await badge(tab, /^→$/);
+	const whole = (await last()).get('content');
+	assert.match(whole, /The end\.$/);
+	const look = async (first) => {
+		const popup = await openPreview(tab, `globalThis.sent = []; globalThis.close = () => {}; if (globalThis.chrome?.tabs) chrome.tabs.update = async (id, what) => { sent.push(what.url); }; ${first}`);
+		await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+		return popup;
+	};
+	const text = (popup) => run(`document.getElementById('text').value`, popup);
+	const early = await look('globalThis.requestAnimationFrame = () => 0;');
+	assert.ok((await text(early)).length < whole.length / 2);
+	await act(`document.getElementById('save').click()`, early);
+	assert.equal(new URL(await until(() => run('sent[0]', early), 'the address for Obsidian')).searchParams.get('content'), whole);
+	await call('Target.closeTarget', { targetId: early.targetId });
+	const usual = await look('');
+	await until(async () => await text(usual) === whole, 'the rest of the note');
+	assert.doesNotMatch(await run(`document.getElementById('status').textContent`, usual), /earlier changes/);
+	for (const { targetId } of [usual, tab]) await call('Target.closeTarget', { targetId });
 	await run('ran.splice(0); 0');
 });
 
@@ -356,7 +380,8 @@ test('saves directly into the folder of the options, and takes it back', options
 	assert.equal(await run(`document.querySelector('[name=how]:checked').value`, page), 'obsidian');
 	await act(`document.querySelector('[value=direct]').click()`, page);
 	await until(async () => await at('place', page, 'hidden') === false, 'the folder');
-	assert.ok(await run(`document.getElementById('vault').closest('section').hidden && !document.getElementById('tags').closest('section').hidden`, page));
+	// Its own ways to Obsidian still need the vault.
+	assert.ok(await run(`document.getElementById('folder').hidden && !document.getElementById('vault').closest('[hidden]') && !document.getElementById('collect').closest('[hidden]')`, page));
 	const tab = await open('https://a.test/direct', () => html(ARTICLE));
 	await click(tab);
 	assert.match(await badge(tab, /^!$/), /^Not saved: No folder is chosen for your notes/);
@@ -369,6 +394,24 @@ test('saves directly into the folder of the options, and takes it back', options
 	await until(async () => /^Ready/.test(await at('place-status', page)), 'the folder to be ready');
 	assert.equal(await at('picked', page), 'Web');
 	assert.equal(await at('tags', page, 'value'), 'web, typed');
+	// Pictures need the access to all websites. Its dialog cannot be answered here, and without it the option stays off.
+	assert.equal(await run(`document.getElementById('pictures').checkVisibility() && !document.getElementById('pictures').checked`, page), true);
+	const setting = () => run(`chrome.storage.local.get('pictures').then(({ pictures }) => String(pictures))`);
+	await run(`globalThis.access = []; chrome.permissions.request = async ({ origins }) => { access.push(...origins); return globalThis.reply; }; chrome.permissions.remove = async () => { access.push('back'); }; chrome.permissions.contains = async () => true; globalThis.reply = false; 0`, page);
+	await act(`document.getElementById('pictures').click()`, page);
+	await until(async () => (await run('access.join()', page)) === 'http://*/*,https://*/*,back' && !await at('pictures', page, 'checked'), 'the option to stay off');
+	assert.equal(await setting(), 'undefined');
+	await act(`globalThis.reply = true; access = []; document.getElementById('pictures').click()`, page);
+	await until(async () => await setting() === 'true' && at('pictures', page, 'checked'), 'the option to be on');
+	assert.equal(await run('access.join()', page), 'http://*/*,https://*/*');
+	// Off and on again at once ends as the last click says.
+	await act(`document.getElementById('pictures').click(); document.getElementById('pictures').click()`, page);
+	await sleep(300);
+	assert.deepEqual([await setting(), await at('pictures', page, 'checked')], ['true', true]);
+	await act('access = []', page);
+	assert.equal(await run(`chrome.storage.local.get('direct').then(({ direct }) => direct)`), true, 'the notes still go to the folder');
+	await act(`document.getElementById('pictures').click()`, page);
+	await until(async () => await setting() === 'undefined' && /back$/.test(await run('access.join()', page)), 'the access to be given back');
 	await call('Target.closeTarget', { targetId: page.targetId });
 
 	await sleep(700);
@@ -587,15 +630,148 @@ test('the preview can also use another folder, Obsidian, the clipboard or a down
 	assert.equal(await run(`document.getElementById('save').disabled`, popup), true, 'nothing twice while the window closes');
 	await call('Target.closeTarget', { targetId: popup.targetId });
 
-	const next = await openPreview(tab);
-	await until(() => run(`document.getElementById('save')?.disabled === false`, next).catch(() => false), 'the preview again');
+	const look = async () => {
+		const it = await openPreview(tab);
+		await call('Emulation.setFocusEmulationEnabled', { enabled: true }, it.sessionId);
+		await until(() => run(`document.getElementById('save')?.disabled === false`, it).catch(() => false), 'the preview again');
+		return it;
+	};
+	// A long note goes through the clipboard, and the page must not notice that: it could put its own text there.
+	await run(`globalThis.copies = 0; addEventListener('copy', () => { copies++; }, true); 0`, tab);
+	const long = await look();
+	await run(`globalThis.sent = []; chrome.tabs.update = async (id, what) => { sent.push(what.url); }; globalThis.close = () => {}; document.getElementById('text').value = 'ä'.repeat(50000); 0`, long);
+	await act(`document.getElementById('obsidian').click()`, long);
+	assert.match(await until(() => run('sent[0]', long), 'the address for Obsidian'), /&clipboard$/);
+	assert.equal(await run('navigator.clipboard.readText().then((text) => text.length)', long), 50000);
+	assert.equal(await run('copies', tab), 0);
+	await call('Target.closeTarget', { targetId: long.targetId });
+
+	// What somebody typed is still there after the folder could not be written.
+	const failed = await look();
+	await run(`globalThis.real = FileSystemDirectoryHandle.prototype.getFileHandle; FileSystemDirectoryHandle.prototype.getFileHandle = async () => { throw new DOMException('no', 'NoModificationAllowedError'); }; 0`);
+	await act(`document.getElementById('name').value = 'Kept'; document.getElementById('save').click()`, failed);
+	await until(() => run(`/^Not saved/.test(document.getElementById('status').textContent)`, failed), 'the refusal of the folder');
+	await run(`FileSystemDirectoryHandle.prototype.getFileHandle = real; 0`);
+	await call('Target.closeTarget', { targetId: failed.targetId });
+
+	const next = await look();
+	assert.equal(await run(`document.getElementById('name').value`, next), 'Kept');
 	await act(`document.getElementById('name').value = 'My way'; document.getElementById('text').value = 'Näive text'; document.getElementById('folder').value = ' To read/ Ferns '; document.getElementById('save').click()`, next);
 	const saved = `navigator.storage.getDirectory().then(async (all) => {
 		for (const name of ['Web', 'To read', 'Ferns']) all = await all.getDirectoryHandle(name);
 		return (await (await all.getFileHandle('My way.md')).getFile()).text();
 	}).catch(() => '')`;
 	assert.equal(await until(() => run(saved), 'the note in its folder'), 'Näive text');
+	assert.match(await until(() => run(`document.getElementById('first').hidden ? '' : document.getElementById('status').textContent`, next), 'the word about the note'), /^Saved To read\/Ferns\/My way\.md in “Web”$/);
+	assert.match(await badge(tab, /^OK$/), /^Saved: To read\/Ferns\/My way\.md, in the folder “Web”/);
+	assert.deepEqual(await run(`chrome.storage.session.get('draft')`), {}, 'a saved note is no draft');
 	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === next.targetId), 'the preview to close');
+});
+
+test('a rule of the options gives the notes of a website their folder and more tags', options, async () => {
+	await use('Rules');
+	const page = await own('options.html');
+	const at = (id, what = 'value') => run(`document.getElementById('${id}')?.${what}`, page);
+	const type = (id, text) => run(`{ const it = document.getElementById('${id}'); it.value = ${JSON.stringify(text)}; it.dispatchEvent(new Event('input', { bubbles: true })); }`, page);
+	const press = (selector) => run(`document.querySelector('${selector}').click()`, page);
+	const saved = () => run(`chrome.storage.local.get('rules').then(({ rules }) => rules)`);
+	await until(async () => /^Ready/.test(await at('place-status', 'textContent')), 'the options page');
+	const before = await saved();
+	await press('#add');
+	assert.equal(await run('document.activeElement.id', page), 'sites1');
+	assert.equal(await run(`document.querySelector('label[for=into1]').textContent`, page), 'Subfolder in “Rules”');
+	await type('into1', '/Videos');
+	await type('extra1', 'two words');
+	await press('form button.main');
+	assert.match(await until(() => at('sites1-problem', 'textContent'), 'the missing website'), /^Enter a website/);
+	assert.match(await at('into1-problem', 'textContent'), /^This folder cannot start with/);
+	assert.match(await at('extra1-problem', 'textContent'), /“two words”/);
+	await type('sites1', 'youtube vimeo.com');
+	await press('form button.main');
+	await until(async () => /is not a website/.test(await at('sites1-problem', 'textContent')), 'the wrong website');
+	assert.deepEqual(await saved(), before);
+
+	await type('sites1', 'https://www.Ruled.test/, youtube.com');
+	await type('into1', ' Videos / Long ');
+	await type('extra1', '#video');
+	await press('#add'); // One without anything in it is left out.
+	await press('form button.main');
+	await until(async () => await at('status', 'textContent') === 'Saved.', 'the rule to be saved');
+	assert.deepEqual(await saved(), [{ sites: ['ruled.test', 'youtube.com'], folder: 'Videos/Long', tags: ['video'] }]);
+	assert.equal(await run(`document.querySelectorAll('.rule').length`, page), 1);
+
+	const tab = await open('https://m.ruled.test/one', () => html(ARTICLE));
+	await click(tab);
+	await badge(tab, /^OK$/);
+	assert.deepEqual(await everything('Rules'), ['Videos/Long/Hello.md']);
+	// The preview shows the folder, and there it can be another one.
+	const popup = await openPreview(tab);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+	assert.equal(await run(`document.getElementById('folder').value`, popup), 'Videos/Long');
+	assert.match(await run(`document.getElementById('text').value`, popup), /\n  - "video"\n---\n/);
+	await act(`document.getElementById('folder').value = ''; document.getElementById('save').click()`, popup);
+	await until(async () => (await everything('Rules')).includes('Hello.md'), 'the note without the folder');
+	await until(async () => !(await targets('page')).some(({ targetId }) => targetId === popup.targetId), 'the preview to close');
+	// A playlist goes there as its videos do.
+	const list = await open('https://www.youtube.com/playlist?list=PL1', youtube({ count: 1 }));
+	await click(list);
+	await badge(list, /^OK$/);
+	const other = await open('https://a.test/unruled', () => html(ARTICLE));
+	await click(other);
+	await badge(other, /^OK$/);
+	assert.deepEqual(await everything('Rules'), ['Hello 1.md', 'Hello.md', 'Videos/Long/Hello.md', 'Videos/Long/My list/Title video000000.md']);
+
+	await press('.rule button');
+	assert.equal(await run('document.activeElement.id', page), 'add');
+	await press('form button.main');
+	await until(async () => await at('status', 'textContent') === 'Saved.', 'the rule to be gone');
+	assert.deepEqual(await saved(), []);
+	for (const { targetId } of [page, tab, list, other]) await call('Target.closeTarget', { targetId });
+	await use('Web');
+});
+
+test('the menus add to the daily note or the one of the options', options, async () => {
+	const page = await own('options.html');
+	const at = (id, what = 'value') => run(`document.getElementById('${id}')?.${what}`, page);
+	const type = async (text) => {
+		await run(`{ const it = document.getElementById('collect'); it.value = ${JSON.stringify(text)}; it.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('form button.main').click(); }`, page);
+	};
+	await until(async () => /^Ready/.test(await at('place-status', 'textContent')), 'the options page');
+	await type('/Reading list');
+	await until(async () => /^Enter a note inside the vault/.test(await at('collect-problem', 'textContent')), 'the refusal');
+	await type(' Lists / Reading list.md');
+	await until(async () => await at('status', 'textContent') === 'Saved.', 'the note to be saved');
+	assert.equal(await at('collect'), 'Lists/Reading list');
+	await call('Target.closeTarget', { targetId: page.targetId });
+
+	const tab = await open('https://a.test/add', () => html(ARTICLE));
+	await click(tab); // Gives access to the page, as the menu does.
+	await badge(tab, /^OK$/);
+	await run('sent.splice(0); 0');
+	await choose('daily', tab);
+	assert.match(await badge(tab, /^→$/), /^Sent to Obsidian: daily note\nNothing added\?/);
+	const [daily] = await run('sent.splice(0)');
+	assert.match(daily, /^obsidian:\/\/daily\?(?:vault=[^&]+&)?append&content=/);
+	assert.match(new URL(daily).searchParams.get('content'), /^## \[Hello\]\(https:\/\/a\.test\/add\)\n\nSome words here/);
+	// Selected text only, such as a quote.
+	await run(`getSelection().selectAllChildren(document.querySelector('h1'))`, tab);
+	await choose('collect', tab);
+	const added = (await until(async () => (await run('sent.splice(0)'))[0], 'the quote'));
+	const { searchParams } = new URL(added);
+	assert.ok(added.startsWith('obsidian://new?') && searchParams.has('append'));
+	assert.equal(searchParams.get('file'), 'Lists/Reading list');
+	assert.match(searchParams.get('content'), /^## \[Hello\]\(https:\/\/a\.test\/add\)\n\n(?:# )?Hello$/);
+	await run('getSelection().removeAllRanges()', tab);
+
+	const popup = await openPreview(tab);
+	await until(() => run(`document.getElementById('save')?.disabled === false`, popup).catch(() => false), 'the preview');
+	assert.deepEqual(await run(`[...document.querySelectorAll('#ways button')].filter((it) => !it.hidden).map((it) => it.textContent)`, popup), ['Open in Obsidian', 'Add to daily note', 'Add to “Reading list”', 'Copy to clipboard', 'Download as file']);
+	await run(`globalThis.sent = []; chrome.tabs.update = async (id, what) => { sent.push(what.url); }; globalThis.close = () => {}; 0`, popup);
+	await act(`document.getElementById('name').value = 'Mine'; document.getElementById('text').value = '---\\ntags:\\n---\\nMy words'; document.getElementById('collect').click()`, popup);
+	const mine = new URL(await until(() => run('sent[0]', popup), 'the address for Obsidian')).searchParams;
+	assert.deepEqual([mine.get('file'), mine.get('content')], ['Lists/Reading list', '## [Mine](https://a.test/add)\n\nMy words']);
+	for (const { targetId } of [popup, tab]) await call('Target.closeTarget', { targetId });
+	await run(`chrome.storage.local.remove('collect')`);
 });
 
 test('the menu copies and downloads without Obsidian and without saving', options, async () => {
@@ -681,7 +857,7 @@ test('without a way to choose a folder, Obsidian can still have the notes again'
 	await until(() => run(`chrome.storage.local.get('direct').then(({ direct }) => direct === false)`), 'the choice to be saved');
 	// Then there is no choice any more, as in Firefox, but the page still says what happens to the clipboard.
 	await call('Page.reload', {}, page.sessionId);
-	await until(() => run(`document.getElementById('links').hidden && document.getElementById('how').hidden && /replaces what you copied/.test(document.querySelector('form').innerText)`, page).catch(() => false), 'the hint without the choice');
+	await until(() => run(`document.getElementById('links').hidden && document.getElementById('how').hidden && /uses the clipboard/.test(document.querySelector('form').innerText)`, page).catch(() => false), 'the hint without the choice');
 	// Right after the installation nobody is asked there, and no click asks later.
 	await run('chrome.storage.local.clear()');
 	await call('Page.navigate', { url: `chrome-extension://${extension}/options.html?first` }, page.sessionId);

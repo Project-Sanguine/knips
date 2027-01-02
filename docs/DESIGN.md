@@ -65,12 +65,19 @@ with Obsidian, is 1.2 times (short page) to 11 times (5 MB) as fast as with Defu
   Then `clip.js` does the page. The background script of Chromium has no workers; there Chromium itself ended the script
   after less than a minute.
 - The store package grows by 2.1 MB unpacked.
+- Chromium optimises the reader while it works, but keeps that code only if a page or script of the extension lives some two seconds longer.
+  Whoever saves quickly would never get there, so `warm` in `extension/reader.js` reads a made-up article after each installation and update.
+
+The preview puts the first 10,000 characters of a note into its text field and the rest one frame later, because laying out a long note can take
+the browser as long as knips needs to read the page.
 
 ## How the reader stays fast
 
 The rules of Defuddle ask the same questions about every block of a page. The answers are the same as there, but most
 come from one walk:
 
+- `Index` in `host/dom.blood` lists the elements for each tag, attribute, class and id. Questions about a long page look there instead of walking the
+  whole tree. An element that is moved is marked, because its number no longer tells its place.
 - `Dom.weigh` counts words, links and so on for all blocks at once, and has the text of each as a part of one text.
 - `Rx.test_part` looks for dates and authors in the parts of that text and remembers each result for the blocks inside.
   Only where the pattern reached the end of a block it has to run again.
@@ -127,7 +134,8 @@ browser started by the test scripts. The versions of Chromium were not recorded 
 
 2026-12-29, knips 1.7.0, Web Clipper 1.8.6. First click on a freshly loaded page, median of three, in
 milliseconds. For knips the file is saved by then. For the Web Clipper it is only the time until its window is
-ready; the second click and Obsidian come on top.
+ready; the second click and Obsidian come on top. knips had no window here, and the icon of the Web Clipper was probably not pinned, which costs it a
+quarter of a second. [Window against window](BENCHMARKS.md#window-against-window) is the fairer comparison.
 
 | Page | knips 1.7.0 | Web Clipper 1.8.6 |
 |---|---|---|

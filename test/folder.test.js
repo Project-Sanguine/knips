@@ -37,6 +37,7 @@ test('a write that breaks off leaves nothing behind, and the next one works', as
 		},
 		removeEntry: async (name) => { files.delete(name); },
 	};
+	globalThis.chrome = { storage: { local: { get: async () => ({}) } } };
 	const { write } = writer(root);
 	await assert.rejects(write('A', 'text'), /disk is full/);
 	assert.equal(files.size, 0);
@@ -45,6 +46,81 @@ test('a write that breaks off leaves nothing behind, and the next one works', as
 	assert.deepEqual([...files], [['A.md', 'one'], ['A 1.md', 'two']]);
 	// Another page of knips has a writer of its own.
 	assert.deepEqual(await Promise.all([write('B', 'one'), writer(root).write('B', 'two')]), ['B.md', 'B 1.md']);
+});
+
+/** A folder in memory where `space.left` bytes fit in. */
+function disk(space = { left: Infinity }) {
+	const fail = (name) => { throw Object.assign(new Error(name), { name }); };
+	const folder = () => {
+		const all = new Map();
+		const get = (kind) => async (name, { create } = {}) => {
+			if (!all.has(name) && !create) fail('NotFoundError');
+			if (!all.has(name)) all.set(name, kind === 'file' ? file() : folder());
+			return all.get(name).kind === kind ? all.get(name) : fail('TypeMismatchError');
+		};
+		return {
+			kind: 'directory', all, getFileHandle: get('file'), getDirectoryHandle: get('directory'),
+			async removeEntry(name) {
+				const it = all.get(name) ?? fail('NotFoundError');
+				if (it.all?.size) fail('InvalidModificationError');
+				space.left += it.size ?? 0;
+				all.delete(name);
+			},
+		};
+	};
+	const file = () => {
+		const it = { kind: 'file', size: 0, text: '', getFile: async () => ({ size: it.size, lastModified: 1 }) };
+		it.createWritable = async () => ({
+			async write(data) {
+				const size = data.size ?? data.length;
+				if (size > space.left) fail('QuotaExceededError');
+				space.left -= size;
+				Object.assign(it, { size, text: data });
+			},
+			close: async () => {},
+		});
+		return it;
+	};
+	const root = folder();
+	const names = (it = root, path = '') => [...it.all].flatMap(([name, one]) => (one.all ? [`${path}${name}/`, ...names(one, `${path}${name}/`)] : [path + name]));
+	return { root, names };
+}
+
+/** Lets each picture be this long. */
+function pictures(size) {
+	globalThis.chrome = { storage: { local: { get: async () => ({ pictures: true }) } }, permissions: { contains: async () => true } };
+	globalThis.fetch = async (url) => Object.defineProperty(new Response('x'.repeat(size), { headers: { 'content-type': 'image/png' } }), 'url', { value: url });
+}
+const TWO = '![a](https://a.test/1.png) ![b](https://a.test/2.png)';
+
+test('pictures go next to their note and with it, and a full disk never costs the text', async () => {
+	pictures(1000);
+	const { root, names } = disk();
+	const { write, undo, written } = writer(root);
+	assert.equal(await write('A & B &nbsp; c', TWO, ['New', 'Deep']), 'New/Deep/A & B &nbsp; c.md');
+	assert.deepEqual(names(), ['New/', 'New/Deep/', 'New/Deep/attachments/', 'New/Deep/attachments/A  B nbsp; c 1.png', 'New/Deep/attachments/A  B nbsp; c 2.png', 'New/Deep/A & B &nbsp; c.md']);
+	assert.equal(root.all.get('New').all.get('Deep').all.get('A & B &nbsp; c.md').text, '![a](./attachments/A%20%20B%20nbsp;%20c%201.png) ![b](./attachments/A%20%20B%20nbsp;%20c%202.png)');
+	// Also if the user deleted the pictures before.
+	root.all.get('New').all.get('Deep').all.get('attachments').all.clear();
+	assert.deepEqual(await undo('New/Deep/A & B &nbsp; c.md'), {});
+	assert.deepEqual(names(), []);
+	// What an earlier version remembers has no pictures.
+	const path = await write('Old', 'text');
+	delete written.get(path).pictures;
+	assert.deepEqual(await undo(path), {});
+	// A long title leaves room for the numbers.
+	await write('漢'.repeat(100), TWO);
+	assert.ok(names().every((name) => Buffer.byteLength(name.split('/').at(-1)) < 246), names().join());
+
+	for (const [left, expected] of [[2010, ['N/', 'N/attachments/', 'N/A.md']], [500, ['N/', 'N/attachments/', 'N/A.md']], [1500, ['N/', 'N/attachments/', 'N/attachments/A 1.png', 'N/A.md']]]) {
+		const small = disk({ left });
+		const place = writer(small.root);
+		await place.write('A', TWO, ['N']);
+		assert.deepEqual(small.names(), expected, String(left));
+		await place.undo('N/A.md');
+		assert.deepEqual(small.names(), []);
+	}
+	await assert.rejects(writer(disk({ left: 10 }).root).write('A', TWO), { name: 'QuotaExceededError' });
 });
 
 test('an address keeps the sign at its end', async () => {

@@ -61,6 +61,7 @@ test "find_note looks below the folders, but only at properties" {
             ["https://a.com/watch?v=1", ""],
         ]
         for c in cases { assert find_note(c[0], folders, address_names("---\nabout: {{url}}\n---")) == c[1] }
+        assert address_names("---\na: {{url}}\nb: \"{{url}}\"\nc: '{{url}}'\nd: x\n---") == ["source", "url", "a", "b", "c"]
     }
 }
 

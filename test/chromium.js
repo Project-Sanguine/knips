@@ -173,18 +173,22 @@ export const badge = (tab, pattern) => until(async () => {
 }, `badge ${pattern}`, 15_000).catch(async (error) => { throw new Error(`${error.message}, it is ${JSON.stringify(await look(tab))}`); });
 
 /** Chooses an entry in the menu of the icon, which nobody can open here. */
-export const choose = (menuItemId, tab) => run(`chrome.tabs.get(${tab.id}).then((tab) => { chrome.contextMenus.onClicked.dispatch({ menuItemId: '${menuItemId}' }, tab); })`);
+export const choose = async (menuItemId, tab) => {
+	await sleep(300); // Until the click before is over knips does nothing else in this tab, and nobody opens a menu that fast.
+	return run(`chrome.tabs.get(${tab.id}).then((tab) => { chrome.contextMenus.onClicked.dispatch({ menuItemId: '${menuItemId}' }, tab); })`);
+};
 
 export const files = (folder) => (fs.existsSync(path.join(dir, folder)) ? fs.readdirSync(path.join(dir, folder), { recursive: true }).filter((name) => name.endsWith('.md')).sort() : []);
 export const pause = () => sleep(700); // Sooner it would be a double click.
 
 /** Opens the preview for a tab, in a tab of its own. */
-export async function openPreview(tab) {
+/** `first` is code that runs before the preview. */
+export async function openPreview(tab, first = '') {
 	const { targetId } = await call('Target.createTarget', { url: 'about:blank', background: true });
 	const popup = await call('Target.attachToTarget', { targetId, flatten: true });
 	await call('Page.enable', {}, popup.sessionId);
 	// In a tab of its own the popup would show itself.
-	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; }` }, popup.sessionId);
+	await call('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.chrome?.tabs) { const { get } = chrome.tabs; chrome.tabs.query = async () => [await get.call(chrome.tabs, ${tab.id})]; } ${first}` }, popup.sessionId);
 	await call('Page.navigate', { url: `chrome-extension://${extension}/popup.html` }, popup.sessionId);
 	return { targetId, ...popup };
 }

@@ -8,9 +8,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { manifestFor } from '../tools/manifests.mjs';
-import { call, catchTabs, dir, extension, files, options, root, run, skip, sleep, start, stop, targets, until, youtube } from './chromium.js';
+import { badge, call, catchTabs, choose as fromMenu, click as clickIcon, dir, extension, files, options, pause, root, run, skip, sleep, start, stop, targets, until, youtube } from './chromium.js';
 
 const article = (name) => `<title>${name}</title><article><h1>${name}</h1><p>${`Some words about ${name}, and more. `.repeat(30)}</p></article>`;
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"></svg>';
 /** The addresses that were loaded, and how many at once at most, in all and for one website. */
 let asked, open, most, tries, port;
 
@@ -30,6 +31,13 @@ function answer(request, response) {
 	if (pathname === '/error') return send(500, article('Error'));
 	if (pathname === '/home') return send(302, '', { location: `http://127.0.0.1:${port}/secret` });
 	if (pathname === '/go') return send(302, '', { location: 'http://r.test/one' });
+	// Pictures: no other website may use those of pics.test, and two are none.
+	if (pathname === '/pictures') return send(200, article(`Pictures ${host}`).replace('</article>', `${['/one%20(1).png', 'http://pics.test/two.svg', '/gone.png', '/page.png', '/one%20(1).png'].map((src) => `<figure><img src="${src}" width="400" height="300" alt="A [picture]"></figure><p>Some words between the pictures.</p>`).join('')}</article>`));
+	// Quick for the page, and slow for knips, which asks later.
+	if (pathname === '/long') return send(200, article(`Long ${host}`).replace('</article>', '<figure><img src="/long.svg" width="400" height="300" alt="Slow"></figure><p>Some words after the picture.</p></article>'));
+	if (pathname === '/long.svg') return void setTimeout(() => send(200, PICTURE, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' }), asked.filter((url) => url.endsWith('/long.svg')).length > 1 ? 2000 : 0);
+	if (pathname.endsWith('.svg') || pathname.startsWith('/one%20')) return send(200, PICTURE, { 'content-type': 'image/svg+xml; charset=utf-8', 'cross-origin-resource-policy': 'same-origin' });
+	if (pathname === '/gone.png') return send(404, PICTURE, { 'content-type': 'image/svg+xml' });
 	// Slow to read, and made for that.
 	if (pathname === '/hostile') return send(200, article('Hostile').replace('<title>Hostile', `<title>a${'&nbsp;'.repeat(100_000)}b`));
 	if (pathname === '/moved') return send(302, '', { location: '/one' });
@@ -44,6 +52,9 @@ function answer(request, response) {
 	// The text comes from the server, as a timer of a page in the background can be a second late.
 	if (pathname === '/menu') return send(200, `<title>Menu</title><nav>${'<a href="/x">An entry of the menu</a> '.repeat(60)}</nav><main></main><script>fetch('/menu-text').then((reply) => reply.text()).then((text) => { document.querySelector('main').innerHTML = text; })</script>`);
 	if (pathname === '/menu-text') return void setTimeout(() => send(200, article('Menu').replace('<title>Menu</title>', '')), 1000);
+	// Empty at first, and then somewhere else while knips waits for text.
+	if (pathname === '/escape') return send(200, `<title>Escape</title><main></main><script>fetch('/escape-now').then(() => { location.href = 'http://127.0.0.1:${port}/secret'; })</script>`);
+	if (pathname === '/escape-now') return void setTimeout(() => send(200, ''), 2300);
 	if (pathname === '/later') return send(200, `<title>Later</title><main></main><script>setTimeout(() => { document.querySelector('main').innerHTML = ${JSON.stringify(article('Later').replace('</title>', ''))}; }, 250)</script>`);
 	send(200, article(`Page ${host.split('.')[0]}${pathname.replaceAll('/', ' ')}`));
 }
@@ -100,6 +111,7 @@ async function openPage() {
 	page = { targetId, ...await call('Target.attachToTarget', { targetId, flatten: true }) };
 	await until(() => run(`document.readyState === 'complete' && Boolean(document.getElementById('input'))`, page), 'the import page');
 	await sleep(200);
+	await run(`navigator.locks.request('access', () => {})`, page); // The page gives back at its start what another run left, and may still be at it.
 	// Notes when the access is asked for and given back.
 	await run(`globalThis.access = [];
 		for (const name of ['request', 'remove']) {
@@ -222,12 +234,14 @@ describe('with the host program', () => {
 	test('failures have a reason, and only they are tried again', options, async () => {
 		clear();
 		await openPage();
-		await paste('http://a.test/one', 'http://b.test/moved', 'http://b.test/one', 'http://a.test/gone', 'http://broken.test/broken', 'http://p.test/pdf', 'http://q.test/download', 'http://e.test/home', 'http://unknown.example/', 'http://l.test/later');
+		await paste('http://a.test/one', 'http://b.test/moved', 'http://b.test/one', 'http://a.test/gone', 'http://broken.test/broken', 'http://p.test/pdf', 'http://q.test/download', 'http://e.test/home', 'http://f.test/escape', 'http://unknown.example/', 'http://l.test/later');
 		await click('start');
 		await done();
 		const why = Object.fromEntries((await items('failures')).map((it) => /^(\S+): (.*)$/.exec(it).slice(1)));
-		assert.match(why['http://e.test/home'], /leads to http:\/\/127\.0\.0\.1:\d+\/secret\. .*own network/);
-		delete why['http://e.test/home'];
+		for (const link of ['http://e.test/home', 'http://f.test/escape']) {
+			assert.match(why[link], /leads to http:\/\/127\.0\.0\.1:\d+\/secret\. .*own network/);
+			delete why[link];
+		}
 		// Now and then the browser closes the tab of a download.
 		why['http://q.test/download'] = why['http://q.test/download'].replace(', or its tab was closed', '');
 		assert.deepEqual(why, {
@@ -237,14 +251,14 @@ describe('with the host program', () => {
 			'http://q.test/download': 'There is no page at this address.',
 			'http://unknown.example/': 'The website cannot be reached.',
 		});
-		assert.deepEqual(await numbers(), [3, 1, 6]);
+		assert.deepEqual(await numbers(), [3, 1, 7]);
 		assert.deepEqual(list(), ['Later.md', 'Page a one.md', 'Page b one.md']);
 		assert.match(fs.readFileSync(`${dir}/notes/Later.md`, 'utf8'), /Some words about Later/);
 
 		await click('report');
 		const report = JSON.parse(await run('blob.text()', page));
 		assert.deepEqual(Object.keys(report), ['knips', 'started', 'ended', 'saved', 'known', 'failed', 'noTranscript', 'leftOut']);
-		assert.deepEqual([report.saved.length, report.known, report.failed.length], [3, [{ url: 'http://b.test/one', title: '', file: 'Page b one.md' }], 6]);
+		assert.deepEqual([report.saved.length, report.known, report.failed.length], [3, [{ url: 'http://b.test/one', title: '', file: 'Page b one.md' }], 7]);
 		assert.equal(report.saved[0].file, 'Page a one.md');
 		assert.ok(report.started <= report.saved[0].savedAt && report.saved[0].savedAt <= report.ended);
 
@@ -252,7 +266,7 @@ describe('with the host program', () => {
 		await click('again');
 		await until(async () => await text('state') === 'Running', 'another try').catch(() => {});
 		await done();
-		assert.deepEqual(await numbers(), [4, 1, 5]);
+		assert.deepEqual(await numbers(), [4, 1, 6]);
 		assert.ok(asked.includes('broken.test/broken') && !asked.includes('a.test/one'));
 		assert.deepEqual(await webTabs(), []);
 	});
@@ -537,7 +551,7 @@ describe('as in the store', () => {
 		const look = async (folder, path) => {
 			for await (const [name, it] of folder.entries()) {
 				if (it.kind === 'directory') { found[path + name + '/'] = ''; await look(it, path + name + '/'); }
-				else found[path + name] = await (await it.getFile()).text();
+				else found[path + name] = await it.getFile().then((file) => file.text()).catch(() => ''); // Gone by now: a file that is only half written.
 			}
 		};
 		await look(await navigator.storage.getDirectory(), '');
@@ -582,6 +596,7 @@ describe('as in the store', () => {
 
 	test('a redirect to this computer is not saved, and names stay safe', options, async () => {
 		await openPage();
+		await run(`chrome.storage.local.set({ rules: [{ sites: ['n.test'], folder: 'Ruled', tags: ['ruled'] }] })`, page);
 		await choose('b.html', `<DL><DT><H3>../CON</H3><DL><DT><H3>CON.</H3><DL>${link('http://n.test/one')}</DL></DL>${link('http://e.test/home')}</DL>`);
 		await pick();
 		await click('start');
@@ -589,6 +604,9 @@ describe('as in the store', () => {
 		assert.deepEqual(await numbers(), [1, 0, 1]);
 		assert.match((await items('failures'))[0], /own network/);
 		assert.ok('CON_/CON_/Page n one.md' in await notes(), Object.keys(await notes()).join());
+		// The tags of a rule count here too. The folder is that of the bookmarks.
+		assert.match((await notes())['CON_/CON_/Page n one.md'], /\n  - "clippings"\n  - "ruled"\n---\n/);
+		await run(`chrome.storage.local.remove('rules')`, page);
 	});
 
 	test('a file with the name of a folder stops only that folder, and empty folders of the user stay', options, async () => {
@@ -673,6 +691,92 @@ describe('as in the store', () => {
 		assert.deepEqual(await numbers(), [2, 1, 0], JSON.stringify(await items('failures')));
 		assert.deepEqual(Object.keys(await notes()).filter((name) => name.startsWith('Page r')), ['Page r one.md']);
 		assert.equal(await run('compiled', page), 0);
+	});
+
+	test('pictures are saved next to the note if the options say so, and go with it', options, async () => {
+		await openPage();
+		const before = Object.keys(await notes());
+		const added = async () => Object.entries(await notes()).filter(([name]) => !before.includes(name)).sort(([a], [b]) => (a < b ? -1 : 1));
+		await run(`chrome.storage.local.set({ pictures: true })`, page);
+		await paste('http://i.test/pictures', 'http://j.test/pictures');
+		await pick();
+		await click('start');
+		await done();
+		assert.deepEqual(await numbers(), [2, 0, 0], JSON.stringify(await items('failures')));
+		assert.deepEqual(await run('access', page), ['request'], 'the pictures still need the access');
+		const names = (host) => [1, 2].map((n) => `attachments/Pictures ${host} ${n}.svg`);
+		let all = await added();
+		assert.deepEqual(all.map(([name]) => name), ['Pictures i.test.md', 'Pictures j.test.md', 'attachments/', ...names('i.test'), ...names('j.test')]);
+		const links = (text) => Array.from(text.matchAll(/!\[[^\n]*\]\((.*)\)$/gm), ([, to]) => to);
+		const expected = (host, n = [1, 2]) => [...n.map((i) => `./attachments/Pictures%20${host}%20${i}.svg`), `http://${host}/gone.png`, `http://${host}/page.png`, `./attachments/Pictures%20${host}%20${n[0]}.svg`];
+		const sorted = (text) => { const [one, two, ...others] = links(text); return [...[one, two].sort(), ...others]; };
+		assert.deepEqual(links(all[0][1]).slice(2), [...expected('i.test').slice(2, 4), links(all[0][1])[0]]);
+		assert.deepEqual(sorted(all[0][1]).slice(0, 2), expected('i.test').slice(0, 2));
+		assert.equal(all[3][1], PICTURE);
+		await run('globalThis.confirm = () => true; 0', page);
+		await click('undo');
+		await until(async () => /^Deleted: 2 notes/.test(await text('undone')), 'undo');
+		assert.deepEqual(await added(), []);
+
+		// The same with a click on the icon, and a picture that changed since stays.
+		await run(`import('/folder.js').then(async ({ keep }) => keep(await navigator.storage.getDirectory())).then(() => chrome.storage.local.set({ direct: true }))`, page);
+		const { targetId } = await call('Target.createTarget', { url: 'http://k.test/pictures' });
+		const tab = { targetId, id: await until(() => run(`chrome.tabs.query({ url: 'http://k.test/*', status: 'complete' }).then(([tab]) => tab?.id)`), 'the page') };
+		await clickIcon(tab);
+		await badge(tab, /^OK$/);
+		all = await added();
+		assert.deepEqual(all.map(([name]) => name), ['Pictures k.test.md', 'attachments/', ...names('k.test')]);
+		await run(`(async () => {
+			const stream = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('attachments')).getFileHandle('Pictures k.test 2.svg')).createWritable();
+			await stream.write('mine');
+			await stream.close();
+		})()`, page);
+		await fromMenu('undo', tab);
+		await badge(tab, /^↶$/);
+		assert.deepEqual(await added(), [['attachments/', ''], ['attachments/Pictures k.test 2.svg', 'mine']]);
+
+		// Whoever goes on while the pictures load can save the next page too, which comes after the first, and sees no OK there for the one before.
+		const clicked = async (pathname) => {
+			await call('Runtime.evaluate', { expression: `location.href = '${pathname}'` }, sessionId);
+			await until(() => run(`chrome.tabs.query({ url: 'http://k.test${pathname}', status: 'complete' }).then(({ length }) => length)`), pathname);
+			await badge(tab, /^$/);
+			await pause();
+			await clickIcon(tab);
+		};
+		const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+		await clicked('/long');
+		await badge(tab, /^…$/);
+		await until(() => asked.filter((url) => url === 'k.test/long.svg').length === 2, 'the picture to be asked for');
+		await clicked('/next');
+		assert.match(await badge(tab, /^…$/), /This one comes next/);
+		assert.match(await badge(tab, /^OK$/), /^Saved: Page k next\.md/);
+		assert.ok(Object.keys(await notes()).includes('Long k.test.md'), 'the first note');
+		await clicked('/long');
+		await until(() => asked.filter((url) => url === 'k.test/long.svg').length === 4, 'the picture to be asked for');
+		// The same if the site only changes the address.
+		await call('Runtime.evaluate', { expression: `history.pushState(null, '', '/other')` }, sessionId);
+		await until(async () => Object.keys(await notes()).includes('attachments/Long k.test 2.svg') || Object.keys(await notes()).includes('Long k.test 1.md'), 'the second copy');
+		await until(async () => /Last saved: Long k\.test/.test(await run(`chrome.action.getTitle({ tabId: ${tab.id} })`)), 'the tooltip');
+		await badge(tab, /^$/);
+		await call('Page.navigate', { url: 'http://k.test/pictures' }, sessionId);
+		await until(() => run(`chrome.tabs.query({ url: 'http://k.test/pictures', status: 'complete' }).then(({ length }) => length)`), 'the page');
+		before.push(...(await added()).map(([name]) => name));
+
+		// Without the option there are only links.
+		await run(`chrome.storage.local.set({ pictures: false })`, page);
+		await pause();
+		await clickIcon(tab);
+		await badge(tab, /^OK$/);
+		const [[, plain]] = await added();
+		assert.deepEqual(links(plain), ['http://k.test/one%20\\(1\\).png', 'http://pics.test/two.svg', 'http://k.test/gone.png', 'http://k.test/page.png', 'http://k.test/one%20\\(1\\).png']);
+		// With this access Chromium gives no answer for the source of a page.
+		await call('Page.navigate', { url: 'view-source:http://k.test/source' }, sessionId);
+		await until(async () => (await targets('page')).some(({ url }) => url === 'view-source:http://k.test/source'), 'the source');
+		await pause();
+		await clickIcon(tab);
+		assert.match(await badge(tab, /^!$/), /^Not saved: Your browser does not let knips read this page/);
+		await call('Target.closeTarget', { targetId });
+		await run(`chrome.storage.local.remove(['direct', 'pictures'])`, page);
 	});
 
 	test('a browser that gives no access to a folder says so', options, async () => {

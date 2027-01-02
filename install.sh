@@ -19,6 +19,8 @@ chromes=()
 for browser in chromium google-chrome{,-beta,-unstable} BraveSoftware/Brave-{Browser,Origin}{,-Beta,-Nightly} vivaldi microsoft-edge{,-beta,-dev} opera; do
 	[[ -d $config/$browser ]] && chromes+=("$config/$browser/NativeMessagingHosts/knips.json")
 done
+# Opera looks for programs only in the folder of Chrome.
+[[ -d $config/opera && ! -d $config/google-chrome ]] && chromes+=("$config/google-chrome/NativeMessagingHosts/knips.json")
 firefoxes=()
 # Newer versions of Firefox keep profiles in the second folder, but look for programs only in the first.
 [[ -d $HOME/.mozilla || -d $config/mozilla ]] && firefoxes+=("$HOME/.mozilla/native-messaging-hosts/knips.json")

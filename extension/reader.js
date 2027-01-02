@@ -58,22 +58,43 @@ export async function fill({ fields: { content = '', ...fields }, ...look }, mod
 }
 
 /**
- * Does one of these, but a page made to keep the reader busy is given up. The background script of Chromium has no workers, there
+ * Starts the reader, so that it gets ready while the page is still being collected. ask(read or fill, its value) then does the work, and end() is
+ * always needed. A page made to keep the reader busy is given up. The background script of Chromium has no workers, there
  * the browser itself ends a script that hangs. Firefox would let it run on, and no click would work any more.
  */
-export async function inTime(work, what, module) {
-	if (!globalThis.Worker) return work(what, module);
+export function start() {
+	const compiled = load();
+	compiled.catch(() => {}); // Asked for below, if at all.
+	if (!globalThis.Worker) return { ask: async (work, what) => work(what, await compiled), end() {} };
 	const worker = new Worker(chrome.runtime.getURL('reader-worker.js'), { type: 'module' });
-	let timer;
-	try {
-		return await new Promise((resolve, reject) => {
-			timer = setTimeout(() => reject(new Error('This took too long.')), LIMIT);
-			worker.onmessage = ({ data }) => resolve(data);
-			worker.onerror = ({ message }) => reject(new Error(message || 'The reader did not start.'));
-			worker.postMessage({ work: work.name, what, module });
-		});
-	} finally {
-		clearTimeout(timer);
-		worker.terminate();
-	}
+	const broken = new Promise((_, reject) => { worker.onerror = ({ message }) => reject(new Error(message || 'The reader did not start.')); });
+	broken.catch(() => {});
+	return {
+		async ask(work, what) {
+			const module = await compiled;
+			let timer;
+			const answer = new Promise((resolve, reject) => {
+				timer = setTimeout(() => reject(new Error('This took too long.')), LIMIT);
+				worker.onmessage = ({ data }) => resolve(data);
+				worker.postMessage({ work: work.name, what, module });
+			});
+			try { return await Promise.race([answer, broken]); } finally { clearTimeout(timer); }
+		},
+		end: () => worker.terminate(),
+	};
+}
+
+/**
+ * Reads a made-up article. Chromium optimises the reader while it works and keeps that code for the next time, but not if the preview is closed right
+ * after the first notes. Without it each of them takes up to a tenth of a second longer.
+ */
+export async function warm(module = load()) {
+	const parts = Array.from({ length: 300 }, (_, i) => `<h2>Part ${i}</h2><p>Some <b>text</b> with a <a href="/${i}">link</a>, and <code>code</code>.</p>`
+		+ `<ul><li>one</li><li>two</li></ul><table><tbody><tr><th>a</th></tr><tr><td>${i}</td></tr></tbody></table>`);
+	const html = `<html><head></head><body><article>${parts.join('')}</article></body></html>`;
+	const url = 'https://example.org/';
+	const page = { v: 1, url, base: url, title: 'a', count: 4 + 14 * parts.length, sizes: [], styles: [], shadows: [], quirks: false, html };
+	let fields;
+	for (let i = 0; i < 10; i++) fields = await read(page, await module); // Once is enough for a part of it only.
+	return fields;
 }

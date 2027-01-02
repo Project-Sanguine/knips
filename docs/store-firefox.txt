@@ -1,20 +1,28 @@
-One paragraph worth keeping? Select it and click the red drop. You’ll find it in Obsidian as a Markdown note, complete with a link back to the page.
+Save a web article as a Markdown note in Obsidian. The headings, lists, links and code stay. The menus go.
 
-Want the whole article? Click without selecting anything. knips keeps headings, links and code, so you can pick up where you left off.
+If you only need one paragraph, select it first. Either way, the note includes a link back to the page.
 
-Remember the quote but forgot the video? Clip a YouTube video with an available transcript. Later, type a few words into Obsidian search to find the exact line.
+YouTube
 
-Your first clip
-Click the drop or press Alt+Shift+K. Allow your browser to open Obsidian the first time. Look in the Clippings folder of your last used vault.
+Remember a phrase from a video? When a transcript is available, you can save it with timestamps. Search for the phrase in Obsidian to see when it was said.
 
-Choose a different vault or folder in the extension options, set your own tags and template, or turn on preview to edit a note before saving.
+Your first note
 
-Just need the Markdown? Right-click the page and choose “Copy to clipboard” or “Download as file” from the knips menu.
+Open an article and click the red drop in your toolbar. No red drop? Click the puzzle icon, then pin knips. Check the file name, text and destination in the preview, then click Save. The first time, allow Firefox to open Obsidian.
+
+Open the Clippings folder in the vault you last used. You can change the vault, folder, file name pattern, tags and template in Settings.
+
+Prefer to save in one click? Right-click the red drop and untick “Preview before saving”.
+
+If you just need the Markdown, right-click the page and choose “Copy to clipboard” or “Download as file” from the knips menu.
 
 Privacy
+
 knips reads the current page when you ask it to. It doesn’t need ongoing access to every site you visit.
 
-knips is free and open source. No account, ads or analytics. Some clips request extra content from the original site. For posts on X, knips may also contact third-party services.
+knips is free and open source. No account, ads or analytics.
+
+Some pages need extra content from the original site. For posts on X, knips may also contact third-party services. See the privacy policy for details.
 https://github.com/Project-Sanguine/knips/blob/main/PRIVACY.md
 
 knips is an independent project with no affiliation to Obsidian.

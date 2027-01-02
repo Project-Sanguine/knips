@@ -76,6 +76,7 @@ const R_PAT_WEEKDAY: Rx = rx(r"\b(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?
 const R_PAT_NUMBER: Rx = rx(r"\b\d+(?:st|nd|rd|th)?\b")
 const R_PAT_ISO: Rx = rx(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}")
 const R_PAT_MINUTES: Rx = rx(r"\bmin(?:ute)?s?\b", "i")
+const R_PAT_READS: Rx = rx("read", "i")
 const R_PAT_READ: Rx = rx(r"\bread(?:ing)?\b", "i")
 const R_PAT_TIME: Rx = rx(r"\btime\b", "i")
 const R_PAT_ESTIMATED: Rx = rx(r"\bestimated\b", "i")
@@ -264,18 +265,6 @@ fn is_capital(c: u32) -> bool {
 
 // --- Elements ---
 
-/// Every element below root with one of these tags, in document order.
-priv fn Dom.pat_listed(d: Dom, root: u32, tags: Names) -> Vec<u32> {
-    let v: Vec<u32> = []
-    let k = d.step(root, root)
-    while k != NONE {
-        let x = d.at(k)
-        if x.kind == .Element && tags.has(x.tag) { v.push(k) }
-        k = d.step(root, k)
-    }
-    v
-}
-
 /// The first element below root with one of these tags, or NONE.
 priv fn Dom.pat_first_in(d: Dom, root: u32, tags: Names) -> u32 {
     let k = d.step(root, root)
@@ -448,7 +437,7 @@ priv fn Dom.pat_is_prose(d: Dom, n: u32) -> bool {
 /// The first real paragraph after the title, or NONE. What stands before it can be metadata.
 priv fn Dom.pat_content_start(d: Dom, main: u32, title: str) -> u32 {
     if !title.is_empty() {
-        for h in d.pat_listed(main, PAT_H1_H2) {
+        for h in d.tagged_any(main, PAT_H1_H2) {
             if normalize_text(d.text_of(h)) == title {
                 let found = d.pat_start_after(main, h)
                 if found != NONE { return found }
@@ -549,9 +538,9 @@ priv fn Dom.pat_drop_crumb_list(mut d: Dom, main: u32) {
 }
 
 priv fn Dom.pat_is_crumb_list(d: Dom, list: u32) -> bool {
-    let items = d.pat_listed(list, LIST_ITEM)
+    let items = d.tagged_any(list, LIST_ITEM)
     if items.len() < 2 || items.len() > 8 { return false }
-    let links = d.pat_listed(list, PAT_LINK)
+    let links = d.tagged_any(list, PAT_LINK)
     if links.is_empty() || links.len() >= items.len() || d.pat_has_in(list, PAT_NOT_CRUMB) { return false }
     for i in items { if d.pat_raw_words(i, 8) > 8 { return false } }
     let shallow = false
@@ -602,7 +591,7 @@ priv fn Dom.pat_drop_hero(mut d: Dom, main: u32, start: u32) {
 
 /// "Listen to this article", and players above the article.
 priv fn Dom.pat_drop_players(mut d: Dom, main: u32, start: u32) {
-    for media in d.pat_listed(main, PAT_MEDIA) {
+    for media in d.tagged_any(main, PAT_MEDIA) {
         if d.parent(media) == NONE || (d.attr(media, A_SRC).is_empty() && !d.any(media, Q_PAT_SOURCE)) { continue }
         let box = media
         while d.pat_up(box, main) != NONE && d.pat_words(d.parent_el(box), 25) <= 25 { box = d.parent_el(box) }
@@ -612,7 +601,7 @@ priv fn Dom.pat_drop_players(mut d: Dom, main: u32, start: u32) {
 
 /// A table of contents: a list of links into the same page near the top.
 priv fn Dom.pat_drop_toc(mut d: Dom, main: u32, whole: PatText, page: Option<std.url.Url>) {
-    for list in d.pat_listed(main, LISTS) {
+    for list in d.tagged_any(main, LISTS) {
         if d.parent(list) == NONE { continue }
         let links = d.all(list, Q_LINK_HREF)
         if links.len() < 3 || d.within(list, Q_FOOTNOTES) || d.any(list, Q_CONTENT) { continue }
@@ -676,14 +665,15 @@ priv fn pat_target(href: str, page: std.url.Url) -> Option<PatTarget> {
 priv fn Dom.pat_drop_metadata(mut d: Dom, main: u32, whole: PatText, move border: PatBorder, title: str, description: str) {
     let byline_found = false
     let author_date_found = false
-    for n in d.pat_listed(main, PAT_CANDIDATES) {
+    for n in d.tagged_any(main, PAT_CANDIDATES) {
         if d.parent(n) == NONE { continue }
         let b = d.pat_brief(n, 15)
         let words = b.words
         if words > 15 || words == 0 || d.up_to_any(n, CODE) != NONE { continue }
         let text = b.text
         let digit = pat_has_digit(text)
-        let has_date = digit && R_PAT_DATE.test(text)
+        // After the border a date matters only in a reading time.
+        let has_date = digit && (!border.passed || R_PAT_READS.test(text)) && R_PAT_DATE.test(text)
         if has_date && d.pat_labeled(n, main) { continue }
 
         if words == 3 && std.text.eq_ignore_ascii_case(text, "current time in") && whole.pos(text) <= 300 {
@@ -702,7 +692,7 @@ priv fn Dom.pat_drop_metadata(mut d: Dom, main: u32, whole: PatText, move border
         let tag = d.tag(n)
         if above && words <= 10 && !stop && (tag == T_DIV || tag == T_P) && (has_date || (digit && R_PAT_AGO.test(text))) && !R_PAT_LABEL.test(text) {
             let long = false
-            for k in d.pat_listed(n, PAT_INNER_BLOCKS) { if d.pat_raw_words(k, 8) > 8 { long = true; break } }
+            for k in d.tagged_any(n, PAT_INNER_BLOCKS) { if d.pat_raw_words(k, 8) > 8 { long = true; break } }
             if !long { d.remove(n); continue }
         }
         if above && words <= 5 && !stop && tag == T_DIV && d.pat_has_in(n, PAT_IMG) {
@@ -777,7 +767,7 @@ priv fn Dom.pat_drop_edge_times(mut d: Dom, main: u32, whole: PatText) {
 
 /// Short lists of labels and values near the start or end.
 priv fn Dom.pat_drop_metadata_lists(mut d: Dom, main: u32, whole: PatText) {
-    for list in d.pat_listed(main, PAT_ALL_LISTS) {
+    for list in d.tagged_any(main, PAT_ALL_LISTS) {
         if d.parent(list) == NONE { continue }
         let pairs = d.tag(list) == T_DL
         let least: u64 = if pairs { 1 } else { 2 }
@@ -852,7 +842,7 @@ priv fn pat_leads_up(href: str, page: std.url.Url, host: str) -> bool {
 priv fn Dom.pat_drop_outside_links(mut d: Dom, main: u32, page: std.url.Url) {
     let host = pat_bare_host(page.host)
     if host.is_empty() { return }
-    for h in d.pat_listed(main, PAT_LOWER_HEADINGS) {
+    for h in d.tagged_any(main, PAT_LOWER_HEADINGS) {
         if d.parent(h) == NONE { continue }
         let list = d.next_el(h)
         if list == NONE || !LISTS.has(d.tag(list)) || d.pat_text_follows(list, main) { continue }
@@ -962,7 +952,7 @@ priv fn pat_is_boilerplate(text: str) -> bool {
 /// Sentences that end an article; everything after them goes too.
 priv fn Dom.pat_drop_boilerplate(mut d: Dom, main: u32) {
     let full: Option<PatText> = .None
-    for n in d.pat_listed(main, PAT_BOILER) {
+    for n in d.tagged_any(main, PAT_BOILER) {
         if d.parent(n) == NONE { continue }
         let b = d.pat_brief(n, 50)
         if b.words > 50 || b.words < 1 || !pat_is_boilerplate(b.text) || d.up_to_any(n, CODE) != NONE { continue }
@@ -976,7 +966,7 @@ priv fn Dom.pat_drop_boilerplate(mut d: Dom, main: u32) {
 
 /// Sections named "Related posts", "Read next", "About the author", "Subscribe".
 priv fn Dom.pat_drop_related(mut d: Dom, main: u32, whole: PatText) {
-    for h in d.pat_listed(main, PAT_LOWER_HEADINGS) {
+    for h in d.tagged_any(main, PAT_LOWER_HEADINGS) {
         if d.parent(h) == NONE { continue }
         let text = d.trimmed(h)
         let call = R_PAT_CTA.test(text)
@@ -1011,9 +1001,9 @@ priv fn Dom.pat_drop_intros(mut d: Dom, main: u32) {
 
 /// A grid of cards with pictures after the article.
 priv fn Dom.pat_drop_cards(mut d: Dom, main: u32, whole: PatText) {
-    if d.pat_listed(main, PAT_PICTURES).len() < 2 { return }
+    if d.tagged_any(main, PAT_PICTURES).len() < 2 { return }
     let total: u64 = 0
-    for n in d.pat_listed(main, PAT_GRIDS) {
+    for n in d.tagged_any(main, PAT_GRIDS) {
         let kids = d.kid_els(n)
         if kids.len() < 2 { continue }
         let cards: u64 = 0
@@ -1074,7 +1064,7 @@ priv fn pat_asks_to_subscribe(text: str) -> bool {
 }
 
 priv fn Dom.pat_drop_newsletter(mut d: Dom, main: u32) {
-    for n in d.pat_listed(main, PAT_BOXES) {
+    for n in d.tagged_any(main, PAT_BOXES) {
         if d.parent(n) == NONE || !d.pat_is_newsletter(n, 60) || d.up_to_any(n, CODE) != NONE { continue }
         let most = d.pat_words(n, 60) * 2 + 15
         let target = n
@@ -1089,12 +1079,12 @@ priv fn Dom.pat_drop_newsletter(mut d: Dom, main: u32) {
 
 /// Name, address and telephone of the author near the end.
 priv fn Dom.pat_drop_contact(mut d: Dom, main: u32, whole: PatText) {
-    for n in d.pat_listed(main, PAT_CONTACT) {
+    for n in d.tagged_any(main, PAT_CONTACT) {
         if d.parent(n) == NONE { continue }
         let b = d.pat_brief(n, 40)
         if b.words < 2 || b.words > 40 { continue }
         let label = false
-        for k in d.pat_listed(n, PAT_LABELS) {
+        for k in d.tagged_any(n, PAT_LABELS) {
             let l = d.pat_brief(k, 2)
             if l.words <= 2 && R_PAT_CONTACT.test(l.text) { label = true; break }
         }
@@ -1108,7 +1098,7 @@ priv fn Dom.pat_drop_contact(mut d: Dom, main: u32, whole: PatText) {
 
 /// Small boxes around "Share", "Follow" or "Written by".
 priv fn Dom.pat_drop_share(mut d: Dom, main: u32) {
-    for n in d.pat_listed(main, PAT_WIDGETS) {
+    for n in d.tagged_any(main, PAT_WIDGETS) {
         if d.parent(n) == NONE { continue }
         let c = d.pat_initial(n)
         if c != 's' && c != 'f' && c != 'a' && c != 'w' { continue }
@@ -1123,7 +1113,7 @@ priv fn Dom.pat_drop_share(mut d: Dom, main: u32) {
 
 /// "9 Likes", "3 Comments".
 priv fn Dom.pat_drop_counters(mut d: Dom, main: u32, whole: PatText) {
-    for n in d.pat_listed(main, PAT_COUNTERS) {
+    for n in d.tagged_any(main, PAT_COUNTERS) {
         if d.parent(n) == NONE { continue }
         if !std.text.is_ascii_digit(d.pat_initial(n)) { continue }
         let b = d.pat_brief(n, 20)

@@ -10,6 +10,7 @@
 	// Signs of an article, as in the search for the main content (R_FULL_DATE, R_AUTHOR in score.blood).
 	const DATE = /\b(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+\d{4})\b/i;
 	const AUTHOR = /\b(?:by|written by|author:)\s+[A-Za-z\s]+\b/i;
+	const WORD = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]|[^\0-\x20\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+/g;
 
 	function hasSelection() {
 		const selection = getSelection();
@@ -65,20 +66,34 @@
 		return copy;
 	}
 
+	/** Gives the number of an element in document order. To number all of them takes longer than to search for a few. */
+	function numbering(all) {
+		let numbers;
+		let searched = 0;
+		return (element) => {
+			if (searched++ >= 60) return (numbers ??= new Map(Array.from(all, (e, i) => [e, i]))).get(element);
+			let low = 0;
+			let high = all.length - 1;
+			while (low < high) {
+				const middle = (low + high) >> 1;
+				if (all[middle].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) low = middle + 1;
+				else high = middle;
+			}
+			return low;
+		};
+	}
+
 	/** The style texts to add, by the number of the element in document order. */
 	function mobileStyles(shadows) {
 		const rules = mobileRules();
 		if (!rules.length) return [];
 		const root = shadows.length ? withShadows(shadows) : document;
 		const styles = [];
-		let numbers;
+		const number = numbering(root.getElementsByTagName('*'));
 		for (const rule of rules) {
 			let hit;
 			try { hit = root.querySelectorAll(rule.selectorText); } catch { continue; }
-			for (const element of hit) {
-				numbers ??= new Map(Array.from(root.getElementsByTagName('*'), (e, i) => [e, i]));
-				styles.push({ at: numbers.get(element), css: rule.style.cssText });
-			}
+			for (const element of hit) styles.push({ at: number(element), css: rule.style.cssText });
 		}
 		return styles;
 	}
@@ -97,19 +112,8 @@
 
 	/** Counts words like the original, which counts each Chinese, Japanese or Korean sign as one. */
 	function count(text, sum) {
-		let inWord = false;
-		for (let i = 0; i < text.length; i++) {
-			const c = text.charCodeAt(i);
-			if (c <= 32) inWord = false;
-			else if ((c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xac00 && c <= 0xd7af)) {
-				sum.words++;
-				inWord = false;
-			} else {
-				if (!inWord) sum.words++;
-				if (c === 44) sum.commas++;
-				inWord = true;
-			}
-		}
+		sum.words += text.match(WORD)?.length ?? 0;
+		sum.commas += text.split(',').length - 1;
 		sum.len += text.length;
 	}
 

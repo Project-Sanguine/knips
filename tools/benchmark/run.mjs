@@ -16,6 +16,9 @@
 //   --rivals=FOLDER    other extensions, unpacked, as NAME/chrome (names: rival in clippers.mjs)
 //   --corpus=FOLDER    also real pages, stored by record.mjs
 //   --only=A,B         only these clippers      --pages=A,B  only these pages
+//   --before=FOLDER    another build of knips, to compare with --dist: each row of knips comes twice, as NAME and NAME-before
+//   --asleep           in the suite click: Chromium stopped the background script before each click, as it does after 30 quiet seconds
+//   --unpinned         the icon is only in the menu of the extensions, as after an installation: every window opens a quarter of a second later
 //   --runs=30 --warm=5 --out=FOLDER --program=chromium --headless --trigger=button --name=NAME
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -33,7 +36,7 @@ const { values: option, positionals: wanted } = parseArgs({
 	options: {
 		rivals: { type: 'string' }, corpus: { type: 'string' }, only: { type: 'string' }, pages: { type: 'string' }, dist: { type: 'string', default: path.join(root, 'dist') },
 		runs: { type: 'string' }, warm: { type: 'string' }, out: { type: 'string', default: path.join(root, 'build/benchmark') }, name: { type: 'string', default: '' },
-		program: { type: 'string', default: 'chromium' }, headless: { type: 'boolean', default: false }, trigger: { type: 'string' }, seed: { type: 'string', default: '1' },
+		program: { type: 'string', default: 'chromium' }, headless: { type: 'boolean', default: false }, trigger: { type: 'string' }, seed: { type: 'string', default: '1' }, before: { type: 'string' }, asleep: { type: 'boolean', default: false }, unpinned: { type: 'boolean', default: false },
 	},
 });
 const list = (text) => text?.split(',').filter(Boolean);
@@ -47,8 +50,9 @@ net.extra.push(serveVideo);
 const everything = [...usual(), ...(option.corpus ? local(option.corpus) : [])];
 const add = (pages) => { for (const it of pages) net.pages.set(it.url, it); return pages; };
 const pagesOf = (ids, all = everything) => add(ids ? all.filter((it) => ids.includes(it.id)) : all);
-const chosen = (ids) => clippers.filter((it) => (list(option.only) ?? ids).includes(it.id) && (!it.rival || (option.rivals && fs.existsSync(path.join(option.rivals, it.rival, 'chrome')))));
-const settings = { base, net, dist: option.dist, rivals: option.rivals && path.resolve(option.rivals), program: option.program, headless: option.headless, trigger: option.trigger };
+const selected = (ids) => clippers.filter((it) => (list(option.only) ?? ids).includes(it.id) && (!it.rival || (option.rivals && fs.existsSync(path.join(option.rivals, it.rival, 'chrome')))));
+const chosen = (ids) => selected(ids).flatMap((it) => (option.before && !it.rival ? [it, { ...it, id: `${it.id}-before`, folder: (_, rivals, home) => it.folder(path.resolve(option.before), rivals, home) }] : [it]));
+const settings = { base, net, dist: path.resolve(option.dist), rivals: option.rivals && path.resolve(option.rivals), program: option.program, headless: option.headless, trigger: option.trigger, pinned: !option.unpinned };
 const count = (fallback) => Number(option.runs ?? fallback);
 const warmUps = (fallback) => Number(option.warm ?? fallback);
 
@@ -94,7 +98,7 @@ async function rounds(log, who, pages, { runs, warm, account = true, fewer = () 
 const suites = {
 	async click(log) {
 		const real = everything.filter((it) => it.kind === 'local').map((it) => it.id);
-		await rounds(log, chosen(SAVERS), pagesOf(list(option.pages) ?? ['blog', 'news', 'encyclopedia', ...real]), { runs: count(30), warm: warmUps(5) });
+		await rounds(log, chosen(SAVERS), pagesOf(list(option.pages) ?? ['blog', 'news', 'encyclopedia', ...real]), { runs: count(30), warm: warmUps(5), ...(option.asleep && { before: (it) => it.browser.sleep() }) });
 	},
 	async sizes(log) {
 		const pages = pagesOf(list(option.pages), stress());

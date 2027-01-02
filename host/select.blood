@@ -27,8 +27,10 @@ pub struct Test {
     pub value: str
     pub fold: bool
     pub sub: u64
-    /// For a class or id its bit in Seen.words.
-    pub key: u16 = 0
+    /// Where Dom.index has the elements that can pass, 0 if it does not know.
+    pub list: u16 = 0
+    /// The letters of the value, see letters().
+    pub need: u64 = 0
 }
 
 /// One step of a selector, such as `div.a[b]`, with the combinator to its left: ' ', '>', '+', '~'
@@ -86,7 +88,7 @@ priv fn compile(css: str, relative: bool) -> Query {
                 at = from
                 while at < b.len() && name_byte(b[at]) { at += 1 }
                 p.sig |= sig_bit(b[from..at])
-                q.tests.push(Test { check: if c == '.' { .Class } else { .Id }, name: 0, value: own(css[from..at]), fold: false, sub: 0, key: word_key(hash_fold(b[from..at])) })
+                q.tests.push(Test { check: if c == '.' { .Class } else { .Id }, name: 0, value: own(css[from..at]), fold: false, sub: 0, list: word_list(hash_fold(b[from..at])) })
                 continue
             }
             if c == '[' {
@@ -97,7 +99,7 @@ priv fn compile(css: str, relative: bool) -> Query {
                 p.has |= name_bit(name)
                 while is_space(b[at]) { at += 1 }
                 if b[at] == ']' {
-                    q.tests.push(Test { check: .Has, name, value: "", fold: false, sub: 0 })
+                    q.tests.push(Test { check: .Has, name, value: "", fold: false, sub: 0, list: LIST_ATTRS + name })
                     at += 1
                     continue
                 }
@@ -127,7 +129,7 @@ priv fn compile(css: str, relative: bool) -> Query {
                 while is_space(b[at]) { at += 1 }
                 assert b[at] == ']'
                 at += 1
-                q.tests.push(Test { check, name, value, fold, sub: 0 })
+                q.tests.push(Test { check, name, need: letters(value), value, fold, sub: 0, list: LIST_ATTRS + name })
                 continue
             }
             if c == ':' {
@@ -241,8 +243,12 @@ priv fn Dom.passes(d: Dom, n: u32, q: Query, t: Test, scope: u32) -> bool {
         .Empty => d.first(n) == NONE
         .Scope => n == scope
         _ => {
-            if !d.has(n, t.name) { return false }
-            let v: [u8] = d.attr(n, t.name)
+            let i = d.find_attr(n, t.name)
+            if i == NONE { return false }
+            let a = d.attrs[i.to_u64()]
+            if a.letters & t.need != t.need { return false }
+            let text: [u8] = d.text
+            let v = text[a.from.to_u64()..a.to.to_u64()]
             let w: [u8] = t.value
             match t.check {
                 .Has => true
@@ -261,7 +267,9 @@ priv fn Dom.passes(d: Dom, n: u32, q: Query, t: Test, scope: u32) -> bool {
 fn holds(v: [u8], w: [u8], fold: bool) -> bool {
     if !fold { return std.bytes.find(v, 0, v.len(), w) < v.len() || w.len() == 0 }
     if v.len() < w.len() { return false }
-    for i in 0..=v.len() - w.len() { if same(v[i..i + w.len()], w, true) { return true } }
+    if w.len() == 0 { return true }
+    let first = std.text.ascii_lower(w[0])
+    for i in 0..=v.len() - w.len() { if std.text.ascii_lower(v[i]) == first && same(v[i..i + w.len()], w, true) { return true } }
     false
 }
 
@@ -272,6 +280,12 @@ priv struct LiveEnd {
     sig: u64
     has: u64
     tag: u16
+    /// A short list with all elements that can fit, 0 if there is none.
+    list: u16
+    /// What the attribute of that list has to hold, as letters() gives it.
+    need: u64
+    /// The last part asks for nothing but the tag.
+    plain: bool
 }
 
 /// The alternatives of a query that something in this page can fit, with a quick test for one element.
@@ -288,26 +302,29 @@ priv fn Dom.live(d: Dom, q: Query) -> Live {
     for end in q.ends {
         if !d.knows(q, end) { continue }
         let p = q.parts[end]
-        v.ends.push(LiveEnd { end, sig: p.sig, has: p.has, tag: p.tag })
+        let list: u16 = 0
+        let need: u64 = 0
+        for t in p.from..p.to {
+            let other = q.tests[t].list
+            if other > 0 && (list == 0 || d.listed(other) < d.listed(list)) { list = other; need = q.tests[t].need }
+        }
+        // Looking at the value is quick, so a tag has to be much rarer.
+        if list == 0 || (p.tag > 0 && d.listed(p.tag) < d.listed(list) / 2) { list = p.tag; need = 0 }
+        v.ends.push(LiveEnd { end, sig: p.sig, has: p.has, tag: p.tag, list, need, plain: p.join == 0 && p.from == p.to })
         if p.sig | p.has != 0 { v.sig |= p.sig; v.has |= p.has } else if p.tag == 0 { v.any = true } else { v.tags.add(p.tag) }
     }
     v
 }
+
+priv fn Dom.listed(d: Dom, list: u16) -> u32 { d.index.lists[list.to_u64()].len }
 
 /// Whether the page has every tag, class, id and attribute that this alternative asks for.
 priv fn Dom.knows(d: Dom, q: Query, end: u64) -> bool {
     let i = end
     loop {
         let p = q.parts[i]
-        if p.tag != 0 && !d.seen.tags.has(p.tag) { return false }
-        for t in p.from..p.to {
-            let known = match q.tests[t].check {
-                .Class | .Id => d.seen.word(q.tests[t].key)
-                .Has | .Equals | .Starts | .Ends | .Contains | .Word => d.seen.attrs.has(q.tests[t].name)
-                _ => true
-            }
-            if !known { return false }
-        }
+        if p.tag != 0 && d.listed(p.tag) == 0 { return false }
+        for t in p.from..p.to { if q.tests[t].list > 0 && d.listed(q.tests[t].list) == 0 { return false } }
         if p.join == 0 { return true }
         i -= 1
         continue()
@@ -317,7 +334,7 @@ priv fn Dom.knows(d: Dom, q: Query, end: u64) -> bool {
 priv fn Dom.matches_live(d: Dom, n: u32, x: Node, q: Query, live: Live, scope: u32) -> bool {
     if !live.any && x.sig & live.sig == 0 && x.has & live.has == 0 && !live.tags.has(x.tag) { return false }
     for e in live.ends {
-        if x.sig & e.sig == e.sig && x.has & e.has == e.has && (e.tag == 0 || e.tag == x.tag) && d.fits(n, q, e.end, scope) { return true }
+        if x.sig & e.sig == e.sig && x.has & e.has == e.has && (e.tag == 0 || e.tag == x.tag) && (e.plain || d.fits(n, q, e.end, scope)) { return true }
     }
     false
 }
@@ -325,19 +342,41 @@ priv fn Dom.matches_live(d: Dom, n: u32, x: Node, q: Query, live: Live, scope: u
 /// So many nodes are looked at before it pays to look at the query first.
 const FEW: u64 = 24
 
-/// The next element after k below root that matches, or NONE.
-priv fn Dom.next_match(d: Dom, root: u32, after: u32, q: Query, mut looked: u64, mut live: Option<Live>) -> u32 {
+/// What next_match gives when the index is likely to be faster from here on.
+const LONG: u32 = 0xffff_fffe
+
+priv struct Search {
+    looked: u64
+    /// The most to look at before the answer LONG.
+    most: u64
+    live: Option<Live>
+}
+
+/// Goes through the tree as long as the index would take. There all alternatives are tried on each element.
+priv fn Dom.search(d: Dom, move live: Live, looked: u64) -> Search {
+    let listed: u64 = 0
+    for e in live.ends { listed += d.listed(e.list).to_u64() }
+    Search { looked, most: if live.any { std.u64.MAX } else { 200 + listed / live.ends.len() }, live: .Some(live) }
+}
+
+/// The next element after k below root that matches, NONE or LONG.
+priv fn Dom.next_match(d: Dom, root: u32, after: u32, q: Query, mut s: Search) -> u32 {
     let k = d.step(root, after)
-    while k != NONE && looked < FEW {
+    while k != NONE && s.looked < FEW {
         if d.at(k).kind == .Element && d.matches_in(k, q, root) { return k }
         k = d.step(root, k)
-        looked += 1
+        s.looked += 1
     }
     if k == NONE { return NONE }
-    if live.is_none() { live = .Some(d.live(q)) }
-    let .Some(l) = live else { return NONE }
-    if l.ends.is_empty() { return NONE }
+    if s.live.is_none() {
+        let l = d.live(q)
+        if l.ends.is_empty() { return NONE }
+        s = d.search(move l, s.looked)
+    }
+    let .Some(l) = s.live else { return NONE }
     while k != NONE {
+        if s.looked >= s.most { return LONG }
+        s.looked += 1
         let x = d.at(k)
         if x.kind == .Element && d.matches_live(k, x, q, l, root) { return k }
         k = d.step(root, k)
@@ -345,26 +384,113 @@ priv fn Dom.next_match(d: Dom, root: u32, after: u32, q: Query, mut looked: u64,
     NONE
 }
 
-/// Every element below root that matches, in document order.
-fn Dom.all(d: Dom, root: u32, q: Query) -> Vec<u32> {
-    let v: Vec<u32> = []
-    if root == NONE { return v }
-    let looked: u64 = 0
-    let live: Option<Live> = .None
-    let k = d.next_match(root, root, q, mut looked, mut live)
-    while k != NONE {
-        v.push(k)
-        k = d.next_match(root, k, q, mut looked, mut live)
+/// What the index gave so far, one bit for each node.
+priv struct Hits {
+    bits: Vec<u64>
+    count: u64
+    moved: bool
+    /// The parent of the last hit, and whether something from there up to the root was moved.
+    near: u32
+    near_moved: bool
+}
+
+/// What the attribute holds, as letters() gives it.
+priv fn Dom.letters_of(d: Dom, n: u32, name: u16) -> u64 {
+    let i = d.find_attr(n, name)
+    if i == NONE { 0 } else { d.attrs[i.to_u64()].letters }
+}
+
+priv fn Hits.has(h: Hits, n: u32) -> bool { (h.bits[(n >> 6).to_u64()] >> (n & 63).to_u64()) & 1 == 1 }
+
+/// Adds n if it is below root.
+priv fn Dom.hit(d: Dom, root: u32, n: u32, mut h: Hits) {
+    let x = d.at(n)
+    if x.parent != h.near {
+        let moved = false
+        let k = x.parent
+        while k != NONE && k != root { moved = moved || d.at(k).moved; k = d.parent(k) }
+        if k == NONE { return }
+        h.near = x.parent
+        h.near_moved = moved
+    }
+    h.moved = h.moved || h.near_moved || x.moved
+    h.count += 1
+    h.bits[(n >> 6).to_u64()] |= 1u64 << (n & 63).to_u64()
+}
+
+/// Every element below root that matches, from the index.
+priv fn Dom.from_index(d: Dom, root: u32, q: Query, live: Live) -> Vec<u32> {
+    let h = Hits { bits: Vec.filled(d.nodes.len() / 64 + 1, 0), count: 0, moved: false, near: root, near_moved: false }
+    for first in 0..live.ends.len() {
+        let list = live.ends[first].list
+        // All alternatives with the same list at once.
+        let ends: Vec<LiveEnd> = []
+        let need: u64 = 0
+        for e in live.ends { if e.list == list { ends.push(e); need |= e.need } }
+        if ends[0].end != live.ends[first].end { continue }
+        let i = d.index.lists[list.to_u64()].first
+        while i != NONE {
+            let entry = d.index.entries[i.to_u64()]
+            i = entry.next
+            let n = entry.node
+            if h.has(n) { continue }
+            let x = d.at(n)
+            let have = if need == 0 { 0 } else { d.letters_of(n, list - LIST_ATTRS) }
+            for e in ends {
+                if have & e.need == e.need && x.sig & e.sig == e.sig && x.has & e.has == e.has && (e.tag == 0 || e.tag == x.tag) && (e.plain || d.fits(n, q, e.end, root)) {
+                    d.hit(root, n, mut h)
+                    break
+                }
+            }
+        }
+    }
+    let v: Vec<u32> = Vec.with_capacity(h.count)
+    if h.moved && h.count > 1 {
+        let k = d.step(root, root)
+        while v.len() < h.count {
+            if h.has(k) { v.push(k) }
+            k = d.step(root, k)
+        }
+        return v
+    }
+    // Numbers go up in document order as long as nothing moves.
+    for i in 0..h.bits.len() {
+        let left = h.bits[i]
+        while left != 0 {
+            v.push((i * 64 + left.trailing_zeros()).to_u32())
+            left &= left - 1
+        }
     }
     v
+}
+
+priv fn Dom.every(d: Dom, root: u32, q: Query, move s: Search) -> Vec<u32> {
+    let v: Vec<u32> = []
+    let at = root
+    loop {
+        let k = d.next_match(root, at, q, mut s)
+        if k == NONE { return v }
+        if k == LONG { return if s.live is .Some(l) { d.from_index(root, q, l) } else { v } }
+        v.push(k)
+        at = k
+        continue()
+    }
+}
+
+/// Every element below root that matches, in document order.
+fn Dom.all(d: Dom, root: u32, q: Query) -> Vec<u32> {
+    if root == NONE { return [] }
+    d.every(root, q, Search { looked: 0, most: 0, live: .None })
 }
 
 /// The first element below root that matches, or NONE.
 fn Dom.first_of(d: Dom, root: u32, q: Query) -> u32 {
     if root == NONE { return NONE }
-    let looked: u64 = 0
-    let live: Option<Live> = .None
-    d.next_match(root, root, q, mut looked, mut live)
+    let s = Search { looked: 0, most: 0, live: .None }
+    let k = d.next_match(root, root, q, mut s)
+    if k != LONG { return k }
+    let .Some(l) = s.live else { return NONE }
+    d.from_index(root, q, l).get_cloned(0) ?? NONE
 }
 
 /// The nearest element that matches, starting with n itself.
@@ -377,17 +503,29 @@ fn Dom.closest(d: Dom, n: u32, q: Query) -> u32 {
     NONE
 }
 
-/// Every element below root with this tag.
+/// Every element below root with this tag, which is one of NAMES.
 fn Dom.tagged(d: Dom, root: u32, tag: u16) -> Vec<u32> {
-    let v: Vec<u32> = []
-    if tag < 512 && !d.seen.tags.has(tag) { return v }
-    let k = d.next_tagged(root, root, tag)
-    while k != NONE {
-        v.push(k)
-        k = d.next_tagged(root, k, tag)
-    }
-    v
+    let l = Live { ends: [], any: false, tags: only(0), sig: 0, has: 0 }
+    d.add_tag(tag, mut l)
+    d.every_live(root, move l)
 }
+
+/// Every element below root with one of these tags.
+fn Dom.tagged_any(d: Dom, root: u32, tags: Names) -> Vec<u32> {
+    let l = Live { ends: [], any: false, tags: only(0), sig: 0, has: 0 }
+    for tag in 1..=NAMES.len().to_u16() { if tags.has(tag) { d.add_tag(tag, mut l) } }
+    d.every_live(root, move l)
+}
+
+priv fn Dom.add_tag(d: Dom, tag: u16, mut l: Live) {
+    if d.listed(tag) == 0 { return }
+    l.tags.add(tag)
+    l.ends.push(LiveEnd { end: tag.to_u64(), sig: 0, has: 0, tag, list: tag, need: 0, plain: true })
+}
+
+const Q_ANY: Query = query("*")
+
+priv fn Dom.every_live(d: Dom, root: u32, move l: Live) -> Vec<u32> { if l.ends.is_empty() { [] } else { d.every(root, Q_ANY, d.search(move l, FEW)) } }
 
 /// The next element after k below root with this tag, or NONE.
 fn Dom.next_tagged(d: Dom, root: u32, after: u32, tag: u16) -> u32 {

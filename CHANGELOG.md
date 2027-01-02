@@ -3,7 +3,57 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/). The public history starts with 1.9.1;
 the entries before it come from the earlier development. An early 1.9.0 went to the Chrome Web Store on 2026-12-29.
 
-## [Unreleased]
+## [1.10.0] - 2027-01-02
+
+### Added
+- Rules for websites in the settings of the store version: notes from these websites go to a folder of their own and get extra tags.
+  The preview shows that folder. With the program for Linux such rules were already in its settings file.
+- "Add to daily note" in the menu of the icon and of the page, and behind the arrow next to **Save**: adds the page or the selected text
+  to the end of the daily note in Obsidian, with a link to the page. A second entry does the same with a note that you name in the
+  settings of the store version.
+- "Save pictures too" in the settings of the store version, off at first and only for notes in a folder: the pictures of a page go into a
+  folder "attachments" next to the note. Some websites do not let other pages show their pictures, and in Obsidian these were missing.
+  The browser asks for access to all websites when you turn this on, and knips gives it back when you turn it off.
+
+### Changed
+- The preview is faster, above all on long pages. On a long encyclopedia article **Save** can be used after about half the time, and the
+  whole note is there a fifth sooner. A long note shows its start first.
+- After an installation or an update knips reads a made-up article in the background. The browser then keeps the optimised code of the
+  reader, without which the first notes took longer.
+- The reader is up to a quarter faster on long pages. The notes are the same.
+- Saving from the preview shows "…" on the icon until the note is saved.
+- "Save many links …" is the last entry in the menu of the icon. The browser shows six there, so it is missing while there is a note to undo
+  and one to add to. It is also in the settings.
+
+### Security
+- A page could put its own text in place of the note when the preview handed it to Obsidian through the clipboard, which it does for every note on
+  Windows and Mac and for long ones on Linux. With Templater set to run on new files, commands in that text could have run. The preview now copies the
+  note itself, and the page does not notice. [SECURITY.md](SECURITY.md) says what is left without the preview.
+- "Save many links" looks at the address of a page once more before it saves it. A page that went on to an address in your own network after some
+  seconds was saved.
+
+### Fixed
+- If a note cannot be saved in the folder, the preview still has what you changed when you open it again.
+- After saving from the preview knips names the subfolder too.
+- A click on the next page within half a second after a note was saved did nothing. It saves that page now.
+- With "Save pictures too" switched on, a click on the source of a page (`view-source:`) gets an answer.
+- With the program for Linux, notes are also found again if the template has the address in single quotation marks.
+- Some texts of the settings and of the setup page, which spoke of saving with one click or of a folder where there is none.
+- Whoever goes on to another page in the same tab while a note is still being saved can click there too: that page comes next. And it no longer
+  shows "OK" for the page before.
+- docs/BENCHMARKS.md compared knips without a window with the window of the Obsidian Web Clipper, and that window opened a quarter of a second late
+  because its icon was not pinned. Both are measured again in the same way. Its shortcut "Quick clip" works on four of the six
+  pages if the icon is pinned, where the page had only reported empty notes.
+
+## [1.9.5] - 2027-01-02
+
+Not published. Its changes came out with 1.10.0.
+
+### Changed
+- The short description in the stores names the preview, and the one of the package for Linux no longer promises one click.
+
+### Fixed
+- The installer for Linux also works for Opera without Chrome. Opera looks for the program only in the folder of Chrome.
 
 ## [1.9.4] - 2027-01-01
 

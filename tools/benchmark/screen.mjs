@@ -50,13 +50,14 @@ export function prepareObsidian(home) {
 }
 
 let count = 0;
-export async function obsidian(home, display) {
+/** With `more` arguments for the program what it writes can be read, which `connect` of devtools.mjs needs. */
+export async function obsidian(home, display, more = []) {
 	const group = new Group(`knips-benchmark-obsidian-${process.pid}-${++count}`);
 	const env = { PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, 'data'), XDG_CACHE_HOME: path.join(home, 'cache'), XDG_RUNTIME_DIR: path.join(home, 'run'), DISPLAY: display, XDG_SESSION_TYPE: 'x11', LANG: 'en_US.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'disabled:' };
-	const child = spawn(...group.command('/usr/bin/obsidian', ['--host-resolver-rules=MAP * ~NOTFOUND'], env), { stdio: 'ignore' });
+	const child = spawn(...group.command('/usr/bin/obsidian', ['--host-resolver-rules=MAP * ~NOTFOUND', ...more], env), { stdio: ['ignore', 'ignore', more.length ? 'pipe' : 'ignore'] });
 	await until(() => fs.existsSync(path.join(home, 'Vault/.obsidian/workspace.json')), 'Obsidian with the vault', 60_000, 200);
 	await sleep(3000);
 	const stop = () => { group.stop(); child.kill('SIGKILL'); };
 	process.on('exit', stop);
-	return { group, stop };
+	return { group, child, stop };
 }

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NAME, TEMPLATE, alone, fillIn, handOver, safeFolder, toNote } from '../extension/obsidian.js';
+import { NAME, TEMPLATE, alone, fillIn, handOver, ruled, safeFolder, toNote } from '../extension/obsidian.js';
 import { clip, extract } from '../extension/common.js';
 
 const FIELDS = { title: 'A "b": c\n---\nd', url: 'https://a.test/x?a=1', author: 'Ada [L], , Bob', published: '2026-03-01', description: 'One\u0085 two \\ ü', content: 'Text\n\n```dataviewjs\nx\n```\n~~~ dataviewjs\ny\n~~~\n`$= a` `x` $=5$\n```\n$= b\n```\n<td><code>$= c</code><code>&#10; $= d</code>' };
@@ -99,6 +99,17 @@ test('long notes and other systems go through the clipboard', async () => {
 	}
 	store('win', false);
 	await assert.rejects(handOver(1, { title: 'x', text: 'x' }), /browser blocked that/);
+	// In a window of knips the page gets no chance to change it.
+	const seen = store('win');
+	const { navigator } = globalThis;
+	globalThis.document = {};
+	Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { seen.own = text; } } }, configurable: true });
+	try { await handOver(1, { title: 'x', text: 'short' }); } finally {
+		delete globalThis.document;
+		Object.defineProperty(globalThis, 'navigator', { value: navigator, configurable: true });
+	}
+	assert.deepEqual([seen.own, seen.clipboard], ['short', null]);
+	assert.ok(seen.url.searchParams.has('clipboard'));
 });
 
 test('the note goes to the vault and folder of the settings, with their tags', async () => {
@@ -115,6 +126,58 @@ test('the note goes to the vault and folder of the settings, with their tags', a
 	assert.match((await toNote(FIELDS)).text, /\ntags:\n  - "web"\n  - "to\/read"\n---\n/);
 	store('linux', true, { tags: [] });
 	assert.match((await toNote(FIELDS)).text, /\ntags:\n---\n/);
+});
+
+test('rules apply to a website, its subdomains and paths, as in host/config_tests.blood', async () => {
+	const rules = [
+		{ sites: ['x.com', 'twitter.com'], folder: 'Posts', tags: ['x', 'post'] },
+		{ sites: ['github.com/anomalyco'], folder: 'Code', tags: [] },
+		{ sites: ['gist.github.com', 'bücher.example/äpfel'], folder: '', tags: ['web', 'gist'] },
+		{ sites: ['mobile.x.com'], folder: 'Phone', tags: ['x'] },
+	];
+	for (const [url, folder, tags] of [
+		['https://example.com/x.com', undefined, []],
+		['https://mobile.x.com/a/status/1', 'Phone', ['x', 'post', 'x']],
+		['https://www.twitter.com', 'Posts', ['x', 'post']],
+		['https://notx.com/', undefined, []],
+		['https://github.com/Anomalyco/blood?tab=x', 'Code', []],
+		['https://github.com/anomalyco', 'Code', []],
+		['https://github.com/anomalyco2/x', undefined, []],
+		['http://user@GIST.github.com:80/a', undefined, ['web', 'gist']],
+		['https://www.bücher.example/Äpfel/1', undefined, ['web', 'gist']],
+		['file:///home/x.com/a.html', undefined, []],
+	]) assert.deepEqual(ruled(rules, url), { folder, tags }, url);
+
+	// The folder of a rule takes the place of the usual one, and its tags are added once.
+	const seen = store('linux', true, { tags: ['web'], rules: [{ sites: ['a.test'], folder: 'Videos', tags: ['web', 'video'] }] });
+	await clip(1);
+	assert.equal(seen.url.searchParams.get('file'), 'Videos/A b c --- d');
+	assert.match(seen.url.searchParams.get('content'), /\ntags:\n  - "web"\n  - "video"\n---\n/);
+	store('linux', true, { rules: [{ sites: ['a.test'], folder: '', tags: ['video'] }] });
+	assert.equal('folder' in await toNote(FIELDS), false);
+});
+
+test('text can go to the end of a note that is there, without its properties', async () => {
+	const note = { title: 'A [b] `c`\\', text: (await (store('linux'), toNote(FIELDS))).text, url: 'https://a.test/x_(y)?a=<1>' };
+	const heading = '## [A \\[b\\] \\`c\\`\\\\](https://a.test/x_%28y%29?a=%3c1%3e)\n\n';
+	for (const [saved, add, start, message] of [
+		[{}, '', 'obsidian://daily?append&content=', 'daily note'],
+		[{ vault: 'Müll & Co' }, 'Lists/To read', 'obsidian://new?vault=M%C3%BCll%20%26%20Co&file=Lists%2FTo%20read&append&content=', 'Lists/To read'],
+		[{}, 'plan.canvas', 'obsidian://new?file=plan.canvas.md&append&content=', 'plan.canvas.md'],
+	]) {
+		const seen = store('linux', true, saved);
+		assert.deepEqual(await handOver(1, note, add), { message });
+		assert.ok(seen.url.href.startsWith(start), seen.url.href);
+		const text = seen.url.searchParams.get('content');
+		assert.ok(text.startsWith(`${heading}Text\n\n`), text);
+	}
+	// Only the properties go, and a line across the page stays. Without properties it is the whole text.
+	for (const [text, left] of [['---\n---\nOne\n\n---\n\nTwo\n', 'One\n\n---\n\nTwo'], ['One\n---\nTwo\n---\n', 'One\n---\nTwo\n---'], ['---\na: 1\n---', ''], ['', '']]) {
+		const seen = store('win');
+		assert.match((await handOver(1, { title: '', text, url: 'https://a.test/' }, '')).message, /^daily note\nIf the text is missing/);
+		assert.equal(seen.clipboard, `## [Untitled](https://a.test/)\n\n${left}`);
+		assert.ok(seen.url.href.startsWith('obsidian://daily?append&content=') && seen.url.href.endsWith('&clipboard'));
+	}
 });
 
 test('names stay short enough for Linux and are notes for Obsidian', async () => {

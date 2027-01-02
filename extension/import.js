@@ -1,7 +1,7 @@
 // Saves many pages at once. Each one is opened in a background tab, saved as by a click, and closed again.
 import { alone, toNote } from './obsidian.js';
 import { able, pick, safeName, unlessKnown, writer } from './folder.js';
-import { ALL_SITES, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, find, fromScript, inPage, isPlaylist, needsSetup, save, saveVideo, status, undo } from './common.js';
+import { ALL_SITES, IMPORT_TABS, cleanUp, clip, clipPlaylist, explain, find, fromScript, giveBack, inPage, isPlaylist, needsSetup, save, saveVideo, status, undo } from './common.js';
 import { pageKey, readLinks, refusal } from './links.js';
 
 /** So many tabs at once, but only one of each website. */
@@ -216,7 +216,13 @@ async function one(link, run) {
 		}
 		// The address can lead to a page that is already there.
 		const there = await run.place.find(page.url);
-		const store = () => run.place.store(id, page.url, into);
+		const store = async () => {
+			// By now the page can have gone on to another address by itself.
+			const { url: now } = await chrome.tabs.get(id);
+			const no = refusal(now);
+			if (no) throw new Error(`The address leads to ${now}. ${no}`);
+			return run.place.store(id, page.url, into);
+		};
 		const note = there ? { known: there } : await store().catch(async (error) => {
 			// A page with a long menu looks loaded, but its text can still be on the way.
 			if (!/^knips found no text/.test(error.message) || stopped) throw error;
@@ -443,7 +449,9 @@ const askFirst = (event) => {
 	leaving = sleep(0).then(() => sleep(500));
 };
 
-const giveBack = () => chrome.permissions.remove(ALL_SITES).catch(() => {});
+/** Whether the pictures of the notes need the access as well, and so keep it. */
+let keepAccess = false;
+chrome.storage.onChanged.addListener(({ pictures }) => { if (pictures) keepAccess = pictures.newValue; });
 
 /** Loads these links. `run` holds what an earlier try of the same import did. */
 async function go(links, run) {
@@ -456,6 +464,7 @@ async function go(links, run) {
 		await navigator.locks.request('import', { ifAvailable: true }, async (lock) => {
 			if (!lock) throw new Error('Another knips tab is saving links already. Wait until it is done.');
 			running = true;
+			keepAccess = (await chrome.storage.local.get('pictures')).pictures;
 			try {
 				// Another page of knips may have given it back a moment ago.
 				if (!await chrome.permissions.contains(ALL_SITES)) throw new Error('The access to the websites is gone again. Click Start once more.');
@@ -598,7 +607,7 @@ at('report').addEventListener('click', () => saveReport(current));
 addEventListener('pagehide', () => {
 	if (!running) return;
 	for (const id of tabs.keys()) chrome.tabs.remove(id);
-	giveBack();
+	if (!keepAccess) chrome.permissions.remove(ALL_SITES); // At once, this page is about to end.
 });
 
 if (alone()) {

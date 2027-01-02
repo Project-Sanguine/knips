@@ -54,7 +54,7 @@ fn address_names(template: str) -> Vec<str> {
     for line in template.split("\n") {
         let at = line.find(":") catch { NotFound => continue }
         let value: str = own(js_trim(line[at + 1..]))
-        if value.replace("\"", "").replace(" ", "").starts_with("{{url") { names.push(own(js_trim(line[0..at]))) }
+        if value.replace("\"", "").replace("'", "").replace(" ", "").starts_with("{{url") { names.push(own(js_trim(line[0..at]))) }
     }
     names
 }

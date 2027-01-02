@@ -1,6 +1,6 @@
 // The way to a note without the host program: Obsidian writes the file. The version in the stores
 // saves like this, so that there is nothing else to install.
-import { fill, inTime, load } from './reader.js';
+import { fill, start } from './reader.js';
 
 /** Whether this version comes without the host program. */
 export const alone = () => !chrome.runtime.connectNative;
@@ -21,10 +21,32 @@ tags: {{tags}}
 ---
 {{content}}`;
 
-/** What the options page saved: { vault: name or '' for the one used last, folder: path in the vault, tags: list, name: pattern, template }. */
+/** What the options page saved: { vault: name or '' for the one used last, folder: path in the vault, tags: list, name: pattern, template, rules: list of { sites, folder, tags }, collect: path of the note to add to, or '' }. */
 export async function settings() {
-	const { vault = '', folder = 'Clippings', tags = ['clippings'], name = NAME, template = TEMPLATE } = await chrome.storage.local.get(['vault', 'folder', 'tags', 'name', 'template']);
-	return { vault, folder, tags, name, template };
+	const { vault = '', folder = 'Clippings', tags = ['clippings'], name = NAME, template = TEMPLATE, rules = [], collect = '' } = await chrome.storage.local.get(['vault', 'folder', 'tags', 'name', 'template', 'rules', 'collect']);
+	return { vault, folder, tags, name, template, rules, collect };
+}
+
+/** What a website in a rule has in common with the addresses of its pages: { domain, path }. */
+function partsOf(address) {
+	const { hostname, pathname } = new URL(address);
+	let path = pathname;
+	try { path = decodeURI(path); } catch {} // So that Ä and ä are the same. Some addresses have signs that stand for no letter.
+	return { domain: hostname.replace(/^www\./, ''), path: path.toLowerCase().replace(/\/+$/, '') };
+}
+
+/**
+ * What the rules say about the page at this address: { folder, tags }. All that fit count: the tags add up, and the last folder wins.
+ * As in host/config.blood, "x.com" also stands for its subdomains, and "github.com/name" for all below that path.
+ */
+export function ruled(rules, address) {
+	const page = partsOf(address);
+	const fits = (site) => {
+		const { domain, path } = partsOf(`https://${site}`);
+		return `.${page.domain}`.endsWith(`.${domain}`) && `${page.path}/`.startsWith(`${path}/`);
+	};
+	const all = rules.filter(({ sites }) => sites.some(fits));
+	return { folder: all.findLast(({ folder }) => folder)?.folder, tags: all.flatMap(({ tags }) => tags) };
 }
 
 /** Dataview, another plugin, runs such code. As plain code it can still be read. host/template.blood does the same. */
@@ -32,8 +54,12 @@ const harmlessCode = (text) => text.replace(/(```|~~~)[ \t]*dataviewjs/g, '$1js'
 	// The start of a fence, of code in a line and of <code> in a table. With ${} a formula that follows a piece of code looks as before.
 	.replace(/((?:```[^\n`]*\n|~~~[^\n~]*\n)[\s>]*|[`>]\s*(?:&[#\w]+;\s*)*)\$=/g, (_, before) => `${before}\${}=`);
 
-/** The fields of clip.js as a finished note { title, text }, with the look of the options. */
-export const toNote = async (fields) => fillIn(fields, await settings());
+/** The fields of clip.js as a finished note { title, text }, with the look of the options. It has a { folder } if a rule for the website names one. */
+export async function toNote(fields) {
+	const { rules, ...look } = await settings();
+	const { folder, tags } = ruled(rules, fields.url);
+	return { ...await fillIn(fields, { ...look, tags: [...new Set([...look.tags, ...tags])] }), ...(folder && { folder }) };
+}
 
 /**
  * The same with any look { name, tags, template }. Fails if there is a mistake in it. The usual one is made here: that is
@@ -41,7 +67,8 @@ export const toNote = async (fields) => fillIn(fields, await settings());
  */
 export async function fillIn(fields, { name, tags, template }) {
 	if (name !== NAME || template !== TEMPLATE) {
-		const { why, ...note } = await inTime(fill, { fields, name, tags, template }, await load());
+		const reader = start();
+		const { why, ...note } = await reader.ask(fill, { fields, name, tags, template }).finally(reader.end);
 		if (why) throw new Error(why);
 		return note;
 	}
@@ -147,24 +174,42 @@ async function checkPage(tabId, address, movedOn) {
 	throw new Error('Obsidian did not open. Install it or start it once, then click again.');
 }
 
-/** Lets Obsidian save a note, { title, text } or a promise of it, in the vault of the settings and their folder or its own `folder`. */
-export async function handOver(tabId, note) {
+/** What is added to a note that is there: a heading with a link, and the text without its properties. Obsidian would put those in place of the ones there. */
+function piece(title, text, url) {
+	const name = (oneLine(title) || 'Untitled').replace(/[\\[\]`<]/g, '\\$&');
+	const link = url.replace(/[()<>\s]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+	return `## [${name}](${link})\n\n${text.replace(/^---\n(?:.*\n)*?---[ \t]*(?:\n|$)/, '').trim()}`;
+}
+
+/** The entry that adds to the note with this path. */
+export const addEntry = (path) => `Add to “${path.split('/').pop()}”`;
+
+/**
+ * Lets Obsidian save a note, { title, text } or a promise of it, in the vault of the settings and their folder or its own `folder`.
+ * With `add` it goes to the end of the note with this path instead, or of the daily note if that is ''. That needs the `url` of the page too.
+ */
+export async function handOver(tabId, note, add) {
 	// The browser answers while the page is still being read.
-	const [{ title, text, folder: own }, { vault, folder }, { os }] = await Promise.all([note, settings(), chrome.runtime.getPlatformInfo()]);
-	const name = safe(title) || 'Untitled';
+	const [{ title, text: whole, folder: own, url: page }, { vault, folder }, { os }] = await Promise.all([note, settings(), chrome.runtime.getPlatformInfo()]);
+	const text = add === undefined ? whole : piece(title, whole, page);
+	const path = add ?? [safeFolder(own ?? folder), safe(title) || 'Untitled'].filter(Boolean).join('/');
 	// With these ends Obsidian would not make a note of it.
-	const file = [safeFolder(own ?? folder), /\.(?:canvas|base)$/i.test(name) ? `${name}.md` : name].filter(Boolean).join('/');
-	let url = `obsidian://new?${vault && `vault=${encodeURIComponent(vault)}&`}file=${encodeURIComponent(file)}&content=`;
+	const file = /\.(?:canvas|base)$/i.test(path) ? `${path}.md` : path;
+	let url = `obsidian://${file ? 'new' : 'daily'}?${vault && `vault=${encodeURIComponent(vault)}&`}${file && `file=${encodeURIComponent(file)}&`}${add === undefined ? '' : 'append&'}content=`;
 	// On Linux Obsidian often cannot read the clipboard. Windows takes only short addresses. Encoding makes no text shorter.
-	const whole = os === 'linux' && url.length + text.length < MAX_ADDRESS ? url + encodeURIComponent(text) : '';
-	if (whole && whole.length < MAX_ADDRESS) url = whole;
+	const long = os === 'linux' && url.length + text.length < MAX_ADDRESS ? url + encodeURIComponent(text) : '';
+	if (long && long.length < MAX_ADDRESS) url = long;
 	else {
-		const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: copy, args: [text] });
-		if (!result) throw new Error('This note can only go to Obsidian through the clipboard, and the page or the browser blocked that. Right-click the knips icon and choose “Download as file”.');
+		// The page sees a copy that is made in it, and can put its own text there instead. Where knips has a document it copies itself.
+		const copied = globalThis.document
+			? await navigator.clipboard.writeText(text).then(() => true, () => false)
+			: (await chrome.scripting.executeScript({ target: { tabId }, func: copy, args: [text] }))[0].result;
+		if (!copied) throw new Error('This note can only go to Obsidian through the clipboard, and the page or the browser blocked that. Right-click the knips icon and choose “Download as file”.');
 		// Obsidian takes the clipboard instead of this text. If that is empty, version 1.16 makes an empty note.
 		url = `${url}${encodeURIComponent('Obsidian could not read the clipboard. The note is still there: paste it here.')}&clipboard`;
 	}
 	if (chrome.runtime.getURL('').startsWith('moz-')) await openInFirefox(tabId, url, (await chrome.tabs.get(tabId)).url);
 	else await chrome.tabs.update(tabId, { url });
-	return { message: url.endsWith('&clipboard') ? `${file}\nIf the note is empty, paste it there.` : file };
+	const where = file || 'daily note';
+	return { message: url.endsWith('&clipboard') ? `${where}\n${add === undefined ? 'If the note is empty, paste it there.' : 'If the text is missing, paste it there.'}` : where };
 }

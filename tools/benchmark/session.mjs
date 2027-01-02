@@ -7,7 +7,7 @@ import { launch } from './browser.mjs';
 import { obsidian, prepareObsidian, screen } from './screen.mjs';
 import { folderOf, idOf } from './clippers.mjs';
 
-export async function session(clipper, { base, net, dist, rivals, program, headless = false, trigger, more, extra, start = launch }) {
+export async function session(clipper, { base, net, dist, rivals, program, headless = false, trigger, pinned = true, more, extra, start = launch }) {
 	const home = fs.mkdtempSync(path.join(base, `${clipper.id}-`));
 	for (const name of ['downloads', 'Vault/Clippings']) fs.mkdirSync(path.join(home, name), { recursive: true });
 	prepareObsidian(home);
@@ -16,18 +16,21 @@ export async function session(clipper, { base, net, dist, rivals, program, headl
 	const reader = clipper.obsidian ? await obsidian(home, own.name) : undefined;
 	const browser = await start({
 		folder, home, rules: net.rules, display: own?.name, program, more,
-		prefs: { ...(clipper.command ? { extensions: { commands: { [`linux:${clipper.command[1]}`]: { command_name: clipper.command[0], extension: idOf(folder), global: false } } } } : {}), download: { default_directory: path.join(home, 'downloads'), prompt_for_download: false }, protocol_handler: { allowed_origin_protocol_pairs: { [`chrome-extension://${idOf(folder)}`]: { obsidian: true } } }, ...extra },
+		// Without a fixed place in the toolbar Chromium first moves the icon there, and every window opens a quarter of a second later.
+		prefs: { extensions: { ...(pinned && { pinned_extensions: [idOf(folder)] }), ...(clipper.command && { commands: { [`linux:${clipper.command[1]}`]: { command_name: clipper.command[0], extension: idOf(folder), global: false } } }) }, download: { default_directory: path.join(home, 'downloads'), prompt_for_download: false }, protocol_handler: { allowed_origin_protocol_pairs: { [`chrome-extension://${idOf(folder)}`]: { obsidian: true } } }, ...extra },
 	});
 	if (headless) await browser.call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(home, 'downloads') });
 	const o = { browser, home, screen: own, hostProgram: path.join(dist ?? path.join(root, 'dist'), 'knips-linux-x86_64/knips-host') };
 	await clipper.setup?.(o);
 	await browser.rest();
+	await sleep(4000); // Nobody clicks at once after the installation. Until then Chromium keeps the optimised code of an extension.
 	// Pages that some extensions open after they are installed.
 	// One empty page has to stay, or the browser ends with the last page.
 	await sleep(500);
 	if (!browser.firefox) await browser.call('Target.createTarget', { url: 'about:blank' });
 	for (const { targetId, url } of await browser.targets('page')) if (/^(https?|chrome-extension):/.test(url)) await browser.call('Target.closeTarget', { targetId }).catch(() => {});
-	const key = trigger === 'button' || headless ? undefined : clipper.key;
+	// With a shortcut of their own the others save at once, and their button opens a window.
+	const key = (trigger === 'button' && clipper.group === 'knips') || headless ? undefined : clipper.key;
 
 	const it = { clipper, browser, home, screen: own, obsidian: reader, folder };
 	/** Loads the page, clicks and measures. Never fails: a failure is part of the result. */

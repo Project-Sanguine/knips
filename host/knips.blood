@@ -6,7 +6,7 @@ namespace knips
 const PROTOCOL: u64 = 4
 
 /// The same as in extension/manifest.json, a test compares them.
-const VERSION: str = "1.9.4"
+const VERSION: str = "1.10.0"
 
 /// 64 MiB, the most the browser sends in one message.
 const MAX_MESSAGE: u64 = 67_108_864

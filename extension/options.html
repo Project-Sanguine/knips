@@ -22,7 +22,7 @@
 		<button id="use-folder" type="button" class="main">Choose a folder</button>
 		<p id="welcome-problem" role="alert"></p>
 		<h3>In Obsidian</h3>
-		<p>Open Obsidian to save each note. No folder access required. On Windows and Mac, and for long notes on Linux, this replaces what you copied before.</p>
+		<p>Open Obsidian to save each note. No folder access required. On Windows and Mac, and for long notes on Linux, knips uses the clipboard, so what you copied last is gone.</p>
 		<button id="use-obsidian" type="button" class="main">Use Obsidian</button>
 		<p class="quiet">You can change this later in the settings.</p>
 	</section>
@@ -40,9 +40,13 @@
 				</div>
 				<p id="place-status" class="done" role="status"></p>
 				<p id="place-problem" class="error" role="alert"></p>
+				<div id="with-pictures" hidden>
+					<label><input id="pictures" type="checkbox" aria-describedby="pictures-hint"> Save pictures too</label>
+					<p id="pictures-hint" class="quiet">Puts the pictures of each page into a folder “attachments” next to the note. Your browser asks for access to all websites, because pictures can come from anywhere. Pictures that knips can’t load stay links.</p>
+				</div>
 			</div>
 			<label><input type="radio" name="how" value="obsidian" aria-describedby="obsidian-hint"> In Obsidian</label>
-			<p id="obsidian-hint" class="quiet"><span>Open Obsidian to save each note. No folder access required.</span> On Windows and Mac, and for long notes on Linux, this replaces what you copied before.</p>
+			<p id="obsidian-hint" class="quiet"><span>Open Obsidian to save each note. No folder access required.</span> On Windows and Mac, and for long notes on Linux, knips uses the clipboard, so what you copied last is gone.</p>
 		</fieldset>
 	</section>
 
@@ -50,6 +54,7 @@
 		<h2>Try it</h2>
 		<p>Open any web page. Click the knips icon, the red drop next to the address bar, or press <kbd>Alt+Shift+K</kbd>.</p>
 		<p id="window">A window shows the note. Click Save. To save without this window, right-click the icon and untick “Preview before saving”.</p>
+		<p>For a single paragraph, select it first.</p>
 		<p id="pin">No red drop? Click the puzzle icon next to the address bar, then the pin next to knips.</p>
 		<p class="obsidian">The first time, your browser asks whether it may open Obsidian. Tick “Always allow”, and it does not ask again.</p>
 		<p class="obsidian">Each save creates a new note in Obsidian. Your notes go to the folder Clippings in the vault you used last.</p>
@@ -64,20 +69,24 @@
 			<a href="import.html">Save many links</a>
 			<p class="quiet">Turns exported bookmarks or a list of links into notes.</p>
 		</div>
-		<p class="quiet">Right-click the knips icon to copy a page to the clipboard or download it as a file.</p>
+		<p class="quiet">Right-click the knips icon to add a page to your daily note in Obsidian, copy it to the clipboard or download it as a file.</p>
 	</section>
 
 	<form novalidate>
-		<section class="obsidian">
+		<section id="in-vault">
 			<h2>Obsidian</h2>
 			<label for="vault">Vault</label>
 			<input id="vault" spellcheck="false" autocomplete="off" placeholder="Last used vault" aria-describedby="vault-problem vault-hint">
 			<p id="vault-problem" class="error" role="alert"></p>
 			<p id="vault-hint" class="quiet">The name exactly as Obsidian shows it. Leave this empty for the vault you used last.</p>
-			<label for="folder">Folder in the vault</label>
-			<input id="folder" spellcheck="false" autocomplete="off" placeholder="Vault root" aria-describedby="folder-problem folder-hint">
-			<p id="folder-problem" class="error" role="alert"></p>
-			<p id="folder-hint" class="quiet">For a subfolder, write Clippings/Web.</p>
+			<label class="obsidian" for="folder">Folder in the vault</label>
+			<input class="obsidian" id="folder" spellcheck="false" autocomplete="off" placeholder="Vault root" aria-describedby="folder-problem folder-hint">
+			<p id="folder-problem" class="obsidian error" role="alert"></p>
+			<p id="folder-hint" class="obsidian quiet">For a subfolder, write Clippings/Web.</p>
+			<label for="collect">Note to add to</label>
+			<input id="collect" spellcheck="false" autocomplete="off" placeholder="None" aria-describedby="collect-problem collect-hint">
+			<p id="collect-problem" class="error" role="alert"></p>
+			<p id="collect-hint" class="quiet">Adds this note to the menu of the knips icon and to the arrow next to Save. This always opens Obsidian.</p>
 		</section>
 		<h2 id="format">Note format</h2>
 		<section id="note">
@@ -111,10 +120,30 @@
 				<pre id="example" tabindex="0" aria-label="Example"></pre>
 			</details>
 		</section>
+		<section>
+			<h2>Rules for websites</h2>
+			<p class="quiet">Notes from these websites go to their own folder and get extra tags. Everything else stays as set above.</p>
+			<div id="rules"></div>
+			<p><button id="add" type="button">Add a rule</button></p>
+		</section>
 		<button class="main">Save</button>
 		<p id="status" role="status"></p>
-		<p id="try" hidden><a>Open this vault</a> to check the name. If Obsidian says “Vault not found”, knips cannot save notes there.</p>
+		<p id="try" hidden><a>Open this vault</a> to check the name. If Obsidian says “Vault not found”, the name is wrong.</p>
 	</form>
 </main>
+<template id="rule">
+	<div class="rule" role="group" aria-label="Rule">
+		<label for="sites">Websites</label>
+		<input id="sites" spellcheck="false" autocomplete="off" placeholder="youtube.com, vimeo.com" aria-describedby="sites-problem">
+		<p id="sites-problem" class="error" role="alert"></p>
+		<label class="where" for="into">Folder in the vault</label>
+		<input id="into" spellcheck="false" autocomplete="off" placeholder="As set above" aria-describedby="into-problem">
+		<p id="into-problem" class="error" role="alert"></p>
+		<label for="extra">Extra tags</label>
+		<input id="extra" spellcheck="false" autocomplete="off" placeholder="None" aria-describedby="extra-problem">
+		<p id="extra-problem" class="error" role="alert"></p>
+		<button type="button">Remove</button>
+	</div>
+</template>
 <script type="module" src="options.js"></script>
 </html>

@@ -89,7 +89,7 @@ export const surroundings = () => ({
 	changed: output('git', '-C', root, 'status', '--porcelain', '--', 'extension', 'host', 'src').split('\n').filter(Boolean),
 	processor: os.cpus()[0].model, threads: os.cpus().length, memory: Math.round(os.totalmem() / 2 ** 20),
 	governor: read('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor'), preference: read('/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference'),
-	model: read('/sys/class/dmi/id/product_name'), system: /PRETTY_NAME="?([^"\n]+)/.exec(read('/etc/os-release'))?.[1], kernel: os.release(), node: process.version,
+	model: read('/sys/class/dmi/id/product_name'), system: /^ID_LIKE="?([^"\n]+)/m.exec(read('/etc/os-release'))?.[1] ?? /PRETTY_NAME="?([^"\n]+)/.exec(read('/etc/os-release'))?.[1], kernel: os.release(), node: process.version,
 	files: output('stat', '-f', '-c', '%T', root), load: os.loadavg(),
 });
 

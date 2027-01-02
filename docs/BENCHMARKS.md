@@ -1,32 +1,113 @@
 # Benchmarks
 
-knips 1.9.0 against eight other extensions, measured on 2026-12-29 and 2026-12-30 with the programs in
-[tools/benchmark](https://github.com/Project-Sanguine/knips/tree/main/tools/benchmark). The raw numbers are in [benchmarks/2026-12-30](https://github.com/Project-Sanguine/knips/tree/main/benchmarks/2026-12-30).
+knips against the Obsidian Web Clipper, measured on 2027-01-02, and knips 1.9.0 against eight other extensions, measured on 2026-12-29 and 2026-12-30.
+The programs are in [tools/benchmark](https://github.com/Project-Sanguine/knips/tree/main/tools/benchmark), the raw numbers in
+[benchmarks](https://github.com/Project-Sanguine/knips/tree/main/benchmarks).
 
-Most of this was measured before 1.9.0 was finished: before the faster reader and before "Save directly".
-Newer are [the usual pages, measured again](#usual-pages-measured-again) on 2026-12-31, [Save directly](#save-directly) and the second row of [the full folders](#a-full-folder).
-"knips from the store" means the way through Obsidian, unless "saves directly" is added.
+The newest part is [Window against window](#window-against-window). Everything after it is from 2026 and from another computer, and most of it was
+measured before 1.9.0 was finished: before the faster reader and before "Save directly".
+Newer than the rest are [the usual pages, measured again](#usual-pages-measured-again) on 2026-12-31, [Save directly](#save-directly) and the second row of [the full folders](#a-full-folder).
+"knips from the store" means the way through Obsidian, unless "saves directly" is added. Compare only inside one table.
+
+**In the parts from 2026 the Obsidian Web Clipper looks slower than it has to be.** Its icon was not pinned to the toolbar, as after every
+installation. Chromium then moves the icon there first, and the window opens about 250 milliseconds later. And knips saved without its window, which
+was the default until 1.9.3. The part from 2027 compares both with a window and a pinned icon.
 
 **In short**
 
-- The version for the stores, set to [save directly](#save-directly), had the note in its folder after 27, 24 and 112 milliseconds on a blog post, a news
-  article and a long encyclopedia article. The Obsidian Web Clipper needed 1,004, 1,060 and 2,404 to Obsidian and 605, 681 and
-  1,955 to a file in the same run, without the time a person needs for its second click.
+- The window of knips had the whole note after 79, 89 and 201 milliseconds on a blog post, a news article and a long encyclopedia article, the one of
+  the Obsidian Web Clipper after 261, 313 and 1,232. That is 3 to 6 times as long on the six usual pages.
+  After a pause, as in everyday use, it is 109, 124 and 238 milliseconds against 319, 364 and 1,312, or 2.9 to 5.5 times as long.
+- With both buttons pressed at once, the note was in Obsidian after 363, 397 and 520 milliseconds, with the Web Clipper after 536, 585 and 1,550.
+  Some 300 of them pass after the button, with knips up to 400 on long pages.
 - With its program for Linux, knips had the lowest median in Chromium on all six usual pages and at all six sizes. On short
   pages LLMFeeder and cpdown are so close (6 to 36 milliseconds) that nobody can feel a difference; for LLMFeeder on the blog post and the news article the numbers do not even show one.
-- Through Obsidian, the version for the stores is two to four and a half times as fast as the Obsidian Web Clipper doing the same job, a
-  note in Obsidian; in Firefox two to four and a half times. On short pages it is **much slower** than LLMFeeder, cpdown,
+- Through Obsidian, the version for the stores is on short pages **much slower** than LLMFeeder, cpdown,
   MarkSnip and .MD this page, which only download a file or copy the text: 0.4 to 0.5 seconds against 0.03 to 0.2.
-  On the README of 690 KB the first two and .MD this page are faster as well, and on none of the six usual pages is it clearly faster than LLMFeeder.
+  On the README of 690 KB the first two and .MD this page are faster as well, and only on the encyclopedia article and on Wikipedia is it faster than LLMFeeder, which took 1.16 and 1.25 times as long there in the run of 2026-12-31.
   Nearly all of that is the hand-over to Obsidian, not the reading.
 - At 10 MB knips was the only one that finished within 30 seconds. At 5 MB three others finished every time as well, in 15 to
   18 seconds instead of 0.9 (program) or 2.1 (store).
 - The notes are at least as good as those of the Obsidian Web Clipper: knips uses its rules and corrects some of them. They are not perfect: see
   [where others are better](#where-others-are-better).
 
+## Window against window
+
+Measured on 2027-01-02 on a laptop (Intel i7-10810U, 16 GB, on mains power) with the knips after 1.9.5 and the Obsidian Web Clipper 1.8.6. Since 1.9.4 a
+click on knips opens a window too. Both were started by a command to the browser that does the same as a click on their button, and both icons were pinned. 15 measured
+clicks for each number after 2 that do not count, all in random order. All 1,080 clicks gave a finished note. In brackets the 90th percentile.
+
+"Button ready" is the moment when the button for saving can be used and there is text in the window. "Whole note" is when all of the text is there and drawn.
+knips shows the start of a long note first, so for knips these are two different moments. The Web Clipper shows everything at once.
+
+| Median (P90), ms | Blog post, 2 KB | News article, 50 KB | Guardian article, 375 KB | GitHub README, 690 KB | Long encyclopedia article, 560 KB | Wikipedia "Bridge", 2 MB |
+|---|---:|---:|---:|---:|---:|---:|
+| **knips**, button ready | 54 (65) | 59 (70) | 81 (87) | 109 (116) | 115 (136) | 194 (204) |
+| **knips**, whole note | 79 (94) | 89 (102) | 110 (119) | 139 (150) | 201 (225) | 276 (302) |
+| Obsidian Web Clipper, button ready | 234 (261) | 284 (301) | 304 (318) | 485 (499) | 1,203 (1,267) | 1,457 (1,516) |
+| Obsidian Web Clipper, whole note | 261 (281) | 313 (322) | 334 (349) | 509 (526) | 1,232 (1,297) | 1,478 (1,539) |
+
+| Obsidian Web Clipper, times as long as knips (95 % interval) | Blog post | News article | Guardian | GitHub README | Encyclopedia | Wikipedia |
+|---|---:|---:|---:|---:|---:|---:|
+| Button ready | 4.3 (3.8–4.8) | 4.8 (4.2–5.1) | 3.8 (3.6–4.2) | 4.4 (4.2–5.4) | 10.5 (9.3–10.9) | 7.5 (7.3–8.0) |
+| Whole note | 3.3 (2.9–3.4) | 3.5 (3.2–3.6) | 3.0 (2.9–3.4) | 3.7 (3.5–4.2) | 6.1 (5.7–6.3) | 5.3 (5.1–5.6) |
+
+**After a pause.** Chromium stops the background script of an extension after 30 quiet seconds, so most clicks in everyday use look like this:
+
+| Median (P90), ms | Blog post | News article | Guardian | GitHub README | Encyclopedia | Wikipedia |
+|---|---:|---:|---:|---:|---:|---:|
+| **knips**, button ready | 85 (93) | 93 (104) | 108 (114) | 152 (155) | 144 (155) | 221 (233) |
+| **knips**, whole note | 109 (121) | 124 (131) | 132 (144) | 177 (189) | 238 (247) | 310 (321) |
+| Obsidian Web Clipper, button ready | 298 (317) | 356 (369) | 381 (385) | 557 (570) | 1,281 (1,305) | 1,514 (1,559) |
+| Obsidian Web Clipper, whole note | 319 (333) | 364 (382) | 395 (401) | 564 (583) | 1,312 (1,336) | 1,531 (1,568) |
+
+**To the saved note.** A robot pressed the button of the window in the first possible moment, which no person can do:
+
+| Median (P90), ms | Blog post | News article | Guardian | GitHub README | Encyclopedia | Wikipedia |
+|---|---:|---:|---:|---:|---:|---:|
+| **knips**, through Obsidian | 363 (370) | 397 (405) | 385 (399) | 446 (457) | 520 (540) | 589 (607) |
+| Obsidian Web Clipper, to Obsidian | 536 (557) | 585 (606) | 615 (646) | 796 (823) | 1,550 (1,581) | 1,796 (1,833) |
+| **knips**, in a folder | 63 (77) | 76 (87) | 88 (100) | 135 (145) | 193 (216) | 214 (298) |
+| Obsidian Web Clipper, to a file | 248 (266) | 307 (316) | 333 (343) | 519 (533) | 1,264 (1,283) | 1,516 (1,545) |
+| **knips** without the window, through Obsidian | 321 (332) | 360 (385) | 354 (368) | 405 (415) | 411 (424) | 472 (500) |
+| **knips** without the window, in a folder | 27 (36) | 27 (50) | 44 (55) | 83 (97) | 83 (101) | 159 (178) |
+
+The Web Clipper took 1.5 to 3 times as long to Obsidian and 3.8 to 6.5 times as long to a file, without the Wikipedia page: there the clicks of knips fell into two groups, around 200 and 280
+milliseconds, so its 7.1 times are not certain. Through Obsidian the difference is smaller,
+because after the button another 290 to 310 milliseconds pass with the Web Clipper and 300 to 400 with knips. On long pages knips first puts the rest of the note
+into the window, which the Web Clipper did before. A file of the Web Clipper goes to the folder for downloads.
+
+**Before and after.** The same runs had a knips without the changes for speed that came after 1.9.5:
+
+| Median, ms | Blog post | News article | Guardian | GitHub README | Encyclopedia | Wikipedia |
+|---|---:|---:|---:|---:|---:|---:|
+| Button ready, before | 63 | 81 | 85 | 138 | 223 | 318 |
+| Button ready, after | 54 | 59 | 81 | 109 | 115 | 194 |
+| Whole note, before | 88 | 108 | 112 | 159 | 248 | 344 |
+| Whole note, after | 79 | 89 | 110 | 139 | 201 | 276 |
+
+On the blog post and the Guardian article this run shows no clear difference between before and after.
+
+These numbers are from a build before the option to save pictures. A second run with 10 clicks compared it with the one after, on the blog post, the encyclopedia article and
+the Wikipedia page, and showed no clear difference (`again.jsonl`). The file in a folder with the window took 265 and 273 milliseconds on the Wikipedia page there, instead of 214.
+
+**The shortcut of the Obsidian Web Clipper** ("Quick clip") saves with one key. It waits a fixed 500 milliseconds and then saves what is there by then.
+10 tries for each page, started with the key:
+
+| Finished notes of 10 | Blog post | News article | Guardian | GitHub README | Encyclopedia | Wikipedia |
+|---|---:|---:|---:|---:|---:|---:|
+| Icon pinned to the toolbar | 10 | 10 | 10 | 10 | 0 | 0 |
+| Icon not pinned, as after the installation | 8 | 0 | 0 | 0 | 0 | 0 |
+
+The other notes were empty. A finished one was in Obsidian after 0.8 seconds. An earlier version of this page said that the shortcut gave an empty note or none in all
+180 tries. That was on the other computer and without a pinned icon. With 2.5 seconds instead of 0.5 in a copy of the
+extension, all ten notes were complete there (`quick-clip-2500.jsonl`). In Firefox it was not tested.
+
+Raw numbers: [benchmarks/2027-01-02](https://github.com/Project-Sanguine/knips/tree/main/benchmarks/2027-01-02).
+
 ## What was compared
 
-Every time starts with a key press, or for some extensions with their button, and ends when the finished file is in its folder. cpdown has no file,
+This is about the parts from 2026. Every time starts with a key press, or for some extensions with their button, and ends when the finished file is in its folder. cpdown has no file,
 there the end is the text in the clipboard. In Chromium the Obsidian Web Clipper, .MD this page and cpdown, and in Firefox .MD this page and
 Page to Markdown, were started by a command to the browser that does the same as a click on their button; no mouse was involved.
 
@@ -56,15 +137,10 @@ The time a person needs to read a window and to press the second button is **not
 Left out: Joplin, SiYuan, Trilium, Memos, Karakeep and Zotero need their own application. Brave is not measured.
 In Firefox knips has no program.
 
-**The shortcut of the Obsidian Web Clipper** ("Quick clip") gave an empty note or none in all 180 tries. It waits a fixed
-500 milliseconds and then saves; in the same run its window was never ready before 519. With 2.5 seconds instead of 0.5 in a copy of the extension, all ten notes were complete
-(`quick-clip-2500.jsonl`).
-So this depends on the speed of the computer, and on a faster one it may work. In Firefox it was not tested.
-
 ## Usual pages, measured again
 
 On 2026-12-31, shortly before 1.9.1 and with the faster reader, in one run for all rows: 30 measured clicks for each number after 5 that do not count.
-All 1,080 clicks gave a finished note. In brackets the 90th percentile.
+All 1,080 clicks gave a finished note. In brackets the 90th percentile, here interpolated between two clicks; the other tables have the time of a real click.
 
 | Median (P90), ms | Blog post, 2 KB | News article, 50 KB | Guardian article, 375 KB | GitHub README, 690 KB | Long encyclopedia article, 560 KB | Wikipedia "Bridge", 2 MB |
 |---|---:|---:|---:|---:|---:|---:|
@@ -75,8 +151,8 @@ All 1,080 clicks gave a finished note. In brackets the 90th percentile.
 | Obsidian Web Clipper, to a file | 605 (641) | 681 (720) | 681 (735) | 941 (1,058) | 1,955 (2,009) | 2,282 (2,511) |
 | Obsidian Web Clipper, to Obsidian | 1,004 (1,099) | 1,060 (1,115) | 1,083 (1,151) | 1,340 (1,514) | 2,404 (2,706) | 2,699 (2,920) |
 
-The Obsidian Web Clipper took 10 to 28 times as long to write a file as knips saving directly, and 2.3 to 4.5 times as long to
-bring a note into Obsidian as knips through Obsidian. LLMFeeder took 2.2 to 5.5 times as long as knips saving directly; on the blog post the
+The times of the Obsidian Web Clipper contain the quarter of a second for its icon, and knips had no window here. For these two see
+[Window against window](#window-against-window). LLMFeeder took 2.2 to 5.5 times as long as knips saving directly; on the blog post the
 numbers show no difference (95 % interval 0.7 to 1.3).
 
 Some single clicks were much slower: the slowest one of knips with the program took 1.6 seconds, on the news article.
@@ -342,9 +418,9 @@ answered every request for a picture with one of 1 × 1 pixel, and both leave ou
 
 ## Limits
 
-- Everything ran on one computer: Intel i7-7700, 32 GB, Linux 7.3 (based on Arch), btrfs. Windows and macOS were not tested.
+- The part from 2027 ran on one laptop, everything else on one computer: Intel i7-7700, 32 GB. Both have Linux 7.3 (based on Arch) and btrfs. Windows and macOS were not tested.
 - The network was not measured: all pages came from the same computer. Real pages were stored once and shown without their scripts.
-- Every extension was alone in a fresh profile. Chromium had a window on a screen of its own; without a window (15 clicks, only knips with the
+- Every extension was alone in a fresh profile. Chromium had a window on a virtual screen of its own (Xvfb), so the time a graphics card and a monitor need is in no number. Without a window (15 clicks, only knips with the
   program, .MD this page and the Obsidian Web Clipper) the times were 6 to 12 % shorter for the two others and 26 to 39 % for knips.
   Part of that is not the window: these clicks followed each other within seconds, so no background script had been stopped.
 - The percentages are only for these 30 pages.
@@ -364,7 +440,17 @@ node tools/benchmark/run.mjs click --rivals=build/rivals --runs=5 --warm=1 --out
 node tools/benchmark/summary.mjs build/benchmark
 ```
 
-That is the short pass. Without `--runs` and `--warm` it is the long one: about 50 minutes here, or an hour and a half
+The icons are pinned unless you add `--unpinned`. The tables from 2026 need that, and `knips-store-direct` is only measured if `--only` names it.
+For [Window against window](#window-against-window):
+
+```
+node tools/benchmark/run.mjs click --rivals=build/rivals --trigger=button --only=knips-store-preview,owc-window --runs=15 --warm=2 --out=build/window
+```
+
+`--asleep` stops the background script before each click. The rows to the saved note are `knips-store-button,knips-store-direct-button,owc-file,owc-obsidian`
+and, without the window, `knips-store,knips-store-direct`.
+
+The first commands are the short pass of the usual pages. Without `--runs` and `--warm` it is the long one: about 50 minutes here, or an hour and a half
 with three stored real pages (`--corpus=FOLDER`). The other suites are at the top of
 [run.mjs](https://github.com/Project-Sanguine/knips/blob/main/tools/benchmark/run.mjs), Firefox has [firefox.mjs](https://github.com/Project-Sanguine/knips/blob/main/tools/benchmark/firefox.mjs). The stored real pages belong to
 others and are not in the repository; [record.mjs](https://github.com/Project-Sanguine/knips/blob/main/tools/benchmark/record.mjs) stores your own.

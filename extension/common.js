@@ -1,7 +1,7 @@
 // Shared by the one-click path (background.js), the preview popup and the setup page.
 import { alone, handOver, toNote } from './obsidian.js';
 import { chosen, keepUndo, saveIn, shelf, takeBack } from './folder.js';
-import { inTime, load, read } from './reader.js';
+import { read, start } from './reader.js';
 
 /** The language of extension and host. It grows when an older host would do something else than asked. */
 const PROTOCOL = 4;
@@ -23,6 +23,7 @@ const HINTS = [
 	[CRASHED, 'The host program crashed. If that happens on every page, open the setup page to install it again.'],
 	[/exceeded maximum allowed size|write too big/i, 'The note is too large, the browser takes no more than 64 MB. Select the part you want, then click again.'],
 	[LEFT, 'You left the page before knips was done. Open it and click again.'],
+	[/state cached in an interface object/, 'The browser could not change this folder. Check that it is not read-only.'],
 	// Chromium also refuses while a new page is still blank; only another click can help then.
 	[/cannot access|cannot be scripted|error page|missing host permission/i, 'Your browser does not let knips read this page. Its own pages and the extension stores are always closed to extensions. On any other page, wait until it has loaded and click again.'],
 ];
@@ -32,7 +33,7 @@ export const explain = (error) => HINTS.find(([pattern]) => pattern.test(error.m
 /** Whether the setup page helps: the host is missing, refuses, does not start, is too old or has no settings, or there is no folder. */
 export const needsSetup = ({ message, setup }) => setup || [MISSING, FORBIDDEN, NO_START, TOO_OLD, /^The settings are missing/].some((pattern) => pattern.test(message));
 
-/** What the import page asks for while it runs. */
+/** What the import page asks for while it runs, and the option to save pictures for as long as it is on. */
 export const ALL_SITES = { origins: ['http://*/*', 'https://*/*'] };
 /** Where the browser keeps the numbers of the tabs that the import page has open, until it is closed. */
 export const IMPORT_TABS = 'import';
@@ -63,13 +64,18 @@ export async function offerUndo({ paths, into, made, place }) {
 	} catch (error) { console.warn(error); } // The notes are saved all the same.
 }
 
+/** Gives the access to all websites back, unless the pictures need it. */
+export const giveBack = () => navigator.locks.request('access', async () => {
+	if (!(await chrome.storage.local.get('pictures')).pictures) await chrome.permissions.remove(ALL_SITES).catch(() => {});
+});
+
 /** Ends what a crashed import page left behind: its tabs and the access. While one is saving, it has the lock. */
 export const cleanUp = () => navigator.locks.request('import', { ifAvailable: true }, async (lock) => {
 	if (!lock) return;
 	const { [IMPORT_TABS]: left = [] } = await chrome.storage.session.get(IMPORT_TABS);
 	for (const id of left) chrome.tabs.remove(id).catch(() => {});
 	await chrome.storage.session.remove(IMPORT_TABS);
-	await chrome.permissions.remove(ALL_SITES).catch(() => {});
+	await giveBack();
 });
 
 const injectOnce = (tabId, script) => chrome.scripting.executeScript({ target: { tabId }, ...script });
@@ -114,7 +120,11 @@ export function watch(tabId, left) {
 export async function inPage(tabId, script) {
 	let end;
 	// A script that waits for something is never answered once its page is gone.
-	const left = new Promise((_, reject) => { end = watch(tabId, () => reject(new Error('You left the page.'))); });
+	const left = new Promise((_, reject) => {
+		end = watch(tabId, () => reject(new Error('You left the page.')));
+		// With access to all websites Chromium never answers for the source of a page, and tells no address of such a tab.
+		chrome.tabs.get(tabId).then(({ url }) => { if (url === undefined) reject(new Error('Cannot access this page.')); }, () => {});
+	});
 	try {
 		const [answer] = await Promise.race([inject(tabId, script), left]);
 		// Firefox answers like this on its own pages.
@@ -238,12 +248,15 @@ function scriptLater(tabId) {
 /** What clip.js finds on the page, but from reader.wasm where that can do it: it is several times faster. */
 async function withoutHost(tabId) {
 	const script = scriptLater(tabId);
-	const compiled = load(); // While page.js runs.
-	compiled.catch(() => {}); // Asked for below, if at all.
-	const page = await run(tabId, 'page.js');
-	if (page && !page.why) {
-		const fields = await compiled.then((module) => inTime(read, page, module)).catch(({ message }) => ({ why: message }));
-		if (!fields.why) return fields;
+	const reader = start(); // While page.js runs.
+	try {
+		const page = await run(tabId, 'page.js');
+		if (page && !page.why) {
+			const fields = await reader.ask(read, page).catch(({ message }) => ({ why: message }));
+			if (!fields.why) return fields;
+		}
+	} finally {
+		reader.end();
 	}
 	return script();
 }

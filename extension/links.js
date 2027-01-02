@@ -13,6 +13,18 @@ function privateV4([a, b, c]) {
 		|| (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || (b === 0 && c === 0))) || (a === 198 && (b === 18 || b === 19));
 }
 
+/** Whether this URL leads to this computer or the own network, as far as its name tells. */
+export function isLocal({ hostname }) {
+	const host = hostname.replace(/\.+$/, '');
+	if (host.startsWith('[')) {
+		// All public addresses begin with 2 or 3. Those with 2002 can contain a private IPv4.
+		const first = parseInt(host.slice(1), 16);
+		return !(first >= 0x2000 && first < 0x4000 && first !== 0x2002);
+	}
+	if (/^\d+(?:\.\d+){3}$/.test(host)) return privateV4(host.split('.').map(Number));
+	return !host.includes('.') || OWN_NAMES.test(host);
+}
+
 /** Why this address is not loaded, or '' if it is one of a public page. */
 export function refusal(address) {
 	let url;
@@ -20,15 +32,7 @@ export function refusal(address) {
 	if (url.protocol === 'javascript:') return 'This is a bookmarklet, not a page.';
 	if (!/^https?:$/.test(url.protocol)) return `This is no web page (${url.protocol}).`;
 	if (url.username || url.password) return 'The address contains a user name or a password.';
-	const host = url.hostname.replace(/\.+$/, '');
-	const own = 'This is an address in your own network or on this computer.';
-	if (host.startsWith('[')) {
-		// All public addresses begin with 2 or 3. Those with 2002 can contain a private IPv4.
-		const first = parseInt(host.slice(1), 16);
-		return first >= 0x2000 && first < 0x4000 && first !== 0x2002 ? '' : own;
-	}
-	if (/^\d+(?:\.\d+){3}$/.test(host)) return privateV4(host.split('.').map(Number)) ? own : '';
-	if (!host.includes('.') || OWN_NAMES.test(host)) return own;
+	if (isLocal(url)) return 'This is an address in your own network or on this computer.';
 	const file = !ABOUT_FILES.test(url.pathname) && FILES.exec(url.pathname);
 	return file ? `This is a file, not a page (${file[0].toLowerCase()}).` : '';
 }

@@ -2,8 +2,11 @@
 // Only browsers based on Chromium can do that.
 import { pageKey } from './links.js';
 import { safeFolder, settings, toNote } from './obsidian.js';
+import { picturesOf, withFiles } from './pictures.js';
 
 const WRITE = { mode: 'readwrite' };
+/** The folder next to a note for its pictures. */
+const PICTURES = 'attachments';
 
 /** Whether this browser lets an extension write into a folder. */
 export const able = () => Boolean(globalThis.showDirectoryPicker);
@@ -50,23 +53,62 @@ export const allow = async (root) => await root.requestPermission(WRITE) === 'gr
 /** Whether the folder still is where it was. */
 export const exists = (root) => root.keys().next().then(() => true, (error) => error.name !== 'NotFoundError');
 
+/** What the names of the pictures of this note begin with. Shorter, so that a number fits behind it, and without &, which a link would need to hide. */
+const pictureName = (note) => [...note.replaceAll('&', '')].slice(0, 50).join('').trim() || 'Picture';
+
 /** A name for a file or folder that the browser takes. It refuses more than Obsidian and keeps some names for Windows. */
 export function safeName(title) {
 	const name = safeFolder(title.replaceAll('/', '').replace(/[\p{Cf}\p{NChar}]/gu, '')).replace(/^[~. ]+|[~. ]+$/g, '');
 	return name.replace(/^(?:con|prn|aux|nul|conin\$|conout\$|clock\$|(?:com|lpt)\d)(?=\.|$)/i, '$&_') || 'Untitled';
 }
 
+/** The browser stops the background script after 30 seconds without a call like this one. */
+function awake(work) {
+	const timer = setInterval(() => { chrome.storage.local.get('direct'); }, 15_000);
+	return work.finally(() => clearInterval(timer));
+}
+
+/** The first of the names name(0), name(1) and so on that nothing in this folder has. */
+async function free(folder, name) {
+	for (let n = 0; ; n++) {
+		const it = name(n);
+		const taken = await folder.getFileHandle(it).then(() => true, (error) => {
+			// A folder can have this name too.
+			if (error.name === 'NotFoundError') return false;
+			if (error.name === 'TypeMismatchError') return true;
+			throw error;
+		});
+		if (!taken) return it;
+	}
+}
+
+/** Writes a new file and gives { size, lastModified }. */
+async function put(folder, name, data) {
+	const file = await folder.getFileHandle(name, { create: true });
+	try {
+		const stream = await file.createWritable();
+		await stream.write(data);
+		await stream.close();
+	} catch (error) {
+		await folder.removeEntry(name).catch(() => {});
+		throw error;
+	}
+	const { size, lastModified } = await file.getFile();
+	return { size, lastModified };
+}
+
 /**
- * Writes notes into this folder and never touches a file of others.
+ * Writes notes into this folder and never touches a file of others. If the options say so, the pictures of a note come with it.
  * write(title, text, into) gives the path in the folder. list() gives the notes that are there. undo(path) deletes such a note and gives { why it is still
- * there } or { missing: true }. Both throw what the browser says. `written` has size and time of each note written here, `made` the
+ * there } or { missing: true }. Both throw what the browser says. `written` has size, time and pictures of each note written here, `made` the
  * paths of the folders made here. Another writer with these two can take the same notes back.
  */
 export function writer(root, written = new Map(), made = new Set()) {
 	/** What list() gave, each with the names of the properties that hold an address. */
 	const lists = new Map();
 
-	async function create(title, text, into) {
+	/** The folder with this path, a new one if there is none. */
+	async function enter(into) {
 		let folder = root;
 		for (const [i, name] of into.entries()) {
 			folder = await folder.getDirectoryHandle(name).catch((error) => {
@@ -76,30 +118,70 @@ export function writer(root, written = new Map(), made = new Set()) {
 				return folder.getDirectoryHandle(name, { create: true });
 			});
 		}
+		return folder;
+	}
+
+	async function create(title, text, into, pictures) {
+		const folder = await enter(into);
 		const base = safeName(title);
-		for (let n = 0; ; n++) {
-			const name = n ? `${base} ${n}.md` : `${base}.md`;
-			const taken = await folder.getFileHandle(name).then(() => true, (error) => {
-				// A folder can have this name too.
-				if (error.name === 'NotFoundError') return false;
-				if (error.name === 'TypeMismatchError') return true;
-				throw error;
-			});
-			if (taken) continue;
-			const file = await folder.getFileHandle(name, { create: true });
-			try {
-				const stream = await file.createWritable();
-				await stream.write(text);
-				await stream.close();
-			} catch (error) {
-				await folder.removeEntry(name).catch(() => {});
-				throw error;
+		const name = await free(folder, (n) => (n ? `${base} ${n}.md` : `${base}.md`));
+		/** The files of the pictures as { path: what `put` gave }, and as { address: path from the note }. */
+		const saved = new Map();
+		const files = new Map();
+		const start = pictureName(name.slice(0, -3));
+		try {
+			const beside = pictures.size && await enter([...into, PICTURES]);
+			let count = 0;
+			for (const [address, { ending, data }] of pictures) {
+				const file = await free(beside, () => `${start} ${++count}.${ending}`);
+				saved.set([...into, PICTURES, file].join('/'), await put(beside, file, data));
+				files.set(address, `${PICTURES}/${file}`);
 			}
-			const { size, lastModified } = await file.getFile();
-			const path = [...into, name].join('/');
-			written.set(path, { size, lastModified });
-			return path;
+		} catch (error) { console.warn(error); } // The others stay links.
+		const path = [...into, name].join('/');
+		const note = await put(folder, name, withFiles(text, files)).catch(async (error) => {
+			if (!saved.size) throw error;
+			// The pictures may have taken the last space, and the text matters more.
+			await discardAll(saved);
+			saved.clear();
+			return put(folder, name, text);
+		});
+		written.set(path, { ...note, pictures: saved });
+		return path;
+	}
+
+	/** Deletes a file if it is as it was written here. Gives {}, { changed: true } or { missing: true }. */
+	async function discard(path, was) {
+		const names = path.split('/');
+		const name = names.pop();
+		try {
+			const folder = await find(names);
+			const { size, lastModified } = await (await folder.getFileHandle(name)).getFile();
+			if (was?.size !== size || was.lastModified !== lastModified) return { changed: true };
+			await folder.removeEntry(name);
+		} catch (error) {
+			if (error.name !== 'NotFoundError') throw error;
+			return { missing: true };
 		}
+		return {};
+	}
+
+	async function find(names) {
+		let folder = root;
+		for (const name of names) folder = await folder.getDirectoryHandle(name);
+		return folder;
+	}
+
+	/** Deletes this folder and those around it if they are from here and empty. While there is something in one, this fails. */
+	async function tidy(names) {
+		for (let i = names.length; i > 0 && made.has(names.slice(0, i).join('/')); i--) {
+			const gone = await find(names.slice(0, i - 1)).then((folder) => folder.removeEntry(names[i - 1])).then(() => true, (error) => error.name === 'NotFoundError');
+			if (!gone) break;
+		}
+	}
+
+	async function discardAll(saved) {
+		for (const [path, was] of saved) await discard(path, was).catch((error) => console.warn(error));
 	}
 
 	return {
@@ -108,7 +190,7 @@ export function writer(root, written = new Map(), made = new Set()) {
 		made,
 		/** One after the other in all pages of knips, so that two notes never get the same name. `url` is the page in the lists. */
 		write(title, text, into = [], url = undefined) {
-			const mine = navigator.locks.request('write', () => create(title, text, into));
+			const mine = awake(picturesOf(text).then((pictures) => navigator.locks.request('write', () => create(title, text, into, pictures))));
 			const end = mine.catch(() => {});
 			for (const [list, names] of lists) {
 				const address = url ?? addressIn(text, names);
@@ -128,24 +210,15 @@ export function writer(root, written = new Map(), made = new Set()) {
 			return list;
 		},
 		async undo(path) {
-			const names = path.split('/');
-			const name = names.pop();
-			const folders = [root];
-			try {
-				for (const folder of names) folders.push(await folders.at(-1).getDirectoryHandle(folder));
-				const { size, lastModified } = await (await folders.at(-1).getFileHandle(name)).getFile();
-				const was = written.get(path);
-				if (was?.size !== size || was.lastModified !== lastModified) return { why: `The note has changed since knips saved it, so it was kept: ${path}` };
-				await folders.at(-1).removeEntry(name);
-			} catch (error) {
-				if (error.name !== 'NotFoundError') throw error;
-				return { missing: true };
-			}
+			const was = written.get(path);
+			const { changed, missing } = await discard(path, was);
+			if (changed) return { why: `The note has changed since knips saved it, so it was kept: ${path}` };
+			if (missing) return { missing };
 			for (const list of lists.keys()) for (const [key, note] of list) if (note === path) list.delete(key);
-			// With their last note the folders go too, if they are from here. While there is something in one, this fails.
-			for (let i = names.length; i > 0 && made.has(names.slice(0, i).join('/')); i--) {
-				if (!await folders[i - 1].removeEntry(names[i - 1]).then(() => true, () => false)) break;
-			}
+			await discardAll(was.pictures ?? []);
+			const into = path.split('/').slice(0, -1);
+			await tidy([...into, PICTURES]);
+			await tidy(into);
 			return {};
 		},
 	};
@@ -241,9 +314,7 @@ export async function shelf() {
 	const place = await chosen();
 	if (!place) return undefined;
 	if (!await exists(place.root)) throw gone(place.root);
-	// The browser stops this script after 30 seconds without a call like this one, and a large vault can take longer.
-	const awake = setInterval(() => { chrome.storage.local.get('direct'); }, 15_000);
-	const notes = await place.list().finally(() => clearInterval(awake));
+	const notes = await awake(place.list()); // A large vault can take longer than half a minute.
 	return {
 		place,
 		find: async (url) => notes.get(pageKey(url)),

@@ -50,6 +50,13 @@ test('the text of a page reaches the note with every sign as it was', async () =
 	assert.deepEqual(await read({ ...page(''), count: 6 }, module), { why: 'page reads differently' });
 });
 
+test('the made-up article after the installation is really read', async () => {
+	const { warm } = await import('../extension/reader.js?warm');
+	const { why, content } = await warm(WebAssembly.compile(fs.readFileSync(new URL('../build/reader.wasm', import.meta.url))));
+	assert.equal(why, undefined);
+	assert.match(content, /## Part 299/);
+});
+
 test('what Defuddle gets wrong is right in the note', async () => {
 	const { read } = await import('../extension/reader.js?corrected');
 	const module = await WebAssembly.compile(fs.readFileSync(new URL('../build/reader.wasm', import.meta.url)));
